@@ -17,13 +17,21 @@ vi.mock("@/contexts/LanguageContext", () => ({
         "browserApp.search": "Search",
         "browserApp.readerMode": "Reader Mode",
         "browserApp.liveMode": "Live Web View",
-        "browserApp.bookmarks": "Bookmarks",
-        "browserApp.history": "History",
         "browserApp.closeTab": "Close Tab",
-        "browserApp.quickAccess": "Quick Access",
-        "browserApp.savedBookmarks": "Saved Bookmarks",
-        "browserApp.browsingHistory": "Browsing History",
-        "browserApp.clearHistory": "Clear History",
+        "browserApp.searching": "Searching the index...",
+        "browserApp.searchResultsFor": "Search results for",
+        "browserApp.resultsCount": "About {count} results",
+        "browserApp.didYouMean": "Did you mean",
+        "browserApp.retry": "Retry",
+        "browserApp.loadMore": "Load more results",
+        "browserApp.openInNewTab": "Open in new tab",
+        "browserApp.indexedPagesFound": "Found {count} indexed pages",
+        "browserApp.noResultsFound": "No indexed pages found for this query.",
+        "browserApp.noResultsTip": "Try another keyword, or enter a direct website address.",
+        "browserApp.directNavigate": "Navigate directly to",
+        "browserApp.webSearchExternal": "Search external web for",
+        "browserApp.failedReader": "Unable to extract reader view for this page",
+        "browserApp.failedSearch": "Failed to fetch search results",
       };
       return translations[key] || defaultVal || key;
     },
@@ -45,6 +53,7 @@ describe("WebBrowserApp", () => {
 
   afterEach(() => {
     cleanup();
+    vi.unstubAllGlobals();
   });
 
   it("renders the browser home page with Browser title and no oxylow text in heading", () => {
@@ -52,26 +61,20 @@ describe("WebBrowserApp", () => {
     expect(screen.getByRole("heading", { level: 1, name: "Browser" })).toBeDefined();
     expect(screen.queryByText("oxylow Browser")).toBeNull();
     expect(screen.getByPlaceholderText("Search or enter URL...")).toBeDefined();
-    expect(screen.getByText("Quick Access")).toBeDefined();
   });
 
-  it("renders Quick Access with Oxygen Low's Software and without Wikipedia", () => {
+  it("does not show the web crawler tagline", () => {
     render(<WebBrowserApp />);
-    expect(screen.getByText("Oxygen Low's Software")).toBeDefined();
-    expect(screen.queryByText("Wikipedia")).toBeNull();
+    expect(screen.queryByText(/Powered by the autonomous web crawler/i)).toBeNull();
   });
 
-  it("filters out Wikipedia from legacy localStorage bookmarks", () => {
-    localStorage.setItem(
-      "oxylow_browser_bookmarks",
-      JSON.stringify([
-        { title: "Oxygen Low's Software", url: "https://oxygenlow.com" },
-        { title: "Wikipedia", url: "https://www.wikipedia.org" },
-      ])
-    );
+  it("does not show browsing history or bookmarks controls", () => {
     render(<WebBrowserApp />);
-    expect(screen.getByText("Oxygen Low's Software")).toBeDefined();
-    expect(screen.queryByText("Wikipedia")).toBeNull();
+    expect(screen.queryByTitle("History")).toBeNull();
+    expect(screen.queryByTitle("Bookmarks")).toBeNull();
+    expect(screen.queryByText("Quick Access")).toBeNull();
+    expect(screen.queryByText("Browsing History")).toBeNull();
+    expect(screen.queryByText("Saved Bookmarks")).toBeNull();
   });
 
   it("allows adding and switching tabs", () => {
@@ -99,14 +102,100 @@ describe("WebBrowserApp", () => {
     }
   });
 
-  it("allows opening bookmarks and history dialogs", () => {
-    render(<WebBrowserApp />);
-    const bookmarksBtn = screen.getByTitle("Bookmarks");
-    fireEvent.click(bookmarksBtn);
-    expect(screen.getByText("Saved Bookmarks")).toBeDefined();
+  it("renders search results with snippets and loads more pages", async () => {
+    const jsonResponse = (data: unknown, ok = true, status = 200) =>
+      ({ ok, status, json: async () => data } as unknown as Response);
 
-    const historyBtn = screen.getByTitle("History");
-    fireEvent.click(historyBtn);
-    expect(screen.getByText("Browsing History")).toBeDefined();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.includes("/suggestions")) {
+          return jsonResponse({ suggestions: [] });
+        }
+        if (url.includes("/search")) {
+          const page = new URL(url, "http://localhost").searchParams.get("page");
+          if (page === "2") {
+            return jsonResponse({
+              results: [
+                {
+                  url: "https://example.com/two",
+                  domain: "example.com",
+                  title: "Second Result",
+                  description: "",
+                  bodyPreview: "",
+                  snippet: "A second page of results.",
+                  matchedTerms: ["results"],
+                  score: 1,
+                  indexedAt: new Date().toISOString(),
+                },
+              ],
+              total: 2,
+              page: 2,
+              pageSize: 10,
+            });
+          }
+          return jsonResponse({
+            results: [
+              {
+                url: "https://example.com/one",
+                domain: "example.com",
+                title: "Security Guide",
+                description: "",
+                bodyPreview: "",
+                snippet: "A practical security guide for web applications.",
+                matchedTerms: ["security"],
+                score: 2,
+                indexedAt: new Date().toISOString(),
+              },
+            ],
+            total: 2,
+            page: 1,
+            pageSize: 10,
+          });
+        }
+        return jsonResponse({});
+      })
+    );
+
+    render(<WebBrowserApp />);
+    const input = screen.getByPlaceholderText("Search or enter URL...");
+    fireEvent.change(input, { target: { value: "security" } });
+    fireEvent.submit(input.closest("form")!);
+
+    expect(
+      await screen.findByText(
+        (_content, element) =>
+          element?.tagName === "H3" && element.textContent === "Security Guide"
+      )
+    ).toBeDefined();
+    expect(screen.getByText("security")).toBeDefined();
+    expect(screen.getByText(/About 2 results/)).toBeDefined();
+
+    fireEvent.click(screen.getByRole("button", { name: /load more results/i }));
+    expect(await screen.findByText("Second Result")).toBeDefined();
+    expect(screen.queryByRole("button", { name: /load more results/i })).toBeNull();
+  });
+
+  it("shows a retry state when the search request fails", async () => {
+    const jsonResponse = (data: unknown, ok = false, status = 500) =>
+      ({ ok, status, json: async () => data } as unknown as Response);
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.includes("/suggestions")) return jsonResponse({ suggestions: [] }, true, 200);
+        return jsonResponse({ error: "failed" });
+      })
+    );
+
+    render(<WebBrowserApp />);
+    const input = screen.getByPlaceholderText("Search or enter URL...");
+    fireEvent.change(input, { target: { value: "security" } });
+    fireEvent.submit(input.closest("form")!);
+
+    expect(await screen.findByRole("button", { name: /retry/i })).toBeDefined();
+    expect(screen.getByText(/Failed to fetch search results/)).toBeDefined();
   });
 });

@@ -142,6 +142,17 @@ export function isMobileApp(): boolean {
   return false;
 }
 
+/**
+ * True when running inside a native app WebView (Windows desktop or Android),
+ * as opposed to a regular web browser.
+ *
+ * The plain browser intentionally fails all of these checks so a browser-hosted
+ * /auth page does not bounce back out to the external browser again.
+ */
+export function isNativeApp(): boolean {
+  return isMobileApp() || isDesktopHostAvailable();
+}
+
 export async function openExternalBrowser(url: string): Promise<boolean> {
   if (typeof (window as any).AndroidApp?.postMessage === "function") {
     try {
@@ -275,56 +286,6 @@ export function setupGameBridgeListeners(
       onSessionStarted(payload);
     }
   });
-}
-
-export interface PythonServerInfo {
-  isRunning: boolean;
-  port: number;
-  url: string;
-  token: string;
-  status: string;
-  error?: string;
-}
-
-export async function getPythonServerInfo(): Promise<PythonServerInfo> {
-  return callDesktopBridge<PythonServerInfo>("get_python_server");
-}
-
-export async function restartPythonServer(): Promise<PythonServerInfo> {
-  return callDesktopBridge<PythonServerInfo>("restart_python_server");
-}
-
-export async function callPythonAction<T = any>(
-  app: string,
-  action: string,
-  params: Record<string, any> = {},
-): Promise<T> {
-  return callDesktopBridge<T>("call_python_action", { app, action, params });
-}
-
-export async function openModelsFolder(): Promise<{ path: string }> {
-  return callDesktopBridge<{ path: string }>("open_models_folder");
-}
-
-export async function pickModelFile(): Promise<{
-  path: string;
-  name: string;
-  extension: string;
-} | null> {
-  return callDesktopBridge<{
-    path: string;
-    name: string;
-    extension: string;
-  } | null>("pick_model_file");
-}
-
-export async function pickModelFolder(): Promise<{
-  path: string;
-  name: string;
-} | null> {
-  return callDesktopBridge<{ path: string; name: string } | null>(
-    "pick_model_folder",
-  );
 }
 
 export interface DriveInfo {

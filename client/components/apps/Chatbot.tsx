@@ -20,6 +20,7 @@ import {
   Globe,
   Sparkles,
   ImagePlus,
+  Image as ImageIcon,
   Download,
   Maximize2,
   Layers,
@@ -37,7 +38,6 @@ import {
   EyeOff,
   ExternalLink,
   Heart,
-  Cpu,
 } from "lucide-react";
 import { Link } from "react-router-dom";
 import { Switch } from "@/components/ui/switch";
@@ -47,7 +47,6 @@ import {
   generateImage,
   ImageModelInfo,
 } from "@/services/imageGen";
-import { llmRunnerService } from "@/services/llmRunnerService";
 import {
   streamPollinationsClient,
   fetchPollinationsClient,
@@ -64,6 +63,10 @@ import { db, supabase } from "@/lib/db";
 import { useAuth } from "@/hooks/useAuth";
 import { useTranslation } from "@/contexts/LanguageContext";
 import { useAiModels, type Model } from "@/hooks/useAiModels";
+import {
+  useLocalLlamaModels,
+  decodeLlamaModelId,
+} from "@/hooks/useLocalLlamaModels";
 import { useLiveVoice } from "@/hooks/useLiveVoice";
 import { WEBSITE_KNOWLEDGE_SYSTEM_PROMPT } from "@shared/websiteKnowledge";
 import { toast } from "sonner";
@@ -513,6 +516,8 @@ interface Message {
   is_image_gen?: boolean;
   image_url?: string;
   image_model?: string;
+  /** User-attached images for vision-capable models (data URLs). */
+  images?: string[];
   usedFallback?: boolean;
   fallbackModel?: string;
   fallbackReason?: string;
@@ -1126,7 +1131,7 @@ const formatHordeEta = (seconds: number): string => {
 export function ChatbotApp() {
   const { session } = useAuth();
   const {
-    models,
+    models: baseModels,
     refreshModels,
     pollinationsApiKey,
     isPollinationsConfigured,
@@ -1141,6 +1146,8 @@ export function ChatbotApp() {
     refreshFreeUsage,
     hordeStatus,
   } = useAiModels();
+  const { models: localLlamaModels } = useLocalLlamaModels();
+  const models: Model[] = [...baseModels, ...localLlamaModels];
   const [gateKeyInput, setGateKeyInput] = useState("");
   const [showGateKey, setShowGateKey] = useState(false);
   const [isSavingGateKey, setIsSavingGateKey] = useState(false);
@@ -1240,6 +1247,8 @@ export function ChatbotApp() {
     [],
   );
   const [input, setInput] = useState("");
+  const [pendingImages, setPendingImages] = useState<string[]>([]);
+  const visionFileInputRef = useRef<HTMLInputElement>(null);
   const [isTyping, setIsTyping] = useState(false);
   const isTypingRef = useRef(false);
   const [abortController, setAbortController] =
@@ -1404,11 +1413,26 @@ export function ChatbotApp() {
   const setSelectedModel = useCallback((modelId: string) => {
     setUserSelectedModel(modelId);
   }, []);
-  const selectedProvider = "pollinations";
+  // Derive the provider from the selected model id. Local model ids are
+  // self-describing, so they keep working even if the running-instance poll
+  // hasn't refreshed the model list yet.
+  const selectedProvider = useMemo(() => {
+    if (selectedModel.startsWith("llamacpp:")) return "local-llamacpp";
+    if (selectedModel.startsWith("ollama:")) return "local-ollama";
+    if (selectedModel.startsWith("lmstudio:")) return "local-lmstudio";
+    if (selectedModel.startsWith("kobold:")) return "local-kobold";
+    return models.find((m) => m.model_id === selectedModel)?.provider || "pollinations";
+  }, [selectedModel, models]);
+  const selectedModelSupportsVision = !!models.find(
+    (m) => m.model_id === selectedModel,
+  )?.isVision;
 
   const formatModelLabel = useCallback(
-    (_provider: string, modelId: string) => {
+    (provider: string, modelId: string) => {
       const found = models.find((m) => m.model_id === modelId);
+      if (provider === "local-llamacpp") {
+        return `${found?.name || "llama.cpp"} (local)`;
+      }
       if (found?.name) return `${found.name} - ${modelId}`;
       return modelId;
     },
@@ -1434,11 +1458,7 @@ export function ChatbotApp() {
   }, [models]);
 
   const customModels = useMemo(() => {
-    return models.filter((m) => m.isCustom && !m.isLocal);
-  }, [models]);
-
-  const localModels = useMemo(() => {
-    return models.filter((m) => m.isLocal);
+    return models.filter((m) => m.isCustom);
   }, [models]);
 
   // Click outside listener for dropdowns
@@ -1739,11 +1759,32 @@ export function ChatbotApp() {
     streamCallback: (content: string, reasoning?: string) => void,
     onFallback?: (modelUsed?: string) => void,
   ): Promise<string> => {
+    // Never send a local model id to a remote provider. This also protects
+    // against a stale model list causing the caller to pass "pollinations".
+    if (model?.startsWith("llamacpp:")) provider = "local-llamacpp";
+    else if (model?.startsWith("ollama:")) provider = "local-ollama";
+    else if (model?.startsWith("lmstudio:")) provider = "local-lmstudio";
+    else if (model?.startsWith("kobold:")) provider = "local-kobold";
+
     const apiKey = pollinationsApiKey;
     const sanitizedMsgs = msgs.map((m) => ({
       role: (m.role || "user") as "system" | "user" | "assistant",
       content: m.content || "",
     }));
+
+    // llama.cpp's OpenAI-compatible endpoint accepts image parts in the
+    // message content when a vision projector (mmproj) is loaded.
+    const toVisionMessages = (source: Message[]) =>
+      source.map((m) => {
+        const role = (m.role || "user") as "system" | "user" | "assistant";
+        if (!m.images?.length) return { role, content: m.content || "" };
+        const parts: any[] = [{ type: "text", text: m.content || "" }];
+        for (const image of m.images) {
+          parts.push({ type: "image_url", image_url: { url: image } });
+        }
+        return { role, content: parts };
+      });
+    const localMessages = toVisionMessages(msgs);
 
     const streamResponseData = async (
       response: Response,
@@ -2156,23 +2197,17 @@ export function ChatbotApp() {
     };
 
     if (provider.startsWith("local-")) {
-      if (provider === "local-llm-runner") {
-        let accumulated = "";
-        return await llmRunnerService.chatStream(
-          msgs,
-          { signal },
-          (delta) => {
-            accumulated += delta;
-            streamCallback(accumulated);
-          },
-        );
-      }
       if (provider === "local-ollama")
         url = "http://127.0.0.1:11434/v1/chat/completions";
       else if (provider === "local-lmstudio")
         url = "http://127.0.0.1:1234/v1/chat/completions";
       else if (provider === "local-kobold")
         url = "http://127.0.0.1:5001/v1/chat/completions";
+      else if (provider === "local-llamacpp") {
+        const port = decodeLlamaModelId(model);
+        if (!port) throw new Error("Invalid local llama.cpp model");
+        url = `http://127.0.0.1:${port}/v1/chat/completions`;
+      }
 
       fetchOptions = {
         method: "POST",
@@ -2182,7 +2217,7 @@ export function ChatbotApp() {
         signal,
         body: JSON.stringify({
           model: model,
-          messages: msgs,
+          messages: provider === "local-llamacpp" ? localMessages : msgs,
           stream: true,
         }),
       };
@@ -2356,10 +2391,15 @@ export function ChatbotApp() {
     let finalContent = "";
     let reasoningContent = "";
     const currentModelObj = models.find((m) => m.model_id === selectedModel);
-    const effectiveProvider =
-      selectedCategory === "local"
-        ? "local-llm-runner"
-        : (currentModelObj?.provider || selectedProvider);
+    const effectiveProvider = selectedModel.startsWith("llamacpp:")
+      ? "local-llamacpp"
+      : selectedModel.startsWith("ollama:")
+        ? "local-ollama"
+        : selectedModel.startsWith("lmstudio:")
+          ? "local-lmstudio"
+          : selectedModel.startsWith("kobold:")
+            ? "local-kobold"
+            : currentModelObj?.provider || selectedProvider;
     const effectiveModel = selectedModel;
 
     const injectedSystemPrompt = getInjectedSystemPrompt();
@@ -2707,7 +2747,7 @@ export function ChatbotApp() {
       isVoiceInputRef.current = true;
     }
     const rawInput = typeof textOverride === "string" ? textOverride : input;
-    if (!rawInput.trim() || isTyping) return;
+    if ((!rawInput.trim() && pendingImages.length === 0) || isTyping) return;
 
     const isGuest = !session?.user?.id;
     let activeChatId = currentChatId;
@@ -2774,6 +2814,7 @@ export function ChatbotApp() {
       parent_id: lastMessageId,
       role: "user",
       content: rawInput,
+      images: pendingImages.length ? [...pendingImages] : undefined,
     };
     const isFirstMessage = messages.length === 0;
 
@@ -2796,6 +2837,7 @@ export function ChatbotApp() {
     };
     setActiveChildren(activeChildrenRef.current);
     if (!textOverride) setInput("");
+    setPendingImages([]);
     setIsTyping(true);
     isTypingRef.current = true;
     setQueueStatus(null);
@@ -4321,56 +4363,6 @@ export function ChatbotApp() {
                     )}
                   >
                     <div className="max-h-[360px] overflow-y-auto no-scrollbar pb-2">
-                      {localModels.length > 0 && (
-                        <>
-                          <div className="px-3 pt-3 pb-1 flex items-center justify-between">
-                            <p className="text-[10px] uppercase tracking-wider text-emerald-400 font-display font-medium flex items-center gap-1.5">
-                              <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
-                              {t("chatbot.localModels", undefined, "Local LLMs")}
-                            </p>
-                            <span className="text-[9px] uppercase tracking-wider px-1.5 py-0.2 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
-                              Running
-                            </span>
-                          </div>
-                          <div className="px-2">
-                            {localModels.map((m) => {
-                              const isCurrentSelected =
-                                selectedModel === m.model_id &&
-                                selectedCategory === "local";
-                              return (
-                                <button
-                                  key={`local-${m.model_id}`}
-                                  onClick={() => {
-                                    setSelectedModel(m.model_id);
-                                    setSelectedCategory("local");
-                                    setModelDropdownOpen(false);
-                                  }}
-                                  className={cn(
-                                    "w-full text-left px-3 py-2 rounded-lg hover:bg-white/5 transition-colors group relative",
-                                    isCurrentSelected
-                                      ? "bg-white/5 border border-emerald-500/30"
-                                      : "",
-                                  )}
-                                >
-                                  <div className="text-sm text-white font-medium flex items-center gap-2">
-                                    <Cpu className="w-3.5 h-3.5 text-emerald-400" />
-                                    <span>{m.name || m.model_id}</span>
-                                  </div>
-                                  <div className="text-[11px] text-emerald-400/90 truncate flex items-center justify-between w-full">
-                                    <span>
-                                      Local Desktop GPU/CPU • {m.rate || "Offline"}
-                                    </span>
-                                  </div>
-                                  {isCurrentSelected && (
-                                    <Check className="w-4 h-4 text-emerald-400 absolute right-3 top-1/2 -translate-y-1/2" />
-                                  )}
-                                </button>
-                              );
-                            })}
-                          </div>
-                        </>
-                      )}
-
                       {freeModels.length > 0 && (
                         <>
                           <div className="px-3 pt-3 pb-1">
@@ -4602,8 +4594,13 @@ export function ChatbotApp() {
                                     : "",
                                 )}
                               >
-                                <div className="text-sm text-white font-medium">
+                                <div className="text-sm text-white font-medium flex items-center gap-1.5">
                                   {m.name || m.model_id}
+                                  {m.isVision ? (
+                                    <span className="text-[10px] px-1.5 py-0.5 rounded bg-cyan-500/15 text-cyan-300 border border-cyan-500/30">
+                                      {t("apps.chatbotVisionBadge", undefined, "Vision")}
+                                    </span>
+                                  ) : null}
                                 </div>
                                 <div className="text-[11px] text-slate-400 truncate w-full pr-4">
                                   {m.model_id}
@@ -4620,6 +4617,64 @@ export function ChatbotApp() {
                   </div>
                 </div>
                 )}
+
+                {selectedModelSupportsVision ? (
+                  <>
+                    <input
+                      ref={visionFileInputRef}
+                      type="file"
+                      accept="image/*"
+                      multiple
+                      className="hidden"
+                      onChange={(e) => {
+                        const files = Array.from(e.target.files || []);
+                        files.forEach((file) => {
+                          const reader = new FileReader();
+                          reader.onload = () => {
+                            const url = String(reader.result || "");
+                            if (url) setPendingImages((prev) => [...prev, url]);
+                          };
+                          reader.readAsDataURL(file);
+                        });
+                        e.target.value = "";
+                      }}
+                    />
+                    {pendingImages.length > 0 ? (
+                      <div className="flex items-center gap-1 mr-1">
+                        {pendingImages.map((src, idx) => (
+                          <div key={idx} className="relative">
+                            <img
+                              src={src}
+                              alt="attachment"
+                              className="w-10 h-10 rounded object-cover border border-white/20"
+                            />
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setPendingImages((prev) =>
+                                  prev.filter((_, i) => i !== idx),
+                                )
+                              }
+                              className="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-red-500 text-white text-[10px] leading-none flex items-center justify-center"
+                              aria-label="Remove image"
+                            >
+                              ×
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    ) : null}
+                    <button
+                      type="button"
+                      onClick={() => visionFileInputRef.current?.click()}
+                      className="w-10 h-10 rounded-full flex items-center justify-center transition-all duration-200 mr-1 flex-shrink-0 bg-transparent hover:bg-white/5 text-white/70 hover:text-white"
+                      title={t("apps.chatbotAttachImage", undefined, "Attach image for vision models")}
+                      aria-label={t("apps.chatbotAttachImage", undefined, "Attach image for vision models")}
+                    >
+                      <ImageIcon className="w-5 h-5" />
+                    </button>
+                  </>
+                ) : null}
 
                 <button
                   type="button"
@@ -4687,7 +4742,7 @@ export function ChatbotApp() {
                 ) : (
                   <button
                     onClick={() => handleSendMessage()}
-                    disabled={!input.trim()}
+                    disabled={!input.trim() && pendingImages.length === 0}
                     className="w-10 h-10 rounded-full bg-transparent hover:bg-white/5 flex items-center justify-center text-white transition-colors duration-200 mr-2 flex-shrink-0 disabled:opacity-50"
                     aria-label="Send message"
                   >

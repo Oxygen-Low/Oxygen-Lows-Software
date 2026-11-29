@@ -31,7 +31,7 @@ jobs:
       - name: Calculate Version
         id: calc_version
         run: |
-          MAJOR_MINOR="1.5"
+          MAJOR_MINOR="1.6"
           MAJOR="${MAJOR_MINOR%%.*}"
           MINOR="${MAJOR_MINOR#*.}"
           PREFIX="v${MAJOR_MINOR}."
@@ -117,6 +117,14 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           gh release upload "${{ needs.version.outputs.tag_name }}" Desktop/Output/OxygenLowsSoftware_Installer.exe --clobber
+
+  build-dependencies:
+    name: "Build Dependencies (llama.cpp Windows + Android)"
+    needs: version
+    uses: ./.github/workflows/build-dependencies.yml
+    with:
+      tag_name: ${{ needs.version.outputs.tag_name }}
+    secrets: inherit
 
   build-android:
     name: Build Android App

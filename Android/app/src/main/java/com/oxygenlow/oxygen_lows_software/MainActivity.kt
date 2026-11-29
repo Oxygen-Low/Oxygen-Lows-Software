@@ -22,6 +22,7 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.app.AlertDialog
 import androidx.core.content.FileProvider
 import androidx.core.view.WindowCompat
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 
@@ -123,6 +124,48 @@ class MainActivity : AppCompatActivity() {
         updateHandler.post(updateCheckRunnable)
     }
 
+    // ── GGUF model picker ────────────────────────────────────────────────
+    private var llamaPickCallback: ((List<Uri>) -> Unit)? = null
+    private val llamaPickRequestCode = 4711
+
+    /**
+     * Opens the system document picker for GGUF files. The web layer can only
+     * see a File object for `<input type=file>`, which forces a huge base64
+     * round-trip; this lets the native side read the document directly.
+     */
+    fun pickLlamaModelFiles(callback: (List<Uri>) -> Unit) {
+        llamaPickCallback = callback
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "*/*"
+            putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+        }
+        try {
+            startActivityForResult(intent, llamaPickRequestCode)
+        } catch (e: ActivityNotFoundException) {
+            llamaPickCallback = null
+            callback(emptyList())
+        }
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        if (requestCode == llamaPickRequestCode) {
+            val callback = llamaPickCallback
+            llamaPickCallback = null
+            val uris = mutableListOf<Uri>()
+            if (resultCode == Activity.RESULT_OK && data != null) {
+                data.clipData?.let { clip ->
+                    for (i in 0 until clip.itemCount) uris.add(clip.getItemAt(i).uri)
+                }
+                if (uris.isEmpty()) data.data?.let { uris.add(it) }
+            }
+            callback?.invoke(uris)
+            return
+        }
+        super.onActivityResult(requestCode, resultCode, data)
+    }
+
     override fun onPause() {
         super.onPause()
         isForeground = false
@@ -201,7 +244,8 @@ class MainActivity : AppCompatActivity() {
     private fun handleIntent(intent: Intent?) {
         intent?.data?.let { uri ->
             if (uri.scheme == "oxygenlows") {
-                val urlString = "https://oxygenlow.com/auth/callback" +
+                // The /auth route consumes oauth_token and requires_unlock.
+                val urlString = "https://oxygenlow.com/auth" +
                     (uri.encodedQuery?.let { "?$it" } ?: "") +
                     (uri.encodedFragment?.let { "#$it" } ?: "")
                 webView.loadUrl(Uri.parse(urlString).buildUpon().appendQueryParameter("android", "1").build().toString())
@@ -283,6 +327,7 @@ class MainActivity : AppCompatActivity() {
 class WebAppInterface(private val context: Activity, private val webView: WebView) {
 
     private var activeRingtone: Ringtone? = null
+    private val llamaManager by lazy { LlamaManager(context.applicationContext) }
 
     fun postMessage(message: String) {
         try {
@@ -435,6 +480,106 @@ class WebAppInterface(private val context: Activity, private val webView: WebVie
                         sendResponse(response.toString())
                     }
                 }
+                // ── AI Runner / llama.cpp (Android) ──────────────────────
+                "llama_status" -> respond(id, true, data = llamaManager.status())
+                "llama_check_update" -> {
+                    Thread {
+                        try { respond(id, true, data = llamaManager.checkUpdate()) }
+                        catch (e: Exception) { respond(id, false, error = "Unable to check for llama.cpp updates") }
+                    }.start()
+                }
+                "llama_install", "llama_update" -> {
+                    val tag = json.optString("tag", "")
+                    Thread {
+                        try {
+                            llamaManager.install(tag) { p ->
+                                val progress = JSONObject().apply { put("id", id); put("success", true); put("progress", p) }
+                                sendResponse(progress.toString())
+                            }
+                            respond(id, true, data = JSONObject().apply {
+                                put("installedVersion", llamaManager.installedVersion)
+                                put("installed", llamaManager.isInstalled())
+                            })
+                        } catch (e: Exception) { respond(id, false, error = "Unable to install llama.cpp") }
+                    }.start()
+                }
+                "llama_uninstall" -> {
+                    try { llamaManager.uninstall(); respond(id, true) }
+                    catch (e: Exception) { respond(id, false, error = "Unable to uninstall llama.cpp") }
+                }
+                "llama_ignore_version" -> {
+                    llamaManager.setIgnoredVersion(json.optString("version", ""))
+                    respond(id, true)
+                }
+                "llama_set_auto_check" -> respond(id, true)
+                "llama_list_models" -> respond(id, true, data = llamaManager.listModels())
+                "llama_save_model" -> {
+                    try { llamaManager.saveModelSettings(json); respond(id, true) }
+                    catch (e: Exception) { respond(id, false, error = "Unable to save model settings") }
+                }
+                "llama_delete_model" -> {
+                    try { llamaManager.deleteModel(json.optString("fileName", "")); respond(id, true) }
+                    catch (e: Exception) { respond(id, false, error = "Unable to delete model") }
+                }
+                "llama_pick_model" -> {
+                    val activity = context
+                    if (activity !is MainActivity) {
+                        respond(id, false, error = "File picker unavailable")
+                    } else {
+                        activity.pickLlamaModelFiles { uris ->
+                            if (uris.isEmpty()) {
+                                respond(id, false, error = "Canceled")
+                            } else {
+                                val paths = uris.map { it.toString() }
+                                val names = uris.map { it.lastPathSegment ?: "model.gguf" }
+                                respond(id, true, data = JSONObject().apply {
+                                    put("paths", JSONArray().apply { paths.forEach { put(it) } })
+                                    put("fileNames", JSONArray().apply { names.forEach { put(it) } })
+                                    put("path", paths.first())
+                                    put("fileName", names.first())
+                                })
+                            }
+                        }
+                    }
+                }
+                "llama_import_model", "llama_import_models" -> {
+                    val paths = mutableListOf<String>()
+                    json.optJSONArray("paths")?.let { arr ->
+                        for (i in 0 until arr.length()) {
+                            arr.optString(i, "").takeIf { it.isNotBlank() }?.let { paths.add(it) }
+                        }
+                    }
+                    if (paths.isEmpty()) {
+                        json.optString("sourcePath", "").takeIf { it.isNotBlank() }?.let { paths.add(it) }
+                    }
+                    Thread {
+                        try {
+                            val ids = llamaManager.importFiles(paths)
+                            respond(id, true, data = JSONObject().apply {
+                                put("ids", JSONArray().apply { ids.forEach { put(it) } })
+                                put("fileNames", JSONArray().apply { paths.forEach { put(File(it).name) } })
+                            })
+                        } catch (e: Exception) {
+                            respond(id, false, error = e.message ?: "Unable to import model")
+                        }
+                    }.start()
+                }
+                "llama_start" -> {
+                    try {
+                        val port = llamaManager.start(
+                            json.optString("modelId", "").ifBlank { json.optString("fileName", "") },
+                            json.optInt("port", 0),
+                            !json.has("mmap") || json.optBoolean("mmap", true),
+                            json.optInt("contextSize", 4096),
+                            json.optInt("gpuLayers", -1)
+                        )
+                        respond(id, true, data = JSONObject().apply { put("instanceId", port); put("port", port) })
+                    } catch (e: Exception) { respond(id, false, error = "Unable to start model") }
+                }
+                "llama_stop" -> {
+                    llamaManager.stop(json.optInt("instanceId", 0)); respond(id, true)
+                }
+                "llama_stop_all" -> { llamaManager.stopAll(); respond(id, true) }
                 // Fallback for unhandled commands
                 else -> {
                     val response = JSONObject().apply {
@@ -474,6 +619,16 @@ class WebAppInterface(private val context: Activity, private val webView: WebVie
         }
         
         context.startActivity(Intent.createChooser(intent, "Import VPN Configuration"))
+    }
+
+    private fun respond(id: String, success: Boolean, data: Any? = null, error: String? = null) {
+        val response = JSONObject().apply {
+            put("id", id)
+            put("success", success)
+            if (data != null) put("data", data)
+            if (error != null) put("error", error)
+        }
+        sendResponse(response.toString())
     }
 
     private fun sendResponse(jsonResponse: String) {

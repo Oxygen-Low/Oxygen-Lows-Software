@@ -2,8 +2,7 @@ import { useState, useEffect, useMemo, useCallback, useRef } from "react";
 import { supabase } from "@/lib/db";
 import { getLocalSession } from "@/lib/localSession";
 import { fetchPollinationsBalance } from "@/services/pollinationsClient";
-import { llmRunnerService } from "@/services/llmRunnerService";
-import { isDesktopBridgeAvailable } from "@/lib/desktopBridge";
+import { runWhenIdle } from "@/lib/idle";
 import {
   encryptApiKey,
   decryptApiKey,
@@ -22,6 +21,7 @@ export interface Model {
   isCustom?: boolean;
   isLocal?: boolean;
   isShared?: boolean;
+  isVision?: boolean;
 }
 
 export interface FreeModelUsageItem {
@@ -48,14 +48,6 @@ export interface FreeUsageData {
   usedPoints?: number;
   remainingPoints?: number;
   models: Record<string, FreeModelUsageItem>;
-}
-
-export interface LocalProviderStatus {
-  ollama: boolean;
-  lmstudio: boolean;
-  kobold: boolean;
-  desktopBridge: boolean;
-  totalLocal: number;
 }
 
 export interface ProviderInfo {
@@ -244,50 +236,8 @@ export function useAiModels() {
   const [hordeStatus, setHordeStatus] = useState<Record<string, { workers: number; queued: number; speed?: string; eta?: number }>>({});
   const [freeUsage, setFreeUsage] = useState<FreeUsageData | null>(null);
   const [isMasterKeyActive, setIsMasterKeyActive] = useState(false);
-  const [localRunnerModel, setLocalRunnerModel] = useState<Model | null>(null);
   const loadIdRef = useRef<number>(0);
   const isMountedRef = useRef<boolean>(true);
-
-  const checkLocalRunner = useCallback(async () => {
-    if (!isDesktopBridgeAvailable()) {
-      if (isMountedRef.current) setLocalRunnerModel(null);
-      return null;
-    }
-    try {
-      const status = await llmRunnerService.getStatus();
-      if (status?.is_active && status.active_model?.name) {
-        const item: Model = {
-          id: `local:${status.active_model.name}`,
-          provider: "local-llm-runner",
-          model_id: status.active_model.name,
-          name: `${status.active_model.name} (${status.active_model.engine_type.toUpperCase()})`,
-          rate: "Local GPU/CPU",
-          category: "custom",
-          isLocal: true,
-        };
-        if (isMountedRef.current) {
-          setLocalRunnerModel(item);
-        }
-        return item;
-      } else {
-        if (isMountedRef.current) {
-          setLocalRunnerModel(null);
-        }
-        return null;
-      }
-    } catch {
-      if (isMountedRef.current) {
-        setLocalRunnerModel(null);
-      }
-      return null;
-    }
-  }, []);
-
-  useEffect(() => {
-    checkLocalRunner();
-    const interval = setInterval(checkLocalRunner, 3500);
-    return () => clearInterval(interval);
-  }, [checkLocalRunner]);
 
   useEffect(() => {
     isMountedRef.current = true;
@@ -458,13 +408,18 @@ export function useAiModels() {
   }, []);
 
   useEffect(() => {
+    // localStorage reads are cheap and synchronous — safe on first paint.
     loadCustomModels();
     loadDefaults();
-    loadApiKey();
     setIsMasterKeyActive(!!getActiveMasterKey());
+    // Network-backed key/status lookups are sidebar-only; defer them.
+    const cancelIdle = runWhenIdle(() => {
+      loadApiKey();
+    });
+    return cancelIdle;
   }, [loadCustomModels, loadDefaults, loadApiKey]);
 
-  // Combine built-in models, custom models, and active local runner model
+  // Combine built-in models and custom models
   useEffect(() => {
     const combined = [...BUILTIN_MODELS];
     for (const cm of customModels) {
@@ -472,11 +427,8 @@ export function useAiModels() {
         combined.push(cm);
       }
     }
-    if (localRunnerModel && !combined.some((m) => m.model_id === localRunnerModel.model_id)) {
-      combined.unshift(localRunnerModel);
-    }
     setModels(combined);
-  }, [customModels, localRunnerModel]);
+  }, [customModels]);
 
   const refreshPollenBalance = useCallback(
     async (tokenToUse?: string) => {
@@ -516,9 +468,15 @@ export function useAiModels() {
   }, []);
 
   useEffect(() => {
-    refreshHordeStatus();
-    const interval = setInterval(refreshHordeStatus, 30000);
-    return () => clearInterval(interval);
+    let interval: ReturnType<typeof setInterval> | undefined;
+    const cancelIdle = runWhenIdle(() => {
+      refreshHordeStatus();
+      interval = setInterval(refreshHordeStatus, 30000);
+    });
+    return () => {
+      cancelIdle();
+      if (interval) clearInterval(interval);
+    };
   }, [refreshHordeStatus]);
 
   const refreshFreeUsage = useCallback(
@@ -800,17 +758,6 @@ export function useAiModels() {
     pollenBalance,
     refreshPollenBalance,
     isMasterKeyActive,
-    localRunnerModel,
-    localModels: localRunnerModel ? [localRunnerModel] : [],
-    isLocalRunnerActive: !!localRunnerModel,
-    checkLocalRunner,
-    localStatus: {
-      ollama: false,
-      lmstudio: false,
-      kobold: false,
-      desktopBridge: isDesktopBridgeAvailable(),
-      totalLocal: localRunnerModel ? 1 : 0,
-    } as LocalProviderStatus,
     hordeStatus,
     refreshHordeStatus,
   };

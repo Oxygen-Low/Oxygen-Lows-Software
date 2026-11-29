@@ -23,8 +23,11 @@ public partial class MainWindow : Window
     private string? _workingDirectory = Path.GetTempPath();
     private static readonly HttpClient _localHttpClient = new HttpClient { Timeout = TimeSpan.FromSeconds(2.5) };
     private readonly UpdateManager _updateManager = new();
+    private readonly LlamaManager _llamaManager = new();
     private DispatcherTimer? _updateCheckTimer;
     private bool _isCheckingUpdates = false;
+    // A deep link can arrive before the WebView is initialized.
+    private string? _pendingDeepLink;
 
     public MainWindow()
     {
@@ -59,22 +62,28 @@ public partial class MainWindow : Window
     {
         try
         {
-            if (message.StartsWith("oxygenlows://"))
+            if (!message.StartsWith("oxygenlows://")) return;
+
+            if (webView?.CoreWebView2 == null)
             {
-                var uri = new Uri(message);
-                if (webView != null && webView.CoreWebView2 != null)
-                {
-                    const string currentOrigin = "https://oxygenlow.com";
-                    var query = uri.Query;
-                    var fragment = uri.Fragment;
-                    webView.CoreWebView2.Navigate($"{currentOrigin}/auth/callback{query}{fragment}");
-                }
+                _pendingDeepLink = message;
+                return;
             }
+
+            NavigateToAuthDeepLink(message);
         }
         catch (Exception ex)
         {
             Debug.WriteLine("SingleInstance Message Error: " + ex.Message);
         }
+    }
+
+    private void NavigateToAuthDeepLink(string message)
+    {
+        var uri = new Uri(message);
+        // The /auth route consumes oauth_token and requires_unlock. There is no
+        // /auth/callback route in the SPA.
+        webView.CoreWebView2.Navigate($"https://oxygenlow.com/auth{uri.Query}{uri.Fragment}");
     }
 
     private async void MainWindow_Loaded(object sender, RoutedEventArgs e)
@@ -117,16 +126,6 @@ public partial class MainWindow : Window
                 }
             });
         ");
-
-        // Start isolated Python background server
-        PythonServerManager.Instance.OnServerReady += (url) =>
-        {
-            Dispatcher.Invoke(() =>
-            {
-                SendWebMessage(new { @event = "python_server_ready", data = new { url, port = PythonServerManager.Instance.Port, token = PythonServerManager.Instance.AuthToken } });
-            });
-        };
-        _ = PythonServerManager.Instance.StartAsync();
 
         // Initialize Game Process Monitor
         GameProcessMonitor.Instance.SessionStarted += (session) =>
@@ -198,13 +197,10 @@ public partial class MainWindow : Window
 
         await Task.Delay(1000); 
         
-        string initialMessage = SingleInstance.InitialMessage ?? "";
+        string initialMessage = _pendingDeepLink ?? SingleInstance.InitialMessage ?? "";
         if (!string.IsNullOrEmpty(initialMessage) && initialMessage.StartsWith("oxygenlows://"))
         {
-            var uri = new Uri(initialMessage);
-            var query = uri.Query;
-            var fragment = uri.Fragment;
-            webView.CoreWebView2.Navigate($"https://oxygenlow.com/auth/callback{query}{fragment}");
+            NavigateToAuthDeepLink(initialMessage);
         }
         else
         {
@@ -546,59 +542,6 @@ public partial class MainWindow : Window
                         SendWebMessage(new { id, success = true, data = new { isAdmin = true } });
                     }
                 }
-                else if (cmd == "get_python_server")
-                {
-                    SendWebMessage(new 
-                    { 
-                        id, 
-                        success = true, 
-                        data = new 
-                        { 
-                            isRunning = PythonServerManager.Instance.IsRunning,
-                            port = PythonServerManager.Instance.Port,
-                            url = PythonServerManager.Instance.ServerUrl,
-                            token = PythonServerManager.Instance.AuthToken,
-                            status = PythonServerManager.Instance.Status,
-                            error = PythonServerManager.Instance.LastError
-                        } 
-                    });
-                }
-                else if (cmd == "restart_python_server")
-                {
-                    PythonServerManager.Instance.Stop();
-                    bool ok = await PythonServerManager.Instance.StartAsync();
-                    SendWebMessage(new 
-                    { 
-                        id, 
-                        success = ok, 
-                        error = ok ? null : (PythonServerManager.Instance.LastError ?? "Failed to start Python server"),
-                        data = new 
-                        { 
-                            isRunning = PythonServerManager.Instance.IsRunning,
-                            port = PythonServerManager.Instance.Port,
-                            url = PythonServerManager.Instance.ServerUrl,
-                            token = PythonServerManager.Instance.AuthToken,
-                            status = PythonServerManager.Instance.Status,
-                            error = PythonServerManager.Instance.LastError
-                        } 
-                    });
-                }
-                else if (cmd == "call_python_action")
-                {
-                    string appId = doc.RootElement.TryGetProperty("app", out var a) ? a.GetString() ?? "" : "";
-                    string action = doc.RootElement.TryGetProperty("action", out var act) ? act.GetString() ?? "" : "";
-                    string paramsJson = doc.RootElement.TryGetProperty("params", out var p) ? p.GetRawText() : "{}";
-
-                    var (callSuccess, callData, callError) = await PythonServerManager.Instance.CallActionAsync(appId, action, paramsJson);
-                    if (callSuccess)
-                    {
-                        SendWebMessage(new { id, success = true, data = callData });
-                    }
-                    else
-                    {
-                        SendWebMessage(new { id, success = false, error = callError ?? "Python action failed" });
-                    }
-                }
                 else if (cmd == "fetch_local_models")
                 {
                     var models = new System.Collections.Concurrent.ConcurrentBag<Dictionary<string, string>>();
@@ -777,6 +720,218 @@ public partial class MainWindow : Window
                     await Task.WhenAll(tasks);
                     SendWebMessage(new { id, success = true, data = models.ToList() });
                 }
+                // ── AI Runner / llama.cpp dependency commands ───────────────
+                else if (cmd == "llama_status")
+                {
+                    SendWebMessage(new { id, success = true, data = new
+                    {
+                        installed = _llamaManager.IsInstalled(),
+                        installedVersion = _llamaManager.InstalledVersion,
+                        ignoredVersion = _llamaManager.IgnoredVersion,
+                        autoCheckUpdates = _llamaManager.AutoCheckUpdates,
+                        binaryPath = _llamaManager.BinaryPath,
+                        modelsPath = _llamaManager.ModelsPath,
+                        running = _llamaManager.ListRunning()
+                    } });
+                }
+                else if (cmd == "llama_check_update")
+                {
+                    try
+                    {
+                        var release = await _llamaManager.GetPreferredReleaseAsync();
+                        bool hasUpdate = LlamaManager.IsNewerVersion(release.Version, _llamaManager.InstalledVersion);
+                        bool ignored = !string.IsNullOrEmpty(_llamaManager.IgnoredVersion) &&
+                                       string.Equals(release.Version, _llamaManager.IgnoredVersion, StringComparison.OrdinalIgnoreCase);
+                        SendWebMessage(new { id, success = true, data = new
+                        {
+                            currentVersion = _llamaManager.InstalledVersion,
+                            latestVersion = release.Version,
+                            hasUpdate = hasUpdate && !ignored,
+                            ignored = ignored,
+                            releaseUrl = release.PageUrl
+                        } });
+                    }
+                    catch (Exception ex)
+                    {
+                        Debug.WriteLine("llama_check_update: " + ex.Message);
+                        SendWebMessage(new { id, success = false, error = "Unable to check for llama.cpp updates" });
+                    }
+                }
+                else if (cmd == "llama_install" || cmd == "llama_update")
+                {
+                    string tag = doc.RootElement.TryGetProperty("tag", out var tg) ? tg.GetString() ?? "" : "";
+                    try
+                    {
+                        await _llamaManager.InstallAsync(tag, p =>
+                            SendWebMessage(new { id, success = true, progress = p }));
+                        SendWebMessage(new { id, success = true, data = new
+                        {
+                            installedVersion = _llamaManager.InstalledVersion,
+                            installed = _llamaManager.IsInstalled()
+                        } });
+                    }
+                    catch (Exception ex)
+                    {
+                        Debug.WriteLine("llama_install: " + ex);
+                        SendWebMessage(new { id, success = false, error = DescribeLlamaError(ex) });
+                    }
+                }
+                else if (cmd == "llama_uninstall")
+                {
+                    try
+                    {
+                        _llamaManager.Uninstall();
+                        SendWebMessage(new { id, success = true });
+                    }
+                    catch (Exception ex)
+                    {
+                        Debug.WriteLine("llama_uninstall: " + ex.Message);
+                        SendWebMessage(new { id, success = false, error = "Unable to uninstall llama.cpp" });
+                    }
+                }
+                else if (cmd == "llama_ignore_version")
+                {
+                    string version = doc.RootElement.TryGetProperty("version", out var vv) ? vv.GetString() ?? "" : "";
+                    _llamaManager.SetIgnoredVersion(version);
+                    SendWebMessage(new { id, success = true });
+                }
+                else if (cmd == "llama_set_auto_check")
+                {
+                    bool enabled = !doc.RootElement.TryGetProperty("enabled", out var ae) || ae.GetBoolean();
+                    _llamaManager.SetAutoCheckUpdates(enabled);
+                    SendWebMessage(new { id, success = true });
+                }
+                else if (cmd == "llama_list_models")
+                {
+                    SendWebMessage(new { id, success = true, data = _llamaManager.ListModels() });
+                }
+                else if (cmd == "llama_save_model")
+                {
+                    string fileName = doc.RootElement.TryGetProperty("fileName", out var fn) ? fn.GetString() ?? "" : "";
+                    string modelId = doc.RootElement.TryGetProperty("id", out var mid) ? mid.GetString() ?? "" : "";
+                    if (string.IsNullOrWhiteSpace(modelId)) modelId = fileName;
+                    bool mmap = !doc.RootElement.TryGetProperty("mmap", out var mm) || mm.GetBoolean();
+                    int contextSize = doc.RootElement.TryGetProperty("contextSize", out var cs) && cs.TryGetInt32(out var csv) ? csv : 4096;
+                    int gpuLayers = doc.RootElement.TryGetProperty("gpuLayers", out var gl) && gl.TryGetInt32(out var glv) ? glv : -1;
+                    int port = doc.RootElement.TryGetProperty("port", out var pt) && pt.TryGetInt32(out var ptv) ? ptv : 0;
+                    string displayName = doc.RootElement.TryGetProperty("displayName", out var dn) ? dn.GetString() ?? "" : "";
+                    string source = doc.RootElement.TryGetProperty("source", out var src) ? src.GetString() ?? "manual" : "manual";
+                    string sourceId = doc.RootElement.TryGetProperty("sourceId", out var sid) ? sid.GetString() ?? "" : "";
+                    bool useJinja = doc.RootElement.TryGetProperty("useJinja", out var jj) && jj.GetBoolean();
+                    string mmproj = doc.RootElement.TryGetProperty("mmproj", out var mp) ? mp.GetString() ?? "" : "";
+                    var shards = new List<string>();
+                    if (doc.RootElement.TryGetProperty("shards", out var sh) && sh.ValueKind == JsonValueKind.Array)
+                        foreach (var s in sh.EnumerateArray())
+                            if (s.GetString() is string sv && !string.IsNullOrWhiteSpace(sv)) shards.Add(sv);
+                    _llamaManager.SaveModelSettings(modelId, new LlamaManager.ModelSettings
+                    {
+                        Mmap = mmap, ContextSize = contextSize, GpuLayers = gpuLayers,
+                        Port = port, DisplayName = displayName, Source = source, SourceId = sourceId,
+                        UseJinja = useJinja, Mmproj = mmproj, Shards = shards
+                    });
+                    SendWebMessage(new { id, success = true });
+                }
+                else if (cmd == "llama_delete_model")
+                {
+                    string fileName = doc.RootElement.TryGetProperty("fileName", out var dfn) ? dfn.GetString() ?? "" : "";
+                    try { _llamaManager.DeleteModel(fileName); SendWebMessage(new { id, success = true }); }
+                    catch (Exception ex)
+                    {
+                        Debug.WriteLine("llama_delete_model: " + ex.Message);
+                        SendWebMessage(new { id, success = false, error = "Unable to delete model file" });
+                    }
+                }
+                else if (cmd == "llama_pick_model")
+                {
+                    var selectedPaths = new List<string>();
+                    await Dispatcher.InvokeAsync(() =>
+                    {
+                        using var dialog = new System.Windows.Forms.OpenFileDialog
+                        {
+                            Filter = "GGUF model files (*.gguf)|*.gguf|All files (*.*)|*.*",
+                            Title = "Select GGUF model file(s) (select all shards)",
+                            Multiselect = true
+                        };
+                        if (dialog.ShowDialog() == System.Windows.Forms.DialogResult.OK)
+                            selectedPaths.AddRange(dialog.FileNames);
+                    });
+                    if (selectedPaths.Count == 0)
+                        SendWebMessage(new { id, success = false, error = "Canceled" });
+                    else
+                        SendWebMessage(new { id, success = true, data = new
+                        {
+                            paths = selectedPaths.ToArray(),
+                            fileNames = selectedPaths.Select(Path.GetFileName).ToArray(),
+                            // Backwards-compatible single-file fields.
+                            path = selectedPaths[0],
+                            fileName = Path.GetFileName(selectedPaths[0])
+                        } });
+                }
+                else if (cmd == "llama_import_model" || cmd == "llama_import_models")
+                {
+                    var paths = new List<string>();
+                    if (doc.RootElement.TryGetProperty("paths", out var pathsProp) && pathsProp.ValueKind == JsonValueKind.Array)
+                    {
+                        foreach (var p in pathsProp.EnumerateArray())
+                            if (p.GetString() is string pv && !string.IsNullOrWhiteSpace(pv)) paths.Add(pv);
+                    }
+                    else if (doc.RootElement.TryGetProperty("sourcePath", out var sp))
+                    {
+                        string single = sp.GetString() ?? "";
+                        if (!string.IsNullOrWhiteSpace(single)) paths.Add(single);
+                    }
+                    try
+                    {
+                        if (paths.Count == 0) throw new InvalidOperationException("No files selected");
+                        var ids = _llamaManager.ImportModels(paths);
+                        SendWebMessage(new { id, success = true, data = new
+                        {
+                            ids = ids.ToArray(),
+                            fileNames = paths.Select(Path.GetFileName).ToArray()
+                        } });
+                    }
+                    catch (Exception ex)
+                    {
+                        Debug.WriteLine("llama_import_models: " + ex);
+                        SendWebMessage(new { id, success = false, error = "Unable to import model files: " + ex.Message });
+                    }
+                }
+                else if (cmd == "llama_start")
+                {
+                    string fileName = doc.RootElement.TryGetProperty("modelId", out var smi) ? smi.GetString() ?? "" : "";
+                    if (string.IsNullOrWhiteSpace(fileName) &&
+                        doc.RootElement.TryGetProperty("fileName", out var sfn))
+                        fileName = sfn.GetString() ?? "";
+                    int port = doc.RootElement.TryGetProperty("port", out var sp2) && sp2.TryGetInt32(out var spv) ? spv : 0;
+                    bool mmap = !doc.RootElement.TryGetProperty("mmap", out var smm) || smm.GetBoolean();
+                    int contextSize = doc.RootElement.TryGetProperty("contextSize", out var scs) && scs.TryGetInt32(out var scsv) ? scsv : 4096;
+                    int gpuLayers = doc.RootElement.TryGetProperty("gpuLayers", out var sgl) && sgl.TryGetInt32(out var sglv) ? sglv : -1;
+                    try
+                    {
+                        int actualPort = _llamaManager.Start(fileName, port, mmap, contextSize, gpuLayers);
+                        SendWebMessage(new { id, success = true, data = new { instanceId = actualPort, port = actualPort } });
+                    }
+                    catch (Exception ex)
+                    {
+                        Debug.WriteLine("llama_start: " + ex);
+                        SendWebMessage(new { id, success = false, error = DescribeLlamaError(ex, "start") });
+                    }
+                }
+                else if (cmd == "llama_stop")
+                {
+                    int instanceId = doc.RootElement.TryGetProperty("instanceId", out var si) && si.TryGetInt32(out var siv) ? siv : 0;
+                    try { _llamaManager.Stop(instanceId); SendWebMessage(new { id, success = true }); }
+                    catch (Exception ex)
+                    {
+                        Debug.WriteLine("llama_stop: " + ex.Message);
+                        SendWebMessage(new { id, success = false, error = "Unable to stop model" });
+                    }
+                }
+                else if (cmd == "llama_stop_all")
+                {
+                    _llamaManager.StopAll();
+                    SendWebMessage(new { id, success = true });
+                }
                 else if (cmd == "toggle_fullscreen")
                 {
                     Dispatcher.Invoke(ToggleFullscreen);
@@ -890,73 +1045,6 @@ public partial class MainWindow : Window
                     }).ToList();
 
                     SendWebMessage(new { id, success = true, data = new { runningGames } });
-                }
-                else if (cmd == "open_models_folder")
-                {
-                    try
-                    {
-                        string localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-                        string modelsFolder = Path.Combine(localAppData, "OxygenLowsSoftware", "Models");
-                        if (!Directory.Exists(modelsFolder))
-                        {
-                            Directory.CreateDirectory(modelsFolder);
-                        }
-                        Process.Start(new ProcessStartInfo
-                        {
-                            FileName = "explorer.exe",
-                            Arguments = $"\"{modelsFolder}\"",
-                            UseShellExecute = true
-                        });
-                        SendWebMessage(new { id, success = true, data = new { path = modelsFolder } });
-                    }
-                    catch (Exception ex)
-                    {
-                        SendWebMessage(new { id, success = false, error = ex.Message });
-                    }
-                }
-                else if (cmd == "pick_model_file")
-                {
-                    object? fileResult = null;
-                    await System.Windows.Application.Current.Dispatcher.InvokeAsync(() =>
-                    {
-                        using var dialog = new System.Windows.Forms.OpenFileDialog
-                        {
-                            Title = "Select LLM Model File",
-                            Filter = "LLM Models (*.gguf;*.safetensors)|*.gguf;*.safetensors|GGUF Models (*.gguf)|*.gguf|SafeTensors Models (*.safetensors)|*.safetensors|All Files (*.*)|*.*",
-                            Multiselect = false,
-                            CheckFileExists = true
-                        };
-
-                        if (dialog.ShowDialog() == System.Windows.Forms.DialogResult.OK && !string.IsNullOrEmpty(dialog.FileName))
-                        {
-                            fileResult = new
-                            {
-                                path = dialog.FileName,
-                                name = Path.GetFileName(dialog.FileName),
-                                extension = Path.GetExtension(dialog.FileName).ToLowerInvariant()
-                            };
-                        }
-                    });
-
-                    SendWebMessage(new { id, success = true, data = fileResult });
-                }
-                else if (cmd == "pick_model_folder")
-                {
-                    string? selectedFolder = null;
-                    await System.Windows.Application.Current.Dispatcher.InvokeAsync(() =>
-                    {
-                        using var dialog = new System.Windows.Forms.FolderBrowserDialog
-                        {
-                            Description = "Select Model / Checkpoint Directory",
-                            UseDescriptionForTitle = true
-                        };
-                        if (dialog.ShowDialog() == System.Windows.Forms.DialogResult.OK)
-                        {
-                            selectedFolder = dialog.SelectedPath;
-                        }
-                    });
-
-                    SendWebMessage(new { id, success = true, data = selectedFolder != null ? new { path = selectedFolder, name = Path.GetFileName(selectedFolder) } : null });
                 }
                 else if (cmd == "get_drives")
                 {
@@ -1292,15 +1380,58 @@ public partial class MainWindow : Window
         catch (Exception ex) { Debug.WriteLine("Could not open browser: " + ex.Message); }
     }
 
+    private static string DescribeLlamaError(Exception ex, string operation = "install")
+    {
+        string message = ex.Message ?? "";
+        if (message.IndexOf("403", StringComparison.Ordinal) >= 0 ||
+            message.IndexOf("rate limit", StringComparison.OrdinalIgnoreCase) >= 0)
+            return "GitHub API rate limit reached. Please try again later.";
+        if (ex is System.ComponentModel.Win32Exception &&
+            (message.IndexOf("entry point", StringComparison.OrdinalIgnoreCase) >= 0 ||
+             message.IndexOf("procedure", StringComparison.OrdinalIgnoreCase) >= 0))
+            return "The llama.cpp build is missing a required DLL entry point. Reinstall llama.cpp from Dependencies Manager.";
+        if (message.IndexOf("exited immediately", StringComparison.OrdinalIgnoreCase) >= 0 ||
+            message.IndexOf("startup check", StringComparison.OrdinalIgnoreCase) >= 0 ||
+            message.IndexOf("incompatible", StringComparison.OrdinalIgnoreCase) >= 0)
+        {
+            message = System.Text.RegularExpressions.Regex.Replace(message, @"https?://\S+", "").Trim();
+            return "Could not start llama.cpp. " + (message.Length > 240 ? message.Substring(0, 240) : message);
+        }
+        if (ex is System.Net.Http.HttpRequestException)
+            return "Could not reach GitHub. Check your internet connection and try again.";
+        if (ex is System.Text.Json.JsonException)
+            return "Could not read release information from GitHub. Please try again.";
+        if (ex is System.IO.IOException)
+            return "Could not write llama.cpp files. Check free disk space and antivirus settings.";
+        if (message.IndexOf("No compatible", StringComparison.OrdinalIgnoreCase) >= 0)
+            return "No compatible llama.cpp build is available for this release yet.";
+        if (message.IndexOf("integrity", StringComparison.OrdinalIgnoreCase) >= 0 ||
+            message.IndexOf("size mismatch", StringComparison.OrdinalIgnoreCase) >= 0)
+            return "The downloaded file failed verification. Please try again.";
+        // Strip URLs and keep the message short; the full detail is logged above.
+        message = System.Text.RegularExpressions.Regex.Replace(message, @"https?://\S+", "").Trim();
+        string verb = operation == "start" ? "start" : "install";
+        return $"Could not {verb} llama.cpp: " + (message.Length > 140 ? message.Substring(0, 140) : message);
+    }
+
     private void SendWebMessage(object payload)
     {
+        // WebView2's COM objects must be used on the UI thread. Async bridge
+        // handlers can complete on a thread-pool thread (especially when the
+        // awaited work uses ConfigureAwait(false)); marshal the reply back
+        // before posting or it is silently dropped.
+        if (!Dispatcher.CheckAccess())
+        {
+            Dispatcher.Invoke(() => SendWebMessage(payload));
+            return;
+        }
         try
         {
             if (webView.CoreWebView2 == null || !NativeSecurity.IsTrustedOrigin(webView.CoreWebView2.Source)) return;
             string json = JsonSerializer.Serialize(payload);
             webView.CoreWebView2.PostWebMessageAsJson(json);
         }
-        catch { }
+        catch (Exception ex) { Debug.WriteLine("SendWebMessage Error: " + ex.Message); }
     }
 
     private bool _isFullscreen = false;
@@ -1401,6 +1532,6 @@ public partial class MainWindow : Window
     {
         _updateCheckTimer?.Stop();
         GameProcessMonitor.Instance.Stop();
-        PythonServerManager.Instance.Stop();
+        _llamaManager.StopAll();
     }
 }

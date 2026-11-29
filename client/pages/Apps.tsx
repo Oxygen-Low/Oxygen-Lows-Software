@@ -4,6 +4,7 @@ import { Layout } from "@/components/Layout";
 import { useAuth } from "@/hooks/useAuth";
 import { useTranslation } from "@/contexts/LanguageContext";
 import { usePageTitle } from "@/hooks/usePageTitle";
+import { useStarredApps } from "@/hooks/useStarredApps";
 import {
   Card,
   CardDescription,
@@ -37,11 +38,10 @@ import {
   HardDrive,
   Search,
   X,
-  Cpu,
   Headphones,
   Database,
-  Terminal,
   Cookie,
+  Star,
 } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { ReleaseTag, type ReleaseStage } from "@/components/ui/ReleaseTag";
@@ -90,16 +90,6 @@ const QRCodeGeneratorApp = lazy(() =>
 const LLMAgentApp = lazy(() =>
   import("@/components/apps/LLMAgent").then((m) => ({
     default: m.LLMAgentApp,
-  })),
-);
-const LLMRunnerApp = lazy(() =>
-  import("@/components/apps/LLMRunner").then((m) => ({
-    default: m.LLMRunnerApp,
-  })),
-);
-const PythonManagerApp = lazy(() =>
-  import("@/components/apps/PythonManager").then((m) => ({
-    default: m.PythonManagerApp,
   })),
 );
 const VPNApp = lazy(() =>
@@ -205,6 +195,16 @@ const DatasetsApp = lazy(() =>
 const DiskSpaceSaverApp = lazy(() =>
   import("@/components/apps/DiskSpaceSaver").then((m) => ({
     default: m.DiskSpaceSaverApp,
+  })),
+);
+const AiRunnerApp = lazy(() =>
+  import("@/components/apps/AiRunner").then((m) => ({
+    default: m.AiRunnerApp,
+  })),
+);
+const DependenciesManagerApp = lazy(() =>
+  import("@/components/apps/DependenciesManager").then((m) => ({
+    default: m.DependenciesManagerApp,
   })),
 );
 
@@ -431,30 +431,6 @@ const APPS: AppMetadata[] = [
     authRequired: true,
   },
   {
-    id: "llm-runner",
-    nameKey: "apps.llmRunnerTitle",
-    defaultName: "LLM Runner",
-    descKey: "apps.llmRunnerDesc",
-    defaultDesc:
-      "Run local GGUF, SafeTensors, and massive AirLLM models right on your desktop hardware.",
-    categories: ["All", "LLM/AI", "Development"],
-    availability: "desktop-only",
-    icon: <Cpu className="w-8 h-8 text-cyan-500" />,
-    component: LLMRunnerApp,
-  },
-  {
-    id: "python-manager",
-    nameKey: "apps.pythonManagerTitle",
-    defaultName: "Python Manager",
-    descKey: "apps.pythonManagerDesc",
-    defaultDesc:
-      "Inspect Python server runtime status, manage AI packages, and view live error and warning logs.",
-    categories: ["All", "Utility", "Development"],
-    availability: "desktop-only",
-    icon: <Terminal className="w-8 h-8 text-cyan-500" />,
-    component: PythonManagerApp,
-  },
-  {
     id: "vpn",
     nameKey: "apps.vpnTitle",
     defaultName: "VPN",
@@ -576,7 +552,8 @@ const APPS: AppMetadata[] = [
     nameKey: "apps.threeDBackgroundTitle",
     defaultName: "3D Background",
     descKey: "apps.threeDBackgroundDesc",
-    defaultDesc: "Design 3D rooms and set them as your live application background",
+    defaultDesc:
+      "Design 3D rooms and set them as your live application background",
     categories: ["All", "Utility", "Development"],
     availability: "web-and-desktop",
     icon: <Box className="w-8 h-8 text-cyan-500" />,
@@ -624,8 +601,7 @@ const APPS: AppMetadata[] = [
     nameKey: "apps.webmasterTitle",
     defaultName: "Webmaster",
     descKey: "apps.webmasterDesc",
-    defaultDesc:
-      "Submit websites and sitemaps to be crawled and indexed.",
+    defaultDesc: "Submit websites and sitemaps to be crawled and indexed.",
     categories: ["All", "Utility", "Development"],
     availability: "web-and-desktop",
     icon: <Bot className="w-8 h-8 text-cyan-500" />,
@@ -684,6 +660,32 @@ const APPS: AppMetadata[] = [
     icon: <HardDrive className="w-8 h-8 text-cyan-500" />,
     component: DiskSpaceSaverApp,
   },
+  {
+    id: "ai-runner",
+    nameKey: "apps.aiRunnerTitle",
+    defaultName: "AI Runner",
+    descKey: "apps.aiRunnerDesc",
+    defaultDesc: "Run local text models with llama.cpp, with mmap support.",
+    categories: ["All", "LLM/AI", "Utility"],
+    availability: "web-and-desktop",
+    androidSupported: true,
+    icon: <Bot className="w-8 h-8 text-cyan-500" />,
+    component: AiRunnerApp,
+    tag: "beta",
+  },
+  {
+    id: "dependencies-manager",
+    nameKey: "apps.dependenciesTitle",
+    defaultName: "Dependencies Manager",
+    descKey: "apps.dependenciesDesc",
+    defaultDesc: "Manage app dependencies such as llama.cpp.",
+    categories: ["All", "Utility", "Development"],
+    availability: "web-and-desktop",
+    androidSupported: true,
+    icon: <HardDrive className="w-8 h-8 text-cyan-500" />,
+    component: DependenciesManagerApp,
+    tag: "beta",
+  },
 ];
 
 export default function Apps() {
@@ -717,6 +719,7 @@ export default function Apps() {
   const [selectedAvailability, setSelectedAvailability] =
     useState<Availability>("web-and-desktop");
   const [searchQuery, setSearchQuery] = useState("");
+  const { isStarred, toggleStar, starredApps } = useStarredApps();
 
   const { appId: paramAppId } = useParams<{ appId: string }>();
   const navigate = useNavigate();
@@ -778,9 +781,7 @@ export default function Apps() {
   const filteredApps = useMemo(() => {
     let list = availableApps;
     if (selectedCategory !== "All") {
-      list = list.filter((app) =>
-        app.categories.includes(selectedCategory),
-      );
+      list = list.filter((app) => app.categories.includes(selectedCategory));
     }
     if (searchQuery.trim()) {
       const q = searchQuery.trim().toLowerCase();
@@ -794,8 +795,15 @@ export default function Apps() {
           app.categories.some((cat) => cat.toLowerCase().includes(q)),
       );
     }
-    return list;
-  }, [selectedCategory, availableApps, searchQuery]);
+    // Starred apps are always pinned to the top so frequently used tools are
+    // never buried underneath the rest of the catalogue. Keep the original
+    // relative order within each group (stable sort).
+    return [...list].sort((a, b) => {
+      const aStarred = starredApps.includes(a.id) ? 1 : 0;
+      const bStarred = starredApps.includes(b.id) ? 1 : 0;
+      return bStarred - aStarred;
+    });
+  }, [selectedCategory, availableApps, searchQuery, starredApps]);
 
   const categoryAppCounts = useMemo(() => {
     const counts: Record<Category, number> = {
@@ -878,7 +886,8 @@ export default function Apps() {
       activeApp.id === "disk-space-saver" ||
       activeApp.id === "image-studio" ||
       activeApp.id === "music-studio" ||
-      activeApp.id === "3d-background";
+      activeApp.id === "3d-background" ||
+      activeApp.id === "web-browser";
 
     return (
       <Layout fullWidth={isFullWidthApp}>
@@ -906,6 +915,50 @@ export default function Apps() {
               <h1 className="text-xl sm:text-2xl font-bold text-white truncate">
                 {activeApp.name}
               </h1>
+              <button
+                type="button"
+                onClick={() => toggleStar(activeApp.id)}
+                aria-label={
+                  isStarred(activeApp.id)
+                    ? t(
+                        "apps.unstarApp",
+                        { name: activeApp.name },
+                        `Unstar ${activeApp.name}`,
+                      )
+                    : t(
+                        "apps.starApp",
+                        { name: activeApp.name },
+                        `Star ${activeApp.name}`,
+                      )
+                }
+                aria-pressed={isStarred(activeApp.id)}
+                title={
+                  isStarred(activeApp.id)
+                    ? t(
+                        "apps.unstarApp",
+                        { name: activeApp.name },
+                        `Unstar ${activeApp.name}`,
+                      )
+                    : t(
+                        "apps.starApp",
+                        { name: activeApp.name },
+                        `Star ${activeApp.name}`,
+                      )
+                }
+                className={cn(
+                  "p-2 rounded-lg transition shrink-0 focus-visible:ring-2 focus-visible:ring-cyan-500/50 focus-visible:outline-none",
+                  isStarred(activeApp.id)
+                    ? "text-amber-400 hover:bg-amber-400/10"
+                    : "text-slate-400 hover:text-amber-400 hover:bg-slate-800",
+                )}
+              >
+                <Star
+                  className={cn(
+                    "w-5 h-5 sm:w-6 sm:h-6",
+                    isStarred(activeApp.id) && "fill-current",
+                  )}
+                />
+              </button>
               {activeApp.tag && <ReleaseTag stage={activeApp.tag} />}
             </div>
           )}
@@ -980,8 +1033,16 @@ export default function Apps() {
             <Input
               type="text"
               role="searchbox"
-              aria-label={t("apps.searchPlaceholder", undefined, "Search apps...")}
-              placeholder={t("apps.searchPlaceholder", undefined, "Search apps...")}
+              aria-label={t(
+                "apps.searchPlaceholder",
+                undefined,
+                "Search apps...",
+              )}
+              placeholder={t(
+                "apps.searchPlaceholder",
+                undefined,
+                "Search apps...",
+              )}
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               className="pl-10 pr-9 py-2 bg-slate-900/80 border-slate-800 text-white placeholder:text-slate-500 rounded-xl focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500"
@@ -1121,7 +1182,57 @@ export default function Apps() {
                         <div className="transition-transform group-hover:scale-110">
                           {app.icon}
                         </div>
-                        {app.tag && <ReleaseTag stage={app.tag} />}
+                        <div className="flex items-center gap-2">
+                          {app.tag && <ReleaseTag stage={app.tag} />}
+                          <button
+                            type="button"
+                            aria-label={
+                              isStarred(app.id)
+                                ? t(
+                                    "apps.unstarApp",
+                                    { name: app.name },
+                                    `Unstar ${app.name}`,
+                                  )
+                                : t(
+                                    "apps.starApp",
+                                    { name: app.name },
+                                    `Star ${app.name}`,
+                                  )
+                            }
+                            aria-pressed={isStarred(app.id)}
+                            title={
+                              isStarred(app.id)
+                                ? t(
+                                    "apps.unstarApp",
+                                    { name: app.name },
+                                    `Unstar ${app.name}`,
+                                  )
+                                : t(
+                                    "apps.starApp",
+                                    { name: app.name },
+                                    `Star ${app.name}`,
+                                  )
+                            }
+                            onClick={(e) => {
+                              e.preventDefault();
+                              e.stopPropagation();
+                              toggleStar(app.id);
+                            }}
+                            className={cn(
+                              "p-1.5 rounded-lg transition focus-visible:ring-2 focus-visible:ring-cyan-500/50 focus-visible:outline-none",
+                              isStarred(app.id)
+                                ? "text-amber-400 hover:bg-amber-400/10"
+                                : "text-slate-500 hover:text-amber-400 hover:bg-slate-800",
+                            )}
+                          >
+                            <Star
+                              className={cn(
+                                "w-5 h-5",
+                                isStarred(app.id) && "fill-current",
+                              )}
+                            />
+                          </button>
+                        </div>
                       </div>
                       <CardTitle className="text-lg sm:text-xl text-white mb-1.5 sm:mb-2">
                         {app.name}
