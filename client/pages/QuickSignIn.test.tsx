@@ -34,6 +34,16 @@ vi.mock("@/lib/crypto", () => ({
   getActiveMasterKey: vi.fn().mockReturnValue(null),
   clearActiveMasterKey: vi.fn(),
   migrateCategoryEncryption: vi.fn(),
+  isCategoryEncryptionEnabled: vi.fn().mockReturnValue(false),
+  setCategoryEncryptionEnabled: vi.fn(),
+  loadCategoryEncryptionSettings: vi.fn().mockResolvedValue({
+    characters: false,
+    data_save: false,
+    chatbot: false,
+    passwords: false,
+    api_keys: false,
+  }),
+  persistCategoryEncryptionSettings: vi.fn().mockResolvedValue(undefined),
 }));
 
 describe("Quick Sign In Client Flows", () => {

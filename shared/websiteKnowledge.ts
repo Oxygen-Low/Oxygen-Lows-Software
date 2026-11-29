@@ -43,6 +43,7 @@ When users ask what they can do on OxygenLow.com, ask about the website or platf
   - Securely store, organize, and manage encrypted data snippets, custom key-value pairs, and notes with client-side zero-knowledge encryption.
 - **Password Manager** (/apps/password-manager):
   - Zero-knowledge AES-256 encrypted vault to securely store and organize passwords, accounts, and credentials protected by a master key.
+  - Desktop-only quick-access overlay: toggle it on in the vault to get a floating panel (default Ctrl+Shift+L, configurable) with sign-in, key unlock, copy buttons for passwords and live 2FA codes, a "Saved to this site" filter, and quick save.
 - **Web Defender** (/apps/webdefender):
   - Website and API security suite providing DDoS protection, bot mitigation, IP filtering, threat intelligence, and rate limiting middleware SDK (@oxygenlow/defender).
 - **Public Assets & Characters** (/apps/public-assets & /apps/public-characters):

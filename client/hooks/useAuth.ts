@@ -13,6 +13,8 @@ import {
   getActiveMasterKey,
   migrateMasterKeyDataToPassword,
   rotateMasterKey,
+  loadCategoryEncryptionSettings,
+  clearCategoryEncryptionSettings,
 } from "@/lib/crypto";
 import { startAuthentication } from "@simplewebauthn/browser";
 
@@ -45,6 +47,17 @@ export const useAuth = () => {
       data?.subscription?.unsubscribe?.();
     };
   }, []);
+
+  // Category encryption flags live on the account, so hydrate them whenever
+  // the signed-in user changes (including on a fresh device).
+  useEffect(() => {
+    const userId = session?.user?.id;
+    if (!userId) {
+      clearCategoryEncryptionSettings();
+      return;
+    }
+    void loadCategoryEncryptionSettings(userId);
+  }, [session?.user?.id]);
 
   const signIn = async (login: string, password: string) => {
     try {

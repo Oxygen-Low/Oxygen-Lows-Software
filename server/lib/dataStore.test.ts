@@ -460,6 +460,62 @@ describe("dataStore", () => {
     expect(persisted.research_summarizer_default_model).toBe("gemini-2.5-pro");
   });
 
+  it("should store category encryption flags on the account via user_preferences", () => {
+    initUserFolder(testUserId, {
+      username: "encpref",
+      email: "encpref@example.com",
+      passwordHash: "hashenc",
+      salt: "saltenc",
+    });
+
+    const initial = queryTable({
+      table: "user_preferences",
+      userId: testUserId,
+      single: true,
+    });
+    expect(initial.encrypt_characters).toBe(false);
+    expect(initial.encrypt_data_save).toBe(false);
+    expect(initial.encrypt_chatbot).toBe(false);
+    expect(initial.encrypt_passwords).toBe(false);
+
+    const updated = callRpc(
+      "upsert_user_preferences",
+      {
+        p_user_id: testUserId,
+        p_encrypt_characters: true,
+        p_encrypt_chatbot: true,
+      },
+      testUserId,
+    );
+    expect(updated.encrypt_characters).toBe(true);
+    expect(updated.encrypt_chatbot).toBe(true);
+    expect(updated.encrypt_data_save).toBe(false);
+
+    const persisted = queryTable({
+      table: "user_preferences",
+      userId: testUserId,
+      single: true,
+    });
+    expect(persisted.encrypt_characters).toBe(true);
+    expect(persisted.encrypt_chatbot).toBe(true);
+    expect(persisted.encrypt_data_save).toBe(false);
+
+    // Another account must not see this user's flags.
+    const otherUserId = String(Number(testUserId) + 1);
+    initUserFolder(otherUserId, {
+      username: "encpref2",
+      email: "encpref2@example.com",
+      passwordHash: "hashenc2",
+      salt: "saltenc2",
+    });
+    const other = queryTable({
+      table: "user_preferences",
+      userId: otherUserId,
+      single: true,
+    });
+    expect(other.encrypt_characters).toBe(false);
+  });
+
   describe("Path Traversal Security", () => {
     it("should reject path traversal attempts with .. in initUserFolder", () => {
       expect(() => {

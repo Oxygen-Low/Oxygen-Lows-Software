@@ -124,6 +124,10 @@ export interface UserPreferencesRecord {
   research_summarizer_default_provider?: string;
   last_model_id?: string;
   last_provider?: string;
+  encrypt_characters?: boolean;
+  encrypt_data_save?: boolean;
+  encrypt_chatbot?: boolean;
+  encrypt_passwords?: boolean;
   share_game_activity?: boolean;
   show_online_status?: boolean;
   created_at?: string;
@@ -539,6 +543,10 @@ export function initUserFolder(
     research_summarizer_default_provider: "horde",
     last_model_id: "Fast",
     last_provider: "horde",
+    encrypt_characters: false,
+    encrypt_data_save: false,
+    encrypt_chatbot: false,
+    encrypt_passwords: false,
     created_at: now,
     updated_at: now,
   };

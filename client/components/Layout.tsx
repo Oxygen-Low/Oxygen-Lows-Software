@@ -34,6 +34,7 @@ import styles from "./Layout.module.css";
 import { TopbarMusicPlayer } from "./TopbarMusicPlayer";
 import { ReleaseTag, type ReleaseStage } from "@/components/ui/ReleaseTag";
 import { useNotifications } from "@/hooks/useNotifications";
+import { PasswordExtensionLauncher } from "./password-extension/PasswordExtensionLauncher";
 
 interface LayoutProps {
   children: ReactNode;
@@ -613,6 +614,8 @@ export const Layout = ({ children, fullWidth = false }: LayoutProps) => {
       >
         {children}
       </main>
+
+      <PasswordExtensionLauncher />
     </div>
   );
 };

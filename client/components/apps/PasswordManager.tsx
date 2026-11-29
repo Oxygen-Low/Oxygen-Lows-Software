@@ -69,6 +69,8 @@ import { toast } from "sonner";
 import { useAuth } from "@/hooks/useAuth";
 import { useTranslation } from "@/contexts/LanguageContext";
 import { EncryptionRequiredPrompt } from "@/components/EncryptionRequiredPrompt";
+import { PasswordExtensionCard } from "@/components/password-extension/PasswordExtensionCard";
+import { PASSWORD_EXTENSION_CHANGE_EVENT } from "@/lib/passwordExtension";
 import {
   isCategoryLocked,
   isCategoryEncryptionEnabled,
@@ -76,6 +78,7 @@ import {
   generateAes256Key,
   setActiveMasterKey,
   setCategoryEncryptionEnabled,
+  persistCategoryEncryptionSettings,
   encryptPasswordData,
   decryptPasswordData,
   type PasswordData,
@@ -1237,6 +1240,28 @@ export function PasswordManagerApp() {
   useEffect(() => {
     refreshEncryptionState();
   }, [refreshEncryptionState]);
+
+  // The quick-access overlay can lock the vault at any time (auto-lock or the
+  // explicit lock button). Reflect that here so decrypted rows never linger.
+  useEffect(() => {
+    const onVaultStateChange = () => {
+      refreshEncryptionState();
+      if (isCategoryLocked("passwords")) {
+        setPasswords([]);
+        setRevealedIds({});
+      }
+    };
+    window.addEventListener(
+      PASSWORD_EXTENSION_CHANGE_EVENT,
+      onVaultStateChange,
+    );
+    return () =>
+      window.removeEventListener(
+        PASSWORD_EXTENSION_CHANGE_EVENT,
+        onVaultStateChange,
+      );
+  }, [refreshEncryptionState]);
+
   useEffect(() => {
     if (encryptionEnabled && !encryptionLocked) {
       fetchData();
@@ -1252,6 +1277,13 @@ export function PasswordManagerApp() {
       setActiveMasterKey(key);
     }
     setCategoryEncryptionEnabled("passwords", true);
+    if (session?.user?.id) {
+      void persistCategoryEncryptionSettings(session.user.id, {
+        passwords: true,
+      }).catch((err) =>
+        console.error("Failed to save password encryption setting:", err),
+      );
+    }
     setEncryptionEnabled(true);
     setEncryptionLocked(false);
     toast.success(
@@ -1332,6 +1364,13 @@ export function PasswordManagerApp() {
       return;
     }
     if (!session?.user?.id) return;
+    if (isCategoryEncryptionEnabled("passwords") && !getActiveMasterKey()) {
+      refreshEncryptionState();
+      toast.error(
+        t("passwords.encryptionRequiredTitle", undefined, "Encryption Required"),
+      );
+      return;
+    }
     setSaving(true);
     try {
       const key = getActiveMasterKey();
@@ -1402,6 +1441,13 @@ export function PasswordManagerApp() {
     if (!editPassword.trim()) {
       toast.error(
         t("passwords.passwordRequired", undefined, "Password is required"),
+      );
+      return;
+    }
+    if (isCategoryEncryptionEnabled("passwords") && !getActiveMasterKey()) {
+      refreshEncryptionState();
+      toast.error(
+        t("passwords.encryptionRequiredTitle", undefined, "Encryption Required"),
       );
       return;
     }
@@ -1504,7 +1550,14 @@ export function PasswordManagerApp() {
   ];
 
   if (!encryptionEnabled)
-    return <EncryptionRequiredBanner onEnable={handleEnableEncryption} />;
+    return (
+      <div>
+        <div className="mx-auto w-full max-w-2xl px-4 mt-8">
+          <PasswordExtensionCard />
+        </div>
+        <EncryptionRequiredBanner onEnable={handleEnableEncryption} />
+      </div>
+    );
   if (encryptionLocked)
     return (
       <EncryptionRequiredPrompt
@@ -1521,6 +1574,7 @@ export function PasswordManagerApp() {
     <div className="flex flex-col lg:flex-row gap-6 h-full min-h-[600px]">
       {/* Left: Add/Edit Form */}
       <div className="w-full lg:w-[380px] xl:w-[420px] shrink-0">
+        <PasswordExtensionCard />
         <Card className="bg-slate-900/60 border border-slate-800 sticky top-4">
           <CardHeader className="pb-3">
             <div className="flex items-center gap-2">

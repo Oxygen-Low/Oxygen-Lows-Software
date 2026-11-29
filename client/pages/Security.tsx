@@ -62,16 +62,13 @@ import {
   setActiveMasterKey,
   migrateCategoryEncryption,
   deriveEncryptionKeyFromPassword,
+  isCategoryEncryptionEnabled,
+  setCategoryEncryptionEnabled,
+  loadCategoryEncryptionSettings,
+  persistCategoryEncryptionSettings,
   type EncryptionCategory,
 } from "@/lib/crypto";
 import { getSafeReturnPath } from "./Auth";
-
-const STORAGE_KEYS = {
-  ENCRYPT_CHARACTERS: "oxygen_encrypt_characters",
-  ENCRYPT_DATA_SAVE: "oxygen_encrypt_data_save",
-  ENCRYPT_CHATBOT: "oxygen_encrypt_chatbot",
-  ENCRYPT_PASSWORDS: "oxygen_encrypt_passwords",
-};
 
 export default function Security() {
   const auth = useAuth();
@@ -95,41 +92,50 @@ export default function Security() {
     getActiveMasterKey(),
   );
 
-  // Encryption Toggles
-  const [encryptCharacters, setEncryptCharacters] = useState<boolean>(() => {
-    try {
-      return localStorage.getItem(STORAGE_KEYS.ENCRYPT_CHARACTERS) === "true";
-    } catch {
-      return false;
-    }
-  });
-
-  const [encryptDataSave, setEncryptDataSave] = useState<boolean>(() => {
-    try {
-      return localStorage.getItem(STORAGE_KEYS.ENCRYPT_DATA_SAVE) === "true";
-    } catch {
-      return false;
-    }
-  });
-
-  const [encryptChatbot, setEncryptChatbot] = useState<boolean>(() => {
-    try {
-      return localStorage.getItem(STORAGE_KEYS.ENCRYPT_CHATBOT) === "true";
-    } catch {
-      return false;
-    }
-  });
-
-  const [encryptPasswords, setEncryptPasswords] = useState<boolean>(() => {
-    try {
-      return localStorage.getItem(STORAGE_KEYS.ENCRYPT_PASSWORDS) === "true";
-    } catch {
-      return false;
-    }
-  });
+  // Encryption Toggles — hydrated from the signed-in account's preferences
+  const [encryptCharacters, setEncryptCharacters] = useState<boolean>(() =>
+    isCategoryEncryptionEnabled("characters"),
+  );
+  const [encryptDataSave, setEncryptDataSave] = useState<boolean>(() =>
+    isCategoryEncryptionEnabled("data_save"),
+  );
+  const [encryptChatbot, setEncryptChatbot] = useState<boolean>(() =>
+    isCategoryEncryptionEnabled("chatbot"),
+  );
+  const [encryptPasswords, setEncryptPasswords] = useState<boolean>(() =>
+    isCategoryEncryptionEnabled("passwords"),
+  );
+  const [categorySettingsLoading, setCategorySettingsLoading] =
+    useState<boolean>(true);
 
   const [migratingCategory, setMigratingCategory] =
     useState<EncryptionCategory | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    const userId = session?.user?.id;
+    if (!userId) {
+      setCategorySettingsLoading(false);
+      return;
+    }
+
+    setCategorySettingsLoading(true);
+    loadCategoryEncryptionSettings(userId)
+      .then((settings) => {
+        if (cancelled) return;
+        setEncryptCharacters(settings.characters);
+        setEncryptDataSave(settings.data_save);
+        setEncryptChatbot(settings.chatbot);
+        setEncryptPasswords(settings.passwords);
+      })
+      .finally(() => {
+        if (!cancelled) setCategorySettingsLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [session?.user?.id]);
 
   // Unlock with password state
   const [unlockPassword, setUnlockPassword] = useState<string>("");
@@ -884,18 +890,35 @@ export default function Security() {
       }
     }
 
+    // Save the setting on the account first so other devices see the same state
+    // before any records are encrypted or decrypted.
+    if (session?.user?.id) {
+      try {
+        await persistCategoryEncryptionSettings(session.user.id, {
+          [category]: checked,
+        });
+      } catch (err) {
+        console.error("Failed to save encryption settings:", err);
+        toast.error(
+          t(
+            "security.settingsSaveFailed",
+            undefined,
+            "Failed to save encryption settings to your account.",
+          ),
+        );
+        return;
+      }
+    }
+
+    setCategoryEncryptionEnabled(category, checked);
     if (category === "characters") {
       setEncryptCharacters(checked);
-      localStorage.setItem(STORAGE_KEYS.ENCRYPT_CHARACTERS, String(checked));
     } else if (category === "data_save") {
       setEncryptDataSave(checked);
-      localStorage.setItem(STORAGE_KEYS.ENCRYPT_DATA_SAVE, String(checked));
     } else if (category === "chatbot") {
       setEncryptChatbot(checked);
-      localStorage.setItem(STORAGE_KEYS.ENCRYPT_CHATBOT, String(checked));
     } else if (category === "passwords") {
       setEncryptPasswords(checked);
-      localStorage.setItem(STORAGE_KEYS.ENCRYPT_PASSWORDS, String(checked));
     }
 
     setMigratingCategory(category);
@@ -1239,7 +1262,11 @@ export default function Security() {
                 <Switch
                   id="toggle-characters"
                   checked={encryptCharacters}
-                  disabled={!keyBytes || migratingCategory !== null}
+                  disabled={
+                    !keyBytes ||
+                    migratingCategory !== null ||
+                    categorySettingsLoading
+                  }
                   onCheckedChange={(checked) =>
                     handleToggleCategory("characters", checked)
                   }
@@ -1315,7 +1342,11 @@ export default function Security() {
                 <Switch
                   id="toggle-datasave"
                   checked={encryptDataSave}
-                  disabled={!keyBytes || migratingCategory !== null}
+                  disabled={
+                    !keyBytes ||
+                    migratingCategory !== null ||
+                    categorySettingsLoading
+                  }
                   onCheckedChange={(checked) =>
                     handleToggleCategory("data_save", checked)
                   }
@@ -1391,7 +1422,11 @@ export default function Security() {
                 <Switch
                   id="toggle-chatbot"
                   checked={encryptChatbot}
-                  disabled={!keyBytes || migratingCategory !== null}
+                  disabled={
+                    !keyBytes ||
+                    migratingCategory !== null ||
+                    categorySettingsLoading
+                  }
                   onCheckedChange={(checked) =>
                     handleToggleCategory("chatbot", checked)
                   }
@@ -1467,7 +1502,11 @@ export default function Security() {
                 <Switch
                   id="toggle-passwords"
                   checked={encryptPasswords}
-                  disabled={!keyBytes || migratingCategory !== null}
+                  disabled={
+                    !keyBytes ||
+                    migratingCategory !== null ||
+                    categorySettingsLoading
+                  }
                   onCheckedChange={(checked) =>
                     handleToggleCategory("passwords", checked)
                   }

@@ -17,10 +17,15 @@ import {
 import { MemoryRouter } from "react-router-dom";
 import Security from "./Security";
 import { useAuth } from "@/hooks/useAuth";
-import { clearActiveMasterKey } from "@/lib/crypto";
+import { supabase } from "@/lib/db";
+import {
+  clearActiveMasterKey,
+  clearCategoryEncryptionSettings,
+} from "@/lib/crypto";
 
 // Mock db
 let mockPasswordsCount = 0;
+let mockPreferences: Record<string, boolean> = {};
 
 vi.mock("@/lib/db", () => {
   const queryBuilder: any = {
@@ -34,6 +39,9 @@ vi.mock("@/lib/db", () => {
       return queryBuilder;
     }),
     eq: vi.fn().mockImplementation(() => queryBuilder),
+    single: vi.fn().mockImplementation(() =>
+      Promise.resolve({ data: mockPreferences, error: null }),
+    ),
     in: vi.fn().mockReturnThis(),
     update: vi.fn().mockReturnThis(),
     insert: vi.fn().mockReturnThis(),
@@ -59,6 +67,9 @@ vi.mock("@/lib/db", () => {
       }),
     },
     from: vi.fn().mockReturnValue(queryBuilder),
+    rpc: vi.fn().mockImplementation(() =>
+      Promise.resolve({ data: null, error: null }),
+    ),
   };
   return {
     db: mockClient,
@@ -85,7 +96,14 @@ describe("Security Page Component", () => {
     localStorage.clear();
     sessionStorage.clear();
     clearActiveMasterKey();
+    clearCategoryEncryptionSettings();
     mockPasswordsCount = 0;
+    mockPreferences = {
+      encrypt_characters: false,
+      encrypt_data_save: false,
+      encrypt_chatbot: false,
+      encrypt_passwords: false,
+    };
     (useAuth as any).mockReturnValue({
       session: { user: { id: "u", email: "user@test.com" } },
       changePassword: vi.fn().mockResolvedValue({ success: true }),
@@ -138,6 +156,30 @@ describe("Security Page Component", () => {
     expect(screen.getByText("Password Vault")).toBeDefined();
   });
 
+  it("loads category flags from the account, not from browser storage", async () => {
+    mockPreferences = {
+      encrypt_characters: true,
+      encrypt_data_save: true,
+      encrypt_chatbot: false,
+      encrypt_passwords: false,
+    };
+    localStorage.setItem("oxygen_encrypt_characters", "false");
+
+    renderWithRouter();
+
+    await waitFor(() => {
+      expect(supabase.from).toHaveBeenCalledWith("user_preferences");
+      expect(
+        document.getElementById("toggle-characters")?.getAttribute("data-state"),
+      ).toBe("checked");
+      expect(
+        document.getElementById("toggle-chatbot")?.getAttribute("data-state"),
+      ).toBe("unchecked");
+    });
+    // The legacy browser value is ignored and cleaned up after migration.
+    expect(localStorage.getItem("oxygen_encrypt_characters")).toBeNull();
+  });
+
   it("disables category toggles and displays requirement notice when session is locked", () => {
     renderWithRouter();
     expect(
@@ -165,7 +207,7 @@ describe("Security Page Component", () => {
     expect(passwordsToggle.disabled).toBe(true);
 
     fireEvent.click(charactersToggle);
-    expect(localStorage.getItem("oxygen_encrypt_characters")).toBeNull();
+    expect(supabase.rpc).not.toHaveBeenCalled();
   });
 
   it("allows unlocking session with account password and shows active encryption state without Active Session Protected banner", async () => {
@@ -199,7 +241,7 @@ describe("Security Page Component", () => {
     });
   });
 
-  it("allows toggling encryption and saves to localStorage when unlocked", async () => {
+  it("allows toggling encryption and saves the flag to the account when unlocked", async () => {
     renderWithRouter();
 
     // Unlock session first
@@ -220,16 +262,22 @@ describe("Security Page Component", () => {
 
     fireEvent.click(charactersToggle);
     await waitFor(() => {
-      expect(localStorage.getItem("oxygen_encrypt_characters")).toBe("true");
+      expect(supabase.rpc).toHaveBeenCalledWith("upsert_user_preferences", {
+        p_user_id: "u",
+        p_encrypt_characters: true,
+      });
     });
 
     fireEvent.click(charactersToggle);
     await waitFor(() => {
-      expect(localStorage.getItem("oxygen_encrypt_characters")).toBe("false");
+      expect(supabase.rpc).toHaveBeenCalledWith("upsert_user_preferences", {
+        p_user_id: "u",
+        p_encrypt_characters: false,
+      });
     });
   });
 
-  it("allows toggling encryption for Data Save, Chatbot, and Passwords", async () => {
+  it("allows toggling encryption for Data Save, Chatbot, and Passwords and persists each flag", async () => {
     renderWithRouter();
 
     // Unlock session
@@ -254,17 +302,26 @@ describe("Security Page Component", () => {
 
     fireEvent.click(dataSaveToggle);
     await waitFor(() => {
-      expect(localStorage.getItem("oxygen_encrypt_data_save")).toBe("true");
+      expect(supabase.rpc).toHaveBeenCalledWith("upsert_user_preferences", {
+        p_user_id: "u",
+        p_encrypt_data_save: true,
+      });
     });
 
     fireEvent.click(chatbotToggle);
     await waitFor(() => {
-      expect(localStorage.getItem("oxygen_encrypt_chatbot")).toBe("true");
+      expect(supabase.rpc).toHaveBeenCalledWith("upsert_user_preferences", {
+        p_user_id: "u",
+        p_encrypt_chatbot: true,
+      });
     });
 
     fireEvent.click(passwordsToggle);
     await waitFor(() => {
-      expect(localStorage.getItem("oxygen_encrypt_passwords")).toBe("true");
+      expect(supabase.rpc).toHaveBeenCalledWith("upsert_user_preferences", {
+        p_user_id: "u",
+        p_encrypt_passwords: true,
+      });
     });
   });
 

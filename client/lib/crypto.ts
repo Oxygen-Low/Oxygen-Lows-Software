@@ -581,7 +581,6 @@ let inMemoryMasterKeyHex: string | null = null;
 let inMemoryKeyBytes: Uint8Array | null = null;
 let cachedCryptoKey: CryptoKey | null = null;
 let cachedCryptoKeyHex: string | null = null;
-const inMemoryLocalStorage: Record<string, string> = {};
 
 
 
@@ -718,7 +717,27 @@ export type EncryptionCategory =
   | "passwords"
   | "api_keys";
 
-export const CATEGORY_ENCRYPTION_STORAGE_KEYS: Record<
+/** Account-level preference fields that back the category encryption toggles. */
+export const CATEGORY_ENCRYPTION_PREFERENCE_KEYS: Record<
+  EncryptionCategory,
+  string
+> = {
+  characters: "encrypt_characters",
+  data_save: "encrypt_data_save",
+  chatbot: "encrypt_chatbot",
+  passwords: "encrypt_passwords",
+  api_keys: "encrypt_api_keys",
+};
+
+const CATEGORY_ENCRYPTION_CATEGORIES: EncryptionCategory[] = [
+  "characters",
+  "data_save",
+  "chatbot",
+  "passwords",
+];
+
+/** Legacy browser-only keys, used only to migrate existing settings to the account. */
+const LEGACY_CATEGORY_ENCRYPTION_STORAGE_KEYS: Record<
   EncryptionCategory,
   string
 > = {
@@ -729,21 +748,35 @@ export const CATEGORY_ENCRYPTION_STORAGE_KEYS: Record<
   api_keys: "oxygen_encrypt_api_keys",
 };
 
+const categoryEncryptionState: Record<EncryptionCategory, boolean> = {
+  characters: false,
+  data_save: false,
+  chatbot: false,
+  passwords: false,
+  api_keys: false,
+};
+
+let categoryEncryptionOwnerId: string | null = null;
+let categoryEncryptionLoadToken = 0;
+let inFlightCategoryEncryptionLoad: {
+  userId: string;
+  promise: Promise<Record<EncryptionCategory, boolean>>;
+} | null = null;
+
+function categoryEncryptionSnapshot(): Record<EncryptionCategory, boolean> {
+  return { ...categoryEncryptionState };
+}
+
 /**
  * Check if encryption is enabled for a given data category.
+ * Values are hydrated from the signed-in account's preferences via
+ * `loadCategoryEncryptionSettings()`.
  */
 export function isCategoryEncryptionEnabled(
   category: EncryptionCategory,
 ): boolean {
   if (category === "api_keys") return false; // API keys use server-side encryption for autonomous tasks
-  const key = CATEGORY_ENCRYPTION_STORAGE_KEYS[category];
-  try {
-    if (typeof localStorage !== "undefined") {
-      const val = localStorage.getItem(key);
-      if (val !== null) return val === "true";
-    }
-  } catch {}
-  return inMemoryLocalStorage[key] === "true";
+  return categoryEncryptionState[category];
 }
 
 /**
@@ -775,19 +808,151 @@ export async function decryptApiKey(
 }
 
 /**
- * Set encryption enabled state for a category.
+ * Set the in-memory encryption enabled state for a category.
+ * Call `persistCategoryEncryptionSettings()` to save it to the account.
  */
 export function setCategoryEncryptionEnabled(
   category: EncryptionCategory,
   enabled: boolean,
 ): void {
-  const key = CATEGORY_ENCRYPTION_STORAGE_KEYS[category];
-  inMemoryLocalStorage[key] = String(enabled);
+  if (category === "api_keys") return;
+  categoryEncryptionState[category] = enabled;
+}
+
+/** Clear cached category flags, e.g. on sign-out or when switching accounts. */
+export function clearCategoryEncryptionSettings(): void {
+  categoryEncryptionLoadToken += 1;
+  categoryEncryptionOwnerId = null;
+  for (const category of CATEGORY_ENCRYPTION_CATEGORIES) {
+    categoryEncryptionState[category] = false;
+  }
+}
+
+/**
+ * Persist category encryption flags in the signed-in account's preferences.
+ * Ownership is enforced server-side from the auth token.
+ */
+export async function persistCategoryEncryptionSettings(
+  userId: string,
+  settings: Partial<Record<EncryptionCategory, boolean>>,
+): Promise<void> {
+  if (!userId) return;
+  const args: Record<string, unknown> = { p_user_id: userId };
+  let hasAny = false;
+  for (const category of CATEGORY_ENCRYPTION_CATEGORIES) {
+    const value = settings[category];
+    if (typeof value !== "boolean") continue;
+    args[`p_${CATEGORY_ENCRYPTION_PREFERENCE_KEYS[category]}`] = value;
+    hasAny = true;
+  }
+  if (!hasAny) return;
+  const { error } = await supabase.rpc("upsert_user_preferences", args);
+  if (error) throw error;
+}
+
+function readLegacyCategorySetting(
+  category: EncryptionCategory,
+): boolean | undefined {
   try {
     if (typeof localStorage !== "undefined") {
-      localStorage.setItem(key, String(enabled));
+      const raw = localStorage.getItem(
+        LEGACY_CATEGORY_ENCRYPTION_STORAGE_KEYS[category],
+      );
+      if (raw !== null) return raw === "true";
     }
   } catch {}
+  return undefined;
+}
+
+function clearLegacyCategorySettings(): void {
+  try {
+    if (typeof localStorage === "undefined") return;
+    for (const category of CATEGORY_ENCRYPTION_CATEGORIES) {
+      localStorage.removeItem(
+        LEGACY_CATEGORY_ENCRYPTION_STORAGE_KEYS[category],
+      );
+    }
+  } catch {}
+}
+
+/**
+ * Load the category encryption flags from the account preferences into memory,
+ * so every client consumer reads the same account-level state. Existing
+ * browser-only flags are migrated once for accounts that have no stored values.
+ */
+export async function loadCategoryEncryptionSettings(
+  userId: string,
+): Promise<Record<EncryptionCategory, boolean>> {
+  if (!userId) return categoryEncryptionSnapshot();
+  if (inFlightCategoryEncryptionLoad?.userId === userId) {
+    return inFlightCategoryEncryptionLoad.promise;
+  }
+
+  const loadToken = ++categoryEncryptionLoadToken;
+  if (categoryEncryptionOwnerId !== userId) {
+    for (const category of CATEGORY_ENCRYPTION_CATEGORIES) {
+      categoryEncryptionState[category] = false;
+    }
+    categoryEncryptionOwnerId = userId;
+  }
+
+  const load = (async () => {
+    let stored: Record<string, any> = {};
+    try {
+      const { data, error } = await supabase
+        .from("user_preferences")
+        .select(
+          "encrypt_characters, encrypt_data_save, encrypt_chatbot, encrypt_passwords",
+        )
+        .eq("user_id", userId)
+        .single();
+      if (error && (error as any).code !== "PGRST116") throw error;
+      if (data && typeof data === "object") {
+        stored = data as Record<string, any>;
+      }
+    } catch (err) {
+      console.error("Failed to load category encryption settings:", err);
+      return categoryEncryptionSnapshot();
+    }
+
+    // A different account (or sign-out) became active while we were loading.
+    if (loadToken !== categoryEncryptionLoadToken) {
+      return categoryEncryptionSnapshot();
+    }
+
+    const next = {} as Record<EncryptionCategory, boolean>;
+    let needsMigration = false;
+    for (const category of CATEGORY_ENCRYPTION_CATEGORIES) {
+      const value = stored[CATEGORY_ENCRYPTION_PREFERENCE_KEYS[category]];
+      if (typeof value === "boolean") {
+        next[category] = value;
+      } else {
+        next[category] = readLegacyCategorySetting(category) ?? false;
+        needsMigration = true;
+      }
+      categoryEncryptionState[category] = next[category];
+    }
+
+    if (needsMigration) {
+      try {
+        await persistCategoryEncryptionSettings(userId, next);
+      } catch (err) {
+        console.error("Failed to migrate category encryption settings:", err);
+        return categoryEncryptionSnapshot();
+      }
+    }
+    clearLegacyCategorySettings();
+    return categoryEncryptionSnapshot();
+  })();
+
+  inFlightCategoryEncryptionLoad = { userId, promise: load };
+  try {
+    return await load;
+  } finally {
+    if (inFlightCategoryEncryptionLoad?.promise === load) {
+      inFlightCategoryEncryptionLoad = null;
+    }
+  }
 }
 
 /**
