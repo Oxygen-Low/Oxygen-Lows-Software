@@ -2921,6 +2921,10 @@ notificationsTitle: "é€šçŸ¥",
 
     authRequiredForFree: "请登录以使用免费 AI 模型。",
     freeLimitExceeded: "该免费模型今日代币额度已用尽。将于 UTC 午夜重置。",
+    modelsLockedBanner:
+      "在账户设置中连接 Pollinations 以解锁标准、付费和自定义模型。免费模型无需设置即可使用。",
+    modelsLockedNotice: "连接 Pollinations 即可使用这些模型。",
+    modelLockedNotice: "在账户设置中连接 Pollinations 以解锁此模型。",
     pollinationsRequiredTitle: "需要配置 Pollinations AI",
     pollinationsRequiredSubtitle: "连接您的 API 密钥以访问 Chatbot",
     freeTierInfoTitle: "100% 免费模型",

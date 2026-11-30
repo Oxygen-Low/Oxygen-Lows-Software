@@ -2999,6 +2999,11 @@ notificationsTitle: "ì•Œë¦¼",
 
     authRequiredForFree: "무료 AI 모델을 사용하려면 로그인하세요.",
     freeLimitExceeded: "이 무료 모델의 일일 토큰 한도에 도달했습니다. 자정 UTC에 재설정됩니다.",
+    modelsLockedBanner:
+      "표준, 유료 및 맞춤형 모델을 사용하려면 계정 설정에서 Pollinations를 연결하세요. 무료 모델은 설정 없이 사용할 수 있습니다.",
+    modelsLockedNotice: "이 모델을 사용하려면 Pollinations를 연결하세요.",
+    modelLockedNotice:
+      "이 모델을 사용하려면 계정 설정에서 Pollinations를 연결하세요.",
     pollinationsRequiredTitle: "Pollinations AI 설정 필요",
     pollinationsRequiredSubtitle: "Chatbot에 액세스하려면 API 키를 연결하세요",
     freeTierInfoTitle: "100% 무료 모델",

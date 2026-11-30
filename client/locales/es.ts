@@ -3042,6 +3042,11 @@ export const es = {
 
     authRequiredForFree: "Inicia sesión para usar los modelos de IA gratuitos.",
     freeLimitExceeded: "Límite diario de tokens alcanzado para este modelo gratuito. Se restablece a medianoche UTC.",
+    modelsLockedBanner:
+      "Conecta Pollinations en la configuración de la cuenta para desbloquear los modelos estándar, de pago y personalizados. Los modelos gratuitos funcionan sin configuración.",
+    modelsLockedNotice: "Conecta Pollinations para usar estos modelos.",
+    modelLockedNotice:
+      "Conecta Pollinations en la configuración de la cuenta para desbloquear este modelo.",
     pollinationsRequiredTitle: "Configuración de Pollinations AI Requerida",
     pollinationsRequiredSubtitle: "Conecta tu clave API para acceder al Chatbot",
     freeTierInfoTitle: "Modelos 100% Gratuitos",

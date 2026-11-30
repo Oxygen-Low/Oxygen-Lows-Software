@@ -34,14 +34,9 @@ import {
   AlertTriangle,
   Radio,
   Mic,
-  Eye,
-  EyeOff,
-  ExternalLink,
-  Heart,
+  Lock,
 } from "lucide-react";
 import { Link } from "react-router-dom";
-import { Switch } from "@/components/ui/switch";
-import { initiatePollinationsOAuth } from "@/services/pollinationsAuth";
 import {
   fetchImageModels,
   generateImage,
@@ -56,7 +51,6 @@ import {
   PollinationsAuthError,
 } from "@/services/pollinationsClient";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { cn } from "@/lib/utils";
 import { db, supabase } from "@/lib/db";
@@ -1133,33 +1127,19 @@ export function ChatbotApp() {
     pollinationsApiKey,
     isPollinationsConfigured,
     isKeyLoading,
-    setPollinationsApiKey,
-    isPollinationsSupporter,
-    setIsPollinationsSupporter,
     chatbotDefaultModel,
-    setChatbotDefault,
     researchAgentDefaultModel,
     freeUsage,
     refreshFreeUsage,
   } = useAiModels();
   const { models: localLlamaModels } = useLocalLlamaModels();
   const models: Model[] = [...baseModels, ...localLlamaModels];
-  const [gateKeyInput, setGateKeyInput] = useState("");
-  const [showGateKey, setShowGateKey] = useState(false);
-  const [isSavingGateKey, setIsSavingGateKey] = useState(false);
-  const [isConnectingGate, setIsConnectingGate] = useState(false);
   const [chats, setChats] = useState<Chat[]>([]);
   const [currentChatId, setCurrentChatId] = useState<string | null>(null);
   const [allMessages, setAllMessages] = useState<Message[]>([]);
   const [activeChildren, setActiveChildren] = useState<Record<string, string>>(
     {},
   );
-
-  useEffect(() => {
-    if (pollinationsApiKey) {
-      setGateKeyInput(pollinationsApiKey);
-    }
-  }, [pollinationsApiKey]);
 
   const activeChildrenRef = useRef(activeChildren);
   useEffect(() => {
@@ -1397,11 +1377,65 @@ export function ChatbotApp() {
 
   const [userSelectedModel, setUserSelectedModel] = useState<string | null>(null);
   const [selectedCategory, setSelectedCategory] = useState<string>("free");
-  const selectedModel =
+
+  // Models that rely on the user's own Pollinations API key (standard, paid,
+  // and custom models) are locked until Pollinations is connected. Free and
+  // server-backed models stay available without any setup, so the Chatbot no
+  // longer requires connecting Pollinations before it can be used.
+  const hasPollinationsAccess =
+    isPollinationsConfigured ||
+    (!!pollinationsApiKey && pollinationsApiKey.trim().length > 0);
+  const pollinationsLocked = !isKeyLoading && !hasPollinationsAccess;
+  const isModelLocked = useCallback(
+    (model: Model) => {
+      if (!pollinationsLocked) return false;
+      if (model.isLocal) return false;
+      if (model.provider === "horde") return false;
+      if (model.category === "free") return false;
+      return true;
+    },
+    [pollinationsLocked],
+  );
+
+  const defaultFreeModelId = useMemo(
+    () =>
+      models.find((m) => m.category === "free" && m.provider !== "horde")
+        ?.model_id ||
+      models.find((m) => m.category === "free")?.model_id ||
+      "stealth/glyph-cluster",
+    [models],
+  );
+
+  const requestedModel =
     userSelectedModel || chatbotDefaultModel || "openai/gpt-6-luna";
+  const selectedModel = useMemo(() => {
+    const requested = models.find((m) => m.model_id === requestedModel);
+    // Fall back to a free model whenever the requested model needs a key that
+    // hasn't been connected, so sending still works out of the box.
+    if (requested && isModelLocked(requested)) return defaultFreeModelId;
+    if (!requested && pollinationsLocked) return defaultFreeModelId;
+    return requestedModel;
+  }, [
+    requestedModel,
+    models,
+    isModelLocked,
+    pollinationsLocked,
+    defaultFreeModelId,
+  ]);
+
   const setSelectedModel = useCallback((modelId: string) => {
     setUserSelectedModel(modelId);
   }, []);
+
+  const handleLockedModelClick = useCallback(() => {
+    toast.info(
+      t(
+        "chatbot.modelLockedNotice",
+        undefined,
+        "Connect Pollinations in Account settings to unlock this model.",
+      ),
+    );
+  }, [t]);
   // Derive the provider from the selected model id. Local model ids are
   // self-describing, so they keep working even if the running-instance poll
   // hasn't refreshed the model list yet.
@@ -3445,253 +3479,6 @@ export function ChatbotApp() {
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [allMessages, messages, isTyping, handleRegenerate]);
 
-  if (isKeyLoading) {
-    return (
-      <div className="relative min-h-[calc(100vh-61px)] sm:min-h-[calc(100vh-73px)] w-full flex items-center justify-center p-4 bg-slate-950 text-white overflow-hidden">
-        <InteractiveBackground />
-        <Loader2 className="w-8 h-8 animate-spin text-cyan-400" />
-      </div>
-    );
-  }
-
-  const isConfigured =
-    isPollinationsConfigured ||
-    (!!pollinationsApiKey && pollinationsApiKey.trim().length > 0);
-
-  if (!isConfigured) {
-    return (
-      <div className="relative min-h-[calc(100vh-61px)] sm:min-h-[calc(100vh-73px)] w-full flex items-center justify-center p-4 bg-slate-950 text-white overflow-hidden">
-        <InteractiveBackground />
-        <div className="relative z-10 w-full max-w-lg p-6 sm:p-8 rounded-2xl bg-slate-900/90 border border-slate-800 shadow-2xl backdrop-blur-xl space-y-6">
-          <div className="flex items-center gap-3">
-            <div className="w-12 h-12 rounded-xl bg-cyan-500/20 text-cyan-400 flex items-center justify-center shrink-0 shadow-lg shadow-cyan-500/10">
-              <Bot className="w-6 h-6" />
-            </div>
-            <div>
-              <h2 className="text-xl font-bold text-white font-display">
-                {t(
-                  "chatbot.pollinationsRequiredTitle",
-                  undefined,
-                  "Pollinations AI Setup Required",
-                )}
-              </h2>
-              <p className="text-xs text-slate-400 mt-0.5">
-                {t(
-                  "chatbot.pollinationsRequiredSubtitle",
-                  undefined,
-                  "Connect your API key to access Chatbot",
-                )}
-              </p>
-            </div>
-          </div>
-
-          <div className="p-4 rounded-xl bg-cyan-950/40 border border-cyan-800/50 space-y-2 text-slate-200">
-            <div className="flex items-center gap-2 text-cyan-300 font-semibold text-sm">
-              <Sparkles className="w-4 h-4" />
-              <span>
-                {t(
-                  "chatbot.freeTierInfoTitle",
-                  undefined,
-                  "100% Free Models",
-                )}
-              </span>
-            </div>
-            <p className="text-xs text-slate-300 leading-relaxed">
-              {t(
-                "chatbot.freeTierInfoText",
-                undefined,
-                "Most models on Pollinations are completely free to use! Pollinations provides official free models and support for your own custom or private models.",
-              )}
-            </p>
-          </div>
-
-          {/* Supporter Toggle */}
-          <div className="flex items-center justify-between p-3 rounded-xl bg-slate-950/80 border border-slate-800 gap-3">
-            <div className="flex items-start gap-2.5">
-              <div className="w-8 h-8 rounded-lg bg-pink-500/10 text-pink-400 flex items-center justify-center shrink-0 mt-0.5">
-                <Heart className="w-4 h-4 fill-pink-400/20" />
-              </div>
-              <div>
-                <p className="text-xs font-semibold text-slate-200">
-                  {t(
-                    "account.supporterToggleTitle",
-                    undefined,
-                    "Support Oxygen Low's Software (+25% Pollen)",
-                  )}
-                </p>
-                <p className="text-[11px] text-slate-400 leading-tight">
-                  {t(
-                    "account.supporterToggleDescShort",
-                    undefined,
-                    "+25% pollen cost. 20% goes to dev for high-power models (GPT Astra, Sol) to improve the platform.",
-                  )}
-                </p>
-              </div>
-            </div>
-            <Switch
-              checked={isPollinationsSupporter}
-              onCheckedChange={setIsPollinationsSupporter}
-              aria-label="Supporter mode toggle"
-            />
-          </div>
-
-          {/* 1-Click Connect Button */}
-          <Button
-            onClick={async () => {
-              setIsConnectingGate(true);
-              try {
-                const result = await initiatePollinationsOAuth({
-                  isSupporter: isPollinationsSupporter,
-                });
-                if (result?.apiKey) {
-                  await setPollinationsApiKey(result.apiKey);
-                  setIsPollinationsSupporter(result.isSupporter);
-                  toast.success(
-                    t(
-                      "account.authSuccessToast",
-                      undefined,
-                      "Pollinations connected successfully!",
-                    ),
-                  );
-                }
-              } catch (err: any) {
-                if (err?.message && !err.message.includes("closed")) {
-                  toast.error(
-                    err?.message ||
-                      t(
-                        "account.authFailedToast",
-                        undefined,
-                        "Failed to connect",
-                      ),
-                  );
-                }
-              } finally {
-                setIsConnectingGate(false);
-              }
-            }}
-            disabled={isConnectingGate}
-            className="w-full bg-gradient-to-r from-cyan-600 to-blue-600 hover:from-cyan-500 hover:to-blue-500 text-white text-xs font-semibold h-10 shadow-lg shadow-cyan-950/50 gap-2"
-          >
-            {isConnectingGate ? (
-              <>
-                <Loader2 className="w-4 h-4 animate-spin" />
-                {t(
-                  "account.connectingPollinations",
-                  undefined,
-                  "Connecting...",
-                )}
-              </>
-            ) : (
-              <>
-                <Sparkles className="w-4 h-4" />
-                {t(
-                  "account.connectPollinations",
-                  undefined,
-                  "Connect with Pollinations (1-Click)",
-                )}
-              </>
-            )}
-          </Button>
-
-          <div className="relative flex py-1 items-center">
-            <div className="flex-grow border-t border-slate-800"></div>
-            <span className="flex-shrink mx-3 text-[11px] uppercase tracking-wider text-slate-500 font-semibold">
-              {t("common.or", undefined, "Or")}
-            </span>
-            <div className="flex-grow border-t border-slate-800"></div>
-          </div>
-
-          <div className="space-y-3">
-            <label className="text-xs font-medium text-slate-300">
-              {t(
-                "chatbot.enterApiKeyLabel",
-                undefined,
-                "Enter Pollinations API Key Manually",
-              )}
-            </label>
-            <div className="relative">
-              <Input
-                type={showGateKey ? "text" : "password"}
-                value={gateKeyInput}
-                onChange={(e) => setGateKeyInput(e.target.value)}
-                placeholder="pk_... or sk_... from enter.pollinations.ai"
-                className="bg-slate-950 border-slate-800 text-xs text-white font-mono pr-10 h-10"
-              />
-              <button
-                type="button"
-                onClick={() => setShowGateKey((prev) => !prev)}
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white"
-                title={showGateKey ? "Hide key" : "Show key"}
-              >
-                {showGateKey ? (
-                  <EyeOff className="w-4 h-4" />
-                ) : (
-                  <Eye className="w-4 h-4" />
-                )}
-              </button>
-            </div>
-
-            <div className="flex flex-col sm:flex-row gap-2 pt-2">
-              <Button
-                onClick={async () => {
-                  if (!gateKeyInput.trim()) return;
-                  setIsSavingGateKey(true);
-                  try {
-                    await setPollinationsApiKey(gateKeyInput.trim());
-                    toast.success(
-                      t(
-                        "chatbot.keySavedSuccess",
-                        undefined,
-                        "Pollinations key connected!",
-                      ),
-                    );
-                  } catch {
-                    toast.error(
-                      t("common.error", undefined, "Failed to save key"),
-                    );
-                  } finally {
-                    setIsSavingGateKey(false);
-                  }
-                }}
-                disabled={!gateKeyInput.trim() || isSavingGateKey}
-                className="flex-1 bg-cyan-600 hover:bg-cyan-500 text-white text-xs h-10 font-semibold gap-2"
-              >
-                {isSavingGateKey ? (
-                  <Loader2 className="w-4 h-4 animate-spin" />
-                ) : (
-                  <Check className="w-4 h-4" />
-                )}
-                {t("chatbot.saveAndStart", undefined, "Save & Start Chatting")}
-              </Button>
-
-              <Link
-                to="/account"
-                className="inline-flex items-center justify-center px-4 py-2 rounded-md bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-medium transition-colors text-center"
-              >
-                {t("chatbot.openAccountSettings", undefined, "Account Settings")}
-              </Link>
-            </div>
-          </div>
-
-          <div className="pt-2 border-t border-slate-800/80 flex items-center justify-between text-[11px] text-slate-400">
-            <span>
-              {t("chatbot.needKeyText", undefined, "Need an API key?")}
-            </span>
-            <a
-              href="https://enter.pollinations.ai/keys"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="text-cyan-400 hover:underline inline-flex items-center gap-1"
-            >
-              enter.pollinations.ai/keys
-              <ExternalLink className="w-3 h-3" />
-            </a>
-          </div>
-        </div>
-      </div>
-    );
-  }
-
   const appStateClass =
     !currentChatId && messages.length === 0 ? "state-empty" : "state-active";
   const respondingClass = isTyping ? "state-responding" : "";
@@ -4365,6 +4152,22 @@ export function ChatbotApp() {
                     )}
                   >
                     <div className="max-h-[360px] overflow-y-auto no-scrollbar pb-2">
+                      {pollinationsLocked && (
+                        <Link
+                          to="/account"
+                          onClick={() => setModelDropdownOpen(false)}
+                          className="mx-2 mt-2 flex items-start gap-2 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-left transition-colors hover:bg-amber-500/15"
+                        >
+                          <Lock className="w-3.5 h-3.5 text-amber-400 shrink-0 mt-0.5" />
+                          <span className="text-[11px] leading-snug text-amber-200/90">
+                            {t(
+                              "chatbot.modelsLockedBanner",
+                              undefined,
+                              "Connect Pollinations in Account settings to unlock standard, paid, and custom models. Free models work without setup.",
+                            )}
+                          </span>
+                        </Link>
+                      )}
                       {freeModels.length > 0 && (
                         <>
                           <div className="px-3 pt-3 pb-1">
@@ -4459,34 +4262,69 @@ export function ChatbotApp() {
                             <p className="text-[10px] uppercase tracking-wider text-slate-400 font-display font-medium">
                               {t("account.standardModels", undefined, "Standard Models")}
                             </p>
-                            <p className="text-[10px] text-cyan-400/90 mt-0.5 leading-snug">
-                              {t(
-                                "account.questPollenNotice",
-                                undefined,
-                                "All models in this section use quest pollen, not paid pollen.",
+                            <p
+                              className={cn(
+                                "text-[10px] mt-0.5 leading-snug",
+                                pollinationsLocked
+                                  ? "text-amber-400/90"
+                                  : "text-cyan-400/90",
                               )}
+                            >
+                              {pollinationsLocked
+                                ? t(
+                                    "chatbot.modelsLockedNotice",
+                                    undefined,
+                                    "Connect Pollinations to use these models.",
+                                  )
+                                : t(
+                                    "account.questPollenNotice",
+                                    undefined,
+                                    "All models in this section use quest pollen, not paid pollen.",
+                                  )}
                             </p>
                           </div>
                           <div className="px-2">
                             {standardModels.map((m) => {
+                              const locked = isModelLocked(m);
                               const isCurrentSelected =
+                                !locked &&
                                 selectedModel === m.model_id &&
                                 selectedCategory !== "free";
                               return (
                                 <button
                                   key={`standard-${m.model_id}`}
                                   onClick={() => {
+                                    if (locked) {
+                                      handleLockedModelClick();
+                                      return;
+                                    }
                                     setSelectedModel(m.model_id);
                                     setSelectedCategory("standard");
                                     setModelDropdownOpen(false);
                                   }}
+                                  aria-disabled={locked}
+                                  title={
+                                    locked
+                                      ? t(
+                                          "chatbot.modelLockedNotice",
+                                          undefined,
+                                          "Connect Pollinations in Account settings to unlock this model.",
+                                        )
+                                      : undefined
+                                  }
                                   className={cn(
-                                    "w-full text-left px-3 py-2 rounded-lg hover:bg-white/5 transition-colors group relative",
+                                    "w-full text-left px-3 py-2 rounded-lg transition-colors group relative",
+                                    locked
+                                      ? "opacity-50 cursor-not-allowed"
+                                      : "hover:bg-white/5",
                                     isCurrentSelected ? "bg-white/5" : "",
                                   )}
                                 >
-                                  <div className="text-sm text-white font-medium">
+                                  <div className="text-sm text-white font-medium flex items-center gap-1.5">
                                     {m.name || m.model_id}
+                                    {locked && (
+                                      <Lock className="w-3 h-3 text-amber-400 shrink-0" />
+                                    )}
                                   </div>
                                   <div className="text-[11px] text-slate-400 truncate flex items-center justify-between w-full">
                                     <span>
@@ -4510,34 +4348,69 @@ export function ChatbotApp() {
                             <p className="text-[10px] uppercase tracking-wider text-slate-400 font-display font-medium">
                               {t("account.paidModels", undefined, "Paid Models")}
                             </p>
-                            <p className="text-[10px] text-emerald-400/90 mt-0.5 leading-snug">
-                              {t(
-                                "account.paidPollenNotice",
-                                undefined,
-                                "All models in this section use paid pollen, not quest pollen.",
+                            <p
+                              className={cn(
+                                "text-[10px] mt-0.5 leading-snug",
+                                pollinationsLocked
+                                  ? "text-amber-400/90"
+                                  : "text-emerald-400/90",
                               )}
+                            >
+                              {pollinationsLocked
+                                ? t(
+                                    "chatbot.modelsLockedNotice",
+                                    undefined,
+                                    "Connect Pollinations to use these models.",
+                                  )
+                                : t(
+                                    "account.paidPollenNotice",
+                                    undefined,
+                                    "All models in this section use paid pollen, not quest pollen.",
+                                  )}
                             </p>
                           </div>
                           <div className="px-2">
                             {paidModels.map((m) => {
+                              const locked = isModelLocked(m);
                               const isCurrentSelected =
+                                !locked &&
                                 selectedModel === m.model_id &&
                                 selectedCategory === "paid";
                               return (
                                 <button
                                   key={`paid-${m.model_id}`}
                                   onClick={() => {
+                                    if (locked) {
+                                      handleLockedModelClick();
+                                      return;
+                                    }
                                     setSelectedModel(m.model_id);
                                     setSelectedCategory("paid");
                                     setModelDropdownOpen(false);
                                   }}
+                                  aria-disabled={locked}
+                                  title={
+                                    locked
+                                      ? t(
+                                          "chatbot.modelLockedNotice",
+                                          undefined,
+                                          "Connect Pollinations in Account settings to unlock this model.",
+                                        )
+                                      : undefined
+                                  }
                                   className={cn(
-                                    "w-full text-left px-3 py-2 rounded-lg hover:bg-white/5 transition-colors group relative",
+                                    "w-full text-left px-3 py-2 rounded-lg transition-colors group relative",
+                                    locked
+                                      ? "opacity-50 cursor-not-allowed"
+                                      : "hover:bg-white/5",
                                     isCurrentSelected ? "bg-white/5" : "",
                                   )}
                                 >
-                                  <div className="text-sm text-white font-medium">
+                                  <div className="text-sm text-white font-medium flex items-center gap-1.5">
                                     {m.name || m.model_id}
+                                    {locked && (
+                                      <Lock className="w-3 h-3 text-amber-400 shrink-0" />
+                                    )}
                                   </div>
                                   <div className="text-[11px] text-slate-400 truncate flex items-center justify-between w-full">
                                     <span>
@@ -4563,37 +4436,60 @@ export function ChatbotApp() {
                             </p>
                           </div>
                           <div className="px-2">
-                            {customModels.map((m) => (
-                              <button
-                                key={`${m.provider}-${m.model_id}`}
-                                onClick={() => {
-                                  setSelectedModel(m.model_id);
-                                  setSelectedCategory("custom");
-                                  setModelDropdownOpen(false);
-                                }}
-                                className={cn(
-                                  "w-full text-left px-3 py-2 rounded-lg hover:bg-white/5 transition-colors group relative",
-                                  selectedModel === m.model_id
-                                    ? "bg-white/5"
-                                    : "",
-                                )}
-                              >
-                                <div className="text-sm text-white font-medium flex items-center gap-1.5">
-                                  {m.name || m.model_id}
-                                  {m.isVision ? (
-                                    <span className="text-[10px] px-1.5 py-0.5 rounded bg-cyan-500/15 text-cyan-300 border border-cyan-500/30">
-                                      {t("apps.chatbotVisionBadge", undefined, "Vision")}
-                                    </span>
-                                  ) : null}
-                                </div>
-                                <div className="text-[11px] text-slate-400 truncate w-full pr-4">
-                                  {m.model_id}
-                                </div>
-                                {selectedModel === m.model_id && (
-                                  <Check className="w-4 h-4 text-primary absolute right-3 top-1/2 -translate-y-1/2" />
-                                )}
-                              </button>
-                            ))}
+                            {customModels.map((m) => {
+                              const locked = isModelLocked(m);
+                              const isCurrentSelected =
+                                !locked && selectedModel === m.model_id;
+                              return (
+                                <button
+                                  key={`${m.provider}-${m.model_id}`}
+                                  onClick={() => {
+                                    if (locked) {
+                                      handleLockedModelClick();
+                                      return;
+                                    }
+                                    setSelectedModel(m.model_id);
+                                    setSelectedCategory("custom");
+                                    setModelDropdownOpen(false);
+                                  }}
+                                  aria-disabled={locked}
+                                  title={
+                                    locked
+                                      ? t(
+                                          "chatbot.modelLockedNotice",
+                                          undefined,
+                                          "Connect Pollinations in Account settings to unlock this model.",
+                                        )
+                                      : undefined
+                                  }
+                                  className={cn(
+                                    "w-full text-left px-3 py-2 rounded-lg transition-colors group relative",
+                                    locked
+                                      ? "opacity-50 cursor-not-allowed"
+                                      : "hover:bg-white/5",
+                                    isCurrentSelected ? "bg-white/5" : "",
+                                  )}
+                                >
+                                  <div className="text-sm text-white font-medium flex items-center gap-1.5">
+                                    {m.name || m.model_id}
+                                    {locked && (
+                                      <Lock className="w-3 h-3 text-amber-400 shrink-0" />
+                                    )}
+                                    {m.isVision ? (
+                                      <span className="text-[10px] px-1.5 py-0.5 rounded bg-cyan-500/15 text-cyan-300 border border-cyan-500/30">
+                                        {t("apps.chatbotVisionBadge", undefined, "Vision")}
+                                      </span>
+                                    ) : null}
+                                  </div>
+                                  <div className="text-[11px] text-slate-400 truncate w-full pr-4">
+                                    {m.model_id}
+                                  </div>
+                                  {isCurrentSelected && (
+                                    <Check className="w-4 h-4 text-primary absolute right-3 top-1/2 -translate-y-1/2" />
+                                  )}
+                                </button>
+                              );
+                            })}
                           </div>
                         </>
                       )}

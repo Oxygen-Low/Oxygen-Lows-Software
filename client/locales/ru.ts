@@ -3029,6 +3029,11 @@ notificationsTitle: "Ð£Ð²ÐµÐ´Ð¾Ð¼Ð»ÐµÐ½Ð¸Ñ",
 
     authRequiredForFree: "Пожалуйста, войдите в систему, чтобы использовать бесплатные модели ИИ.",
     freeLimitExceeded: "Дневной лимит токенов для этой бесплатной модели исчерпан. Сброс в полночь по UTC.",
+    modelsLockedBanner:
+      "Подключите Pollinations в настройках аккаунта, чтобы разблокировать стандартные, платные и пользовательские модели. Бесплатные модели работают без настройки.",
+    modelsLockedNotice: "Подключите Pollinations, чтобы использовать эти модели.",
+    modelLockedNotice:
+      "Подключите Pollinations в настройках аккаунта, чтобы разблокировать эту модель.",
     pollinationsRequiredTitle: "Требуется настройка Pollinations AI",
     pollinationsRequiredSubtitle: "Подключите API ключ для доступа к Chatbot",
     freeTierInfoTitle: "100% Бесплатные модели",

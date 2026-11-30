@@ -1464,27 +1464,42 @@ describe("ChatbotApp", () => {
     fireEvent.click(micButtons[0]);
   });
 
-  it("displays Pollinations API key requirement gate when key is missing and allows saving key inline", async () => {
+  it("allows using the chatbot without a Pollinations key and locks key-requiring models", async () => {
     mockKeys = [];
     localStorage.removeItem("oxygen_pollinations_api_key");
     localStorage.removeItem("pollinations_api_key");
     localStorage.removeItem("oxygen_api_keys");
     renderChatbot();
 
-    await screen.findByText("Pollinations AI Setup Required");
-    await screen.findByText("100% Free Models");
+    // The Chatbot is reachable without configuring Pollinations.
+    await screen.findByText("Existing Chat");
+    expect(screen.queryByText("Pollinations AI Setup Required")).toBeNull();
 
-    const input = screen.getByPlaceholderText(/from enter.pollinations.ai/i);
-    fireEvent.change(input, { target: { value: "pk_new_key_123" } });
+    // Open the model dropdown: free models stay available while standard and
+    // paid models are shown as locked until Pollinations is connected.
+    const modelDropdownButton = await screen.findByTestId(
+      "chatbot-model-dropdown-btn",
+    );
+    fireEvent.click(modelDropdownButton);
 
-    const saveButton = screen.getByRole("button", {
-      name: "Save & Start Chatting",
+    await screen.findByText("Free Models");
+    await screen.findByText("Standard Models");
+    expect(
+      (await screen.findAllByText("Connect Pollinations to use these models."))
+        .length,
+    ).toBeGreaterThan(0);
+
+    // Sending still works out of the box with the free/server models.
+    const newChatButton = await screen.findByRole("button", {
+      name: "New Chat",
     });
-    fireEvent.click(saveButton);
+    fireEvent.click(newChatButton);
 
-    await waitFor(() => {
-      expect(screen.queryByText("Pollinations AI Setup Required")).toBeNull();
-    });
+    const input = await screen.findByPlaceholderText("Type a message...");
+    fireEvent.change(input, { target: { value: "Hi without a key" } });
+    fireEvent.click(screen.getByLabelText("Send message"));
+
+    await screen.findByText("Hello from AI", {}, { timeout: 10000 });
   });
 
   it("renders read aloud button next to regenerate on assistant message and triggers speech", async () => {

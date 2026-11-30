@@ -3023,6 +3023,11 @@ notificationsTitle: "é€šçŸ¥",
 
     authRequiredForFree: "無料AIモデルを使用するにはログインしてください。",
     freeLimitExceeded: "この無料モデルの1日あたりのトークン制限に達しました。UTC午前0時にリセットされます。",
+    modelsLockedBanner:
+      "標準・有料・カスタムモデルを利用するには、アカウント設定でPollinationsを接続してください。無料モデルは設定なしで利用できます。",
+    modelsLockedNotice: "これらのモデルを利用するにはPollinationsを接続してください。",
+    modelLockedNotice:
+      "このモデルを利用するには、アカウント設定でPollinationsを接続してください。",
     pollinationsRequiredTitle: "Pollinations AIの設定が必要です",
     pollinationsRequiredSubtitle: "APIキーを接続してChatbotにアクセスしてください",
     freeTierInfoTitle: "100%無料モデル",

@@ -3023,6 +3023,11 @@ export const en = {
 
     authRequiredForFree: "Please log in to use free AI models.",
     freeLimitExceeded: "Daily token limit reached for this free model. Resets at midnight UTC.",
+    modelsLockedBanner:
+      "Connect Pollinations in Account settings to unlock standard, paid, and custom models. Free models work without setup.",
+    modelsLockedNotice: "Connect Pollinations to use these models.",
+    modelLockedNotice:
+      "Connect Pollinations in Account settings to unlock this model.",
     pollinationsRequiredTitle: "Pollinations AI Setup Required",
     pollinationsRequiredSubtitle: "Connect your API key to access Chatbot",
     freeTierInfoTitle: "100% Free Models",
