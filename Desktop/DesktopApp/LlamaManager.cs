@@ -36,9 +36,10 @@ namespace DesktopApp
             "https://api.github.com/repos/ggml-org/llama.cpp/releases/tags/";
         private const string ReleasePageUrl =
             "https://github.com/ggml-org/llama.cpp/releases";
-        // The app's own release ships a llama.cpp build from PR #32517, which
-        // adds Hy4 Flash GGUF support that upstream has not merged yet. We
-        // prefer this asset; upstream releases remain a fallback.
+        // The app's own release ships a llama.cpp build from the upstream main
+        // branch, which includes Hy4 Flash support. We prefer this asset so the
+        // desktop and Android apps share one pinned build; upstream releases
+        // remain a fallback.
         private const string AppReleasesApiUrl =
             "https://api.github.com/repos/Oxygen-Low/Oxygen-Lows-Software/releases/latest";
         private const string AppReleasePageUrl =
@@ -313,11 +314,11 @@ namespace DesktopApp
 
         /// <summary>
         /// Fetches the llama.cpp build shipped on our own release (built from
-        /// PR #32517, which adds Hy4 Flash GGUF support). Returns null if the
-        /// release has no such asset yet, in which case callers fall back to
-        /// the upstream ggml-org release.
+        /// the upstream main branch, so it includes Hy4 Flash support). Returns
+        /// null if the release has no such asset yet, in which case callers fall
+        /// back to the upstream ggml-org release.
         /// </summary>
-        private async Task<ReleaseInfo?> FetchPreferredHy4ReleaseAsync()
+        private async Task<ReleaseInfo?> FetchPreferredAppReleaseAsync()
         {
             try
             {
@@ -339,7 +340,7 @@ namespace DesktopApp
                         if (digest.Length > 0 && !System.Text.RegularExpressions.Regex.IsMatch(digest, "^sha256:[0-9a-fA-F]{64}$")) continue;
                         var info = new ReleaseInfo
                         {
-                            Version = "hy4-" + tag.TrimStart('v'),
+                            Version = tag.TrimStart('v'),
                             Tag = tag,
                             PageUrl = AppReleasePageUrl
                         };
@@ -352,7 +353,7 @@ namespace DesktopApp
                     }
                 }
             }
-            catch (Exception ex) { Debug.WriteLine("Hy4 release lookup: " + ex.Message); }
+            catch (Exception ex) { Debug.WriteLine("App release lookup: " + ex.Message); }
             return null;
         }
 
@@ -392,6 +393,8 @@ namespace DesktopApp
         private static string StripPrefix(string value)
         {
             string v = value.Trim();
+            // Builds installed before Hy4 Flash support moved upstream recorded
+            // their version as "hy4-<app tag>"; keep comparing those correctly.
             if (v.StartsWith("hy4-", StringComparison.OrdinalIgnoreCase)) v = v.Substring(4);
             return v.TrimStart('v', 'b');
         }
@@ -411,13 +414,13 @@ namespace DesktopApp
         }
 
         /// <summary>
-        /// Returns the newest available version string. Prefers the Hy4-enabled
-        /// build on our own release; falls back to upstream llama.cpp.
+        /// Returns the newest available version string. Prefers the build on our
+        /// own release; falls back to upstream llama.cpp.
         /// </summary>
         public async Task<ReleaseInfo> GetPreferredReleaseAsync()
         {
-            var hy4 = await FetchPreferredHy4ReleaseAsync().ConfigureAwait(false);
-            if (hy4 != null) return hy4;
+            var app = await FetchPreferredAppReleaseAsync().ConfigureAwait(false);
+            if (app != null) return app;
             return await GetLatestReleaseAsync().ConfigureAwait(false);
         }
 
@@ -517,7 +520,7 @@ namespace DesktopApp
         public async Task InstallAsync(string tag, Action<int>? progress = null, CancellationToken ct = default)
         {
             var release = string.IsNullOrEmpty(tag)
-                ? await FetchPreferredHy4ReleaseAsync().ConfigureAwait(false)
+                ? await FetchPreferredAppReleaseAsync().ConfigureAwait(false)
                     ?? await GetLatestReleaseAsync().ConfigureAwait(false)
                 : await GetReleaseByTagAsync(tag).ConfigureAwait(false);
             if (release.Assets.Count == 0) throw new InvalidOperationException("No compatible llama.cpp release asset was found");

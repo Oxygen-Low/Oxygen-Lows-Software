@@ -1,8 +1,9 @@
 name: Build Dependency
 
 # Reusable workflow for building native dependency binaries that ship with the
-# apps. It currently builds llama.cpp (with Hy4 Flash GGUF support from
-# ggml-org/llama.cpp PR #32517) for Windows and Android in parallel.
+# apps. It currently builds llama.cpp from the upstream main branch (Hy4 Flash
+# support landed upstream in ggml-org/llama.cpp PR #32960) for Windows and
+# Android in parallel.
 #
 # To add another dependency later: give it a `resolve-<name>` job for its
 # source revision and a `build-<name>` job (or new matrix entries) that uploads
@@ -29,7 +30,7 @@ permissions:
 jobs:
   # ── llama.cpp: resolve the source revision ─────────────────────────────────
   resolve-llama:
-    name: Resolve llama.cpp source (Hy4 Flash PR)
+    name: Resolve llama.cpp source (main branch)
     runs-on: ubuntu-latest
     outputs:
       sha: ${{ steps.source.outputs.sha }}
@@ -42,20 +43,20 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
-          # Hy4 Flash GGUF support is in ggml-org/llama.cpp PR #32517 and is not
-          # merged yet. Pin builds to the PR head so shipped binaries can run
-          # Hy4 Flash models. Once merged, switch to the latest release tag.
-          PR_JSON=$(curl -fsSL -H "Accept: application/vnd.github+json" \
+          # Hy4 Flash support is upstream on the main branch (master). Track
+          # master so shipped binaries pick up new model support, and keep the
+          # latest release tag as the human-readable version label.
+          SHA=$(curl -fsSL -H "Accept: application/vnd.github+json" \
             -H "Authorization: Bearer $GH_TOKEN" \
-            https://api.github.com/repos/ggml-org/llama.cpp/pulls/32517)
-          SHA=$(printf '%s' "$PR_JSON" | python3 -c 'import json,sys; print(json.load(sys.stdin)["head"]["sha"])')
+            https://api.github.com/repos/ggml-org/llama.cpp/commits/master \
+            | python3 -c 'import json,sys; print(json.load(sys.stdin)["sha"])')
           BASE=$(curl -fsSL -H "Accept: application/vnd.github+json" \
             -H "Authorization: Bearer $GH_TOKEN" \
             https://api.github.com/repos/ggml-org/llama.cpp/releases/latest \
             | python3 -c 'import json,sys; print(json.load(sys.stdin)["tag_name"])')
           echo "sha=$SHA" >> "$GITHUB_OUTPUT"
           echo "base_tag=$BASE" >> "$GITHUB_OUTPUT"
-          echo "llama.cpp source: PR #32517 @ $SHA (base $BASE)"
+          echo "llama.cpp source: master @ $SHA (release $BASE)"
 
   # ── llama.cpp: build Windows + Android in parallel ─────────────────────────
   build-llama:
@@ -106,78 +107,17 @@ jobs:
           echo "ANDROID_NDK_ROOT=$SDK_ROOT/ndk/27.2.12479018" >> "$GITHUB_ENV"
           echo "Installed Android NDK at $SDK_ROOT/ndk/27.2.12479018"
 
-      - name: Checkout llama.cpp PR branch
+      - name: Checkout llama.cpp main branch
         shell: bash
         run: |
           set -euo pipefail
-          # Fetch the PR head ref directly instead of cloning by SHA; public
-          # pull refs are always available and this works with shallow clones.
+          # Check out the exact commit resolved from master so the built binary
+          # and the manifest agree even if master moves during the build.
           git clone --depth 1 --no-checkout https://github.com/ggml-org/llama.cpp.git llama-src
           cd llama-src
-          git fetch --depth 1 origin pull/32517/head:hy4-flash
-          git checkout --detach hy4-flash
+          git fetch --depth 1 origin "$LLAMA_SHA"
+          git checkout --detach "$LLAMA_SHA"
           echo "Building llama.cpp at $(git rev-parse HEAD)"
-
-      - name: Patch MSVC compile issue in PR #32517
-        shell: bash
-        run: |
-          set -euo pipefail
-          # MSVC rejects the ternary construction of llama_kv_cache_kpool_context
-          # (C2280: deleted copy constructor). Replace each ternary with an
-          # immediately-invoked lambda that returns a prvalue, and give the
-          # class an explicit move constructor. Until the PR is fixed/merged.
-          PYTHON=python3
-          command -v python3 >/dev/null 2>&1 || PYTHON=python
-          "$PYTHON" - <<'PY'
-          from pathlib import Path
-
-          header = Path("llama-src/src/llama-kv-cache-kpool.h")
-          s = header.read_text(encoding="utf-8")
-          marker = "~llama_kv_cache_kpool_context();"
-          add = (
-              "    llama_kv_cache_kpool_context(llama_kv_cache_kpool_context &&) = default;\n"
-              "    llama_kv_cache_kpool_context & operator=(llama_kv_cache_kpool_context &&) = default;\n"
-          )
-          if marker in s and "operator=(llama_kv_cache_kpool_context &&)" not in s:
-              header.write_text(s.replace(marker, add + marker, 1), encoding="utf-8")
-              print("Patched llama-kv-cache-kpool.h (move constructor)")
-
-          source = Path("llama-src/src/llama-memory-hybrid-idx.cpp")
-          t = source.read_text(encoding="utf-8")
-          replacements = [
-              (
-                  "kpool(mem->get_mem_idx() == nullptr ? llama_kv_cache_kpool_context() : llama_kv_cache_kpool_context(mem->get_mem_idx())) {}",
-                  "kpool([&]() -> llama_kv_cache_kpool_context {\n"
-                  "            if (mem->get_mem_idx() == nullptr) return llama_kv_cache_kpool_context();\n"
-                  "            return llama_kv_cache_kpool_context(mem->get_mem_idx());\n"
-                  "        }()) {}",
-              ),
-              (
-                  "kpool(mem->get_mem_idx() == nullptr ? llama_kv_cache_kpool_context() : llama_kv_cache_kpool_context(mem->get_mem_idx(), lctx, optimize)) {}",
-                  "kpool([&]() -> llama_kv_cache_kpool_context {\n"
-                  "            if (mem->get_mem_idx() == nullptr) return llama_kv_cache_kpool_context();\n"
-                  "            return llama_kv_cache_kpool_context(mem->get_mem_idx(), lctx, optimize);\n"
-                  "        }()) {}",
-              ),
-              (
-                  "kpool(mem->get_mem_idx() == nullptr ? llama_kv_cache_kpool_context() :\n"
-                  "        llama_kv_cache_kpool_context(mem->get_mem_idx(), std::move(sinfos_idx), std::move(ubatches))) {}",
-                  "kpool([&]() -> llama_kv_cache_kpool_context {\n"
-                  "            if (mem->get_mem_idx() == nullptr) return llama_kv_cache_kpool_context();\n"
-                  "            return llama_kv_cache_kpool_context(mem->get_mem_idx(), std::move(sinfos_idx), std::move(ubatches));\n"
-                  "        }()) {}",
-              ),
-          ]
-          count = 0
-          for old, new in replacements:
-              if old in t:
-                  t = t.replace(old, new, 1)
-                  count += 1
-          source.write_text(t, encoding="utf-8")
-          print(f"Patched {count}/3 ternary sites in llama-memory-hybrid-idx.cpp")
-          if count != 3:
-              raise SystemExit("Unexpected llama.cpp source; patch did not apply cleanly")
-          PY
 
       - name: Build llama-server (Windows)
         if: matrix.platform == 'windows'
@@ -256,7 +196,7 @@ jobs:
             mkdir -p "../llama-out-$OUT"
             cp "build-$ABI/bin/llama-server" "../llama-out-$OUT/llama-server"
           }
-          # 64-bit ARM only: upstream PR #32517 does not compile for armeabi-v7a
+          # 64-bit ARM only: llama.cpp does not compile for armeabi-v7a
           # (FP16 NEON intrinsics are unavailable), and 32-bit Android is legacy.
           build_abi arm64-v8a aarch64-linux-android arm64
           cd ..
@@ -268,7 +208,7 @@ jobs:
         if: matrix.platform == 'android'
         shell: bash
         run: |
-          printf '{"llamaVersion":"%s","source":"pr-32517","sha":"%s","feature":"hy4-flash"}\n' \
+          printf '{"llamaVersion":"%s","source":"master","sha":"%s"}\n' \
             "$LLAMA_BASE_TAG" "$LLAMA_SHA" > llama-manifest.json
 
       - name: Resolve release tag
