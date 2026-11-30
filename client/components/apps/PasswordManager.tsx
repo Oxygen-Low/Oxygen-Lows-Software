@@ -68,8 +68,6 @@ import { db, supabase } from "@/lib/db";
 import { toast } from "sonner";
 import { useAuth } from "@/hooks/useAuth";
 import { useTranslation } from "@/contexts/LanguageContext";
-import { PasswordExtensionCard } from "@/components/password-extension/PasswordExtensionCard";
-import { PASSWORD_EXTENSION_CHANGE_EVENT } from "@/lib/passwordExtension";
 import {
   isCategoryEncryptionEnabled,
   getActiveMasterKey,
@@ -1234,24 +1232,6 @@ export function PasswordManagerApp() {
     refreshEncryptionState();
   }, [refreshEncryptionState]);
 
-  // The quick-access overlay can hide the vault at any time. Hide decrypted
-  // rows here as well so they never linger on screen.
-  useEffect(() => {
-    const onVaultStateChange = () => {
-      refreshEncryptionState();
-      setRevealedIds({});
-    };
-    window.addEventListener(
-      PASSWORD_EXTENSION_CHANGE_EVENT,
-      onVaultStateChange,
-    );
-    return () =>
-      window.removeEventListener(
-        PASSWORD_EXTENSION_CHANGE_EVENT,
-        onVaultStateChange,
-      );
-  }, [refreshEncryptionState]);
-
   useEffect(() => {
     if (encryptionEnabled) {
       fetchData();
@@ -1536,9 +1516,6 @@ export function PasswordManagerApp() {
   if (!encryptionEnabled)
     return (
       <div>
-        <div className="mx-auto w-full max-w-2xl px-4 mt-8">
-          <PasswordExtensionCard />
-        </div>
         <EncryptionRequiredBanner onEnable={handleEnableEncryption} />
       </div>
     );
@@ -1547,7 +1524,6 @@ export function PasswordManagerApp() {
     <div className="flex flex-col lg:flex-row gap-6 h-full min-h-[600px]">
       {/* Left: Add/Edit Form */}
       <div className="w-full lg:w-[380px] xl:w-[420px] shrink-0">
-        <PasswordExtensionCard />
         <Card className="bg-slate-900/60 border border-slate-800 sticky top-4">
           <CardHeader className="pb-3">
             <div className="flex items-center gap-2">

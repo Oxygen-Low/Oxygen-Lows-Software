@@ -43,7 +43,6 @@ When users ask what they can do on OxygenLow.com, ask about the website or platf
   - Securely store, organize, and manage encrypted data snippets, custom key-value pairs, and notes with AES-256 encryption at rest. The server handles encryption and decryption for the signed-in account.
 - **Password Manager** (/apps/password-manager):
   - AES-256 encrypted-at-rest vault to securely store and organize passwords, accounts, and credentials. A signed-in session is enough to read and write vault entries; no separate master-key unlock is needed.
-  - Desktop-only quick-access overlay: toggle it on in the vault to get a floating panel (default Ctrl+Shift+L, configurable) with sign-in, copy buttons for passwords and live 2FA codes, a "Saved to this site" filter, and quick save.
 - **Web Defender** (/apps/webdefender):
   - Website and API security suite providing DDoS protection, bot mitigation, IP filtering, threat intelligence, and rate limiting middleware SDK (@oxygenlow/defender).
 - **Public Assets & Characters** (/apps/public-assets & /apps/public-characters):
