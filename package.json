@@ -125,7 +125,7 @@
     "react-hook-form": "^7.92.0",
     "react-resizable-panels": "^4.25.1",
     "react-router-dom": "^7.18.5",
-    "recharts": "^3.10.1",
+    "recharts": "^3.11.2",
     "sonner": "^2.0.8",
     "supertest": "^7.3.2",
     "tailwind-merge": "^3.7.0",
