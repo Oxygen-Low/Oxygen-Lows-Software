@@ -35,6 +35,8 @@ import {
   Radio,
   Mic,
   Lock,
+  Gamepad2,
+  AppWindow,
 } from "lucide-react";
 import { Link } from "react-router-dom";
 import {
@@ -514,7 +516,11 @@ interface Message {
   fallbackModel?: string;
   fallbackReason?: string;
   fallbackSourceModel?: string;
+  /** Refine-mode idea ratings for this assistant turn (null = N/A). */
+  ratings?: Record<string, number | null> | null;
 }
+
+type ChatMode = "chatbot" | "refine_app" | "refine_game";
 
 interface Chat {
   id: string;
@@ -522,6 +528,153 @@ interface Chat {
   llm_character_id: string | null;
   user_character_id: string | null;
   universe_id: string | null;
+  /** Locked when the chat is created; refine modes add idea ratings. */
+  mode?: ChatMode | null;
+}
+
+interface RatingMetric {
+  key: string;
+  labelKey: string;
+  defaultLabel: string;
+  /** Whether the model may answer "N/A" instead of a 0-100 score. */
+  naAllowed: boolean;
+}
+
+const REFINE_METRICS: Record<
+  Exclude<ChatMode, "chatbot">,
+  RatingMetric[]
+> = {
+  refine_app: [
+    {
+      key: "performance",
+      labelKey: "apps.chatbotMetricPerformance",
+      defaultLabel: "Performance",
+      naAllowed: false,
+    },
+    {
+      key: "security",
+      labelKey: "apps.chatbotMetricSecurity",
+      defaultLabel: "Security",
+      naAllowed: false,
+    },
+    {
+      key: "users",
+      labelKey: "apps.chatbotMetricUsers",
+      defaultLabel: "Users",
+      naAllowed: false,
+    },
+    {
+      key: "profit",
+      labelKey: "apps.chatbotMetricProfit",
+      defaultLabel: "Profit",
+      naAllowed: true,
+    },
+  ],
+  refine_game: [
+    {
+      key: "performance",
+      labelKey: "apps.chatbotMetricPerformance",
+      defaultLabel: "Performance",
+      naAllowed: false,
+    },
+    {
+      key: "replayability",
+      labelKey: "apps.chatbotMetricReplayability",
+      defaultLabel: "Replayability",
+      naAllowed: false,
+    },
+    {
+      key: "gameplay",
+      labelKey: "apps.chatbotMetricGameplay",
+      defaultLabel: "Gameplay",
+      naAllowed: false,
+    },
+    {
+      key: "lore",
+      labelKey: "apps.chatbotMetricLore",
+      defaultLabel: "Lore",
+      naAllowed: true,
+    },
+  ],
+};
+
+const getRefineMetrics = (mode: ChatMode): RatingMetric[] => {
+  if (mode === "refine_app") return REFINE_METRICS.refine_app;
+  if (mode === "refine_game") return REFINE_METRICS.refine_game;
+  return [];
+};
+
+const isRefineChatMode = (mode: ChatMode): boolean =>
+  mode === "refine_app" || mode === "refine_game";
+
+const normalizeChatMode = (mode: unknown): ChatMode =>
+  mode === "refine_app" || mode === "refine_game" ? mode : "chatbot";
+
+/**
+ * The LLM appends its idea ratings to the end of a Refine-mode reply inside a
+ * single HTML-comment sentinel so it never renders as visible markdown:
+ *   <!--RATINGS:{"performance":72,"security":40,"profit":null}-->
+ */
+const RATINGS_MARK_OPEN = "<!--RATINGS:";
+
+function normalizeRatingValue(value: unknown): number | null {
+  if (value === null || value === undefined) return null;
+  if (typeof value === "string") {
+    const trimmed = value.trim().toLowerCase();
+    if (!trimmed || trimmed === "n/a" || trimmed === "na" || trimmed === "null")
+      return null;
+    const num = Number(trimmed.replace(/%$/, ""));
+    return Number.isFinite(num)
+      ? Math.max(0, Math.min(100, Math.round(num)))
+      : null;
+  }
+  if (typeof value === "number" && Number.isFinite(value)) {
+    return Math.max(0, Math.min(100, Math.round(value)));
+  }
+  return null;
+}
+
+/**
+ * Extracts ratings from a raw assistant reply and strips the sentinel (including
+ * a partially-streamed sentinel) so it is never shown to the user.
+ */
+function splitRatings(raw: string): {
+  clean: string;
+  ratings: Record<string, number | null> | null;
+} {
+  if (!raw) return { clean: "", ratings: null };
+  let ratings: Record<string, number | null> | null = null;
+  const blockRe = /<!--RATINGS:([\s\S]*?)-->/g;
+  const matches = [...raw.matchAll(blockRe)];
+  if (matches.length > 0) {
+    try {
+      const parsed = JSON.parse(matches[matches.length - 1][1].trim());
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+        const normalized: Record<string, number | null> = {};
+        for (const [key, value] of Object.entries(parsed)) {
+          normalized[key] = normalizeRatingValue(value);
+        }
+        ratings = normalized;
+      }
+    } catch {
+      /* malformed ratings block: ignore and keep previous values */
+    }
+  }
+  let clean = raw.replace(blockRe, "");
+  const openIdx = clean.lastIndexOf(RATINGS_MARK_OPEN);
+  if (openIdx !== -1) {
+    clean = clean.slice(0, openIdx);
+  } else {
+    // Hide a partially-streamed opening marker (e.g. "<!--RAT" mid-stream).
+    const maxLen = Math.min(RATINGS_MARK_OPEN.length, clean.length);
+    for (let len = maxLen; len >= 4; len--) {
+      if (clean.endsWith(RATINGS_MARK_OPEN.slice(0, len))) {
+        clean = clean.slice(0, clean.length - len);
+        break;
+      }
+    }
+  }
+  return { clean: clean.replace(/\s+$/, ""), ratings };
 }
 
 interface Character {
@@ -583,7 +736,7 @@ const ChatMessage = React.memo(
     isSpeakingThisMessage?: boolean;
   }) => {
     const { t } = useTranslation();
-    let displayContent = m.content || "";
+    let displayContent = splitRatings(m.content || "").clean;
     const [reasoningExpanded, setReasoningExpanded] = useState(false);
     const [copiedReasoning, setCopiedReasoning] = useState(false);
     const [lightboxOpen, setLightboxOpen] = useState(false);
@@ -593,8 +746,9 @@ const ChatMessage = React.memo(
       async (e: React.MouseEvent) => {
         e.stopPropagation();
         if (!m.reasoning) return;
+        const cleanedReasoning = splitRatings(m.reasoning).clean;
         try {
-          await navigator.clipboard.writeText(m.reasoning);
+          await navigator.clipboard.writeText(cleanedReasoning);
           setCopiedReasoning(true);
           toast.success(
             t(
@@ -855,7 +1009,7 @@ const ChatMessage = React.memo(
                       remarkPlugins={[remarkGfm]}
                       components={memoizedMarkdownComponents}
                     >
-                      {m.reasoning}
+                      {splitRatings(m.reasoning || "").clean}
                     </ReactMarkdown>
                   </div>
                 )}
@@ -1098,6 +1252,69 @@ const ChatMessage = React.memo(
   },
 );
 
+const RefineRatingsBar = ({
+  metrics,
+  ratings,
+  floats,
+  className,
+}: {
+  metrics: RatingMetric[];
+  ratings: Record<string, number | null> | null;
+  floats: { id: number; key: string; delta: number }[];
+  className?: string;
+}) => {
+  const { t } = useTranslation();
+  if (!ratings || metrics.length === 0) return null;
+  return (
+    <div
+      className={cn("flex items-center justify-center gap-3 sm:gap-5", className)}
+    >
+      {metrics.map((metric) => {
+        const value = ratings[metric.key];
+        const isNA = value === null || value === undefined;
+        const pct = isNA ? 0 : Math.max(0, Math.min(100, value));
+        const metricFloats = floats.filter((f) => f.key === metric.key);
+        const label = t(metric.labelKey, undefined, metric.defaultLabel);
+        return (
+          <div
+            key={metric.key}
+            className="relative flex flex-col items-center gap-1.5"
+          >
+            {metricFloats.map((f) => (
+              <span
+                key={f.id}
+                className={cn(
+                  "absolute -top-1 z-20 text-xs font-mono font-bold pointer-events-none select-none animate-[rating-float_2.4s_ease-out_forwards]",
+                  f.delta > 0 ? "text-green-400" : "text-red-400",
+                )}
+              >
+                {f.delta > 0 ? `+${f.delta}` : `${f.delta}`}
+              </span>
+            ))}
+            <div
+              className="rating-gauge relative w-12 h-12 rounded-full bg-white/5 border border-white/15 overflow-hidden flex items-center justify-center"
+              title={`${label}: ${isNA ? "N/A" : pct}`}
+            >
+              {!isNA && (
+                <div
+                  className="absolute bottom-0 left-0 w-full bg-gradient-to-t from-blue-600 to-blue-400/80 transition-[height] duration-700 ease-out"
+                  style={{ height: `${pct}%` }}
+                />
+              )}
+              <span className="relative z-10 text-[11px] font-mono font-semibold text-white drop-shadow">
+                {isNA ? "N/A" : pct}
+              </span>
+            </div>
+            <span className="text-[10px] uppercase tracking-[0.05em] text-slate-400 font-display font-medium">
+              {label}
+            </span>
+          </div>
+        );
+      })}
+    </div>
+  );
+};
+
 interface QueueStatus {
   eta: number;
   position: number;
@@ -1163,6 +1380,85 @@ export function ChatbotApp() {
     }
     return path;
   }, [allMessages, activeChildren]);
+
+  // ── Chatbot Modes (Chatbot / Refine App / Refine Game) ──
+  // The mode is chosen before a chat starts and locked to the chat row after.
+  const [selectedMode, setSelectedMode] = useState<ChatMode>("chatbot");
+  const isRefineMode = isRefineChatMode(selectedMode);
+  const refineMetrics = useMemo(
+    () => getRefineMetrics(selectedMode),
+    [selectedMode],
+  );
+  const [ratingFloats, setRatingFloats] = useState<
+    { id: number; key: string; delta: number }[]
+  >([]);
+  const ratingFloatTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(
+    null,
+  );
+
+  // The latest Refine-mode ratings in the active conversation path.
+  const currentRatings = useMemo(() => {
+    for (let i = messages.length - 1; i >= 0; i--) {
+      const m = messages[i];
+      if (
+        m.role === "assistant" &&
+        m.ratings &&
+        Object.keys(m.ratings).length > 0
+      ) {
+        return m.ratings;
+      }
+    }
+    return null;
+  }, [messages]);
+
+  // Animate the +/- delta floats when a new rated reply lands.
+  const triggerRatingFloats = useCallback(
+    (newRatings: Record<string, number | null> | null) => {
+      if (!newRatings || !isRefineChatMode(selectedMode)) return;
+      const metrics = getRefineMetrics(selectedMode);
+      let previous: Record<string, number | null> | null = null;
+      for (let i = messages.length - 1; i >= 0; i--) {
+        const m = messages[i];
+        if (
+          m.role === "assistant" &&
+          m.ratings &&
+          Object.keys(m.ratings).length > 0
+        ) {
+          previous = m.ratings;
+          break;
+        }
+      }
+      if (!previous) return;
+      const floats: { id: number; key: string; delta: number }[] = [];
+      for (const metric of metrics) {
+        const cur = newRatings[metric.key];
+        const prev = previous[metric.key];
+        if (typeof cur === "number" && typeof prev === "number" && cur !== prev) {
+          floats.push({
+            id: Date.now() + Math.random(),
+            key: metric.key,
+            delta: cur - prev,
+          });
+        }
+      }
+      if (floats.length === 0) return;
+      setRatingFloats(floats);
+      if (ratingFloatTimeoutRef.current)
+        clearTimeout(ratingFloatTimeoutRef.current);
+      ratingFloatTimeoutRef.current = setTimeout(
+        () => setRatingFloats([]),
+        2400,
+      );
+    },
+    [messages, selectedMode],
+  );
+
+  useEffect(() => {
+    return () => {
+      if (ratingFloatTimeoutRef.current)
+        clearTimeout(ratingFloatTimeoutRef.current);
+    };
+  }, []);
 
   const setMessages = useCallback(
     (updater: Message[] | ((prev: Message[]) => Message[])) => {
@@ -1589,6 +1885,7 @@ export function ChatbotApp() {
             reasoning: m.reasoning,
             is_web_search: m.is_web_search,
             created_at: m.created_at,
+            ratings: m.ratings ?? null,
           };
         });
 
@@ -1614,9 +1911,22 @@ export function ChatbotApp() {
         setSelectedLlmCharacter(chat.llm_character_id);
         setSelectedUserCharacter(chat.user_character_id);
         setSelectedUniverse(chat.universe_id);
+        setSelectedMode(normalizeChatMode(chat.mode));
       }
     }
   }, [currentChatId, chats]);
+
+  // Refine modes always think step-by-step (the toggle is hidden for them).
+  useEffect(() => {
+    if (isRefineMode) {
+      setIsReasoningEnabled(true);
+      // The options "+" is hidden in Refine modes, so make sure those
+      // option-driven behaviours cannot stay silently enabled.
+      setIsWebSearchEnabled(false);
+      setIsImageGenEnabled(false);
+      setOptionsDropdownOpen(false);
+    }
+  }, [isRefineMode]);
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -1627,6 +1937,9 @@ export function ChatbotApp() {
     setAllMessages([]);
     setActiveChildren({});
     setInput("");
+    setSelectedMode("chatbot");
+    setIsReasoningEnabled(false);
+    setRatingFloats([]);
   };
 
   const updateChatSetting = async (updates: Partial<Chat>) => {
@@ -2424,6 +2737,41 @@ export function ChatbotApp() {
         if (uni.backstory) injected += `Lore/History: ${uni.backstory}\n`;
       }
     }
+    if (isRefineChatMode(selectedMode)) {
+      const metrics = getRefineMetrics(selectedMode);
+      const isApp = selectedMode === "refine_app";
+      const metricLines = metrics
+        .map(
+          (m) =>
+            `- ${m.key}: ${m.defaultLabel}${
+              m.naAllowed
+                ? " (use null if the user does not care about this)"
+                : " (always a 0-100 number)"
+            }`,
+        )
+        .join("\n");
+      const ratingsTemplate = metrics
+        .map((m) => `"${m.key}": ${m.naAllowed ? "null" : 50}`)
+        .join(", ");
+      const metricDescriptions = isApp
+        ? "Performance = how fast it will run and the hardware required. " +
+          "Security = how secure it is. " +
+          "Users = how much people will like it and its chance of becoming popular. " +
+          "Profit = expected earnings (null/N/A if the user does not want to earn money)."
+        : "Performance = how fast it will run and the hardware required. " +
+          "Replayability = how replayable it would be. " +
+          "Gameplay = how fun it would be. " +
+          "Lore = the overall story of the game (null/N/A if the user does not want a story).";
+      injected +=
+        `\n\nYou are in REFINE ${isApp ? "APP" : "GAME"} mode. ` +
+        `The user is developing an idea for a ${isApp ? "web app" : "video game"}. ` +
+        `Help them refine it: give honest, constructive critique and concrete, specific suggestions for improvement. ` +
+        `Base your feedback only on the conversation history; never invent features the user did not mention.\n\n` +
+        `At the end of EVERY reply, rate the current state of the idea from 0 to 100 based on the ENTIRE conversation so far:\n${metricLines}\n\n` +
+        `Metric meanings: ${metricDescriptions}\n\n` +
+        `Output the ratings ONLY as a single final line in this exact format, with nothing after it:\n` +
+        `<!--RATINGS:{${ratingsTemplate}}}-->`;
+    }
     return injected;
   };
 
@@ -2436,9 +2784,27 @@ export function ChatbotApp() {
     isWebSearch: boolean;
     usedFallback?: boolean;
     fallbackModel?: string;
+    ratings: Record<string, number | null> | null;
   }> => {
     let finalContent = "";
     let reasoningContent = "";
+    const finalize = (
+      content: string,
+      reasoning: string,
+      isWebSearch: boolean,
+      usedFallback?: boolean,
+      fallbackModel?: string,
+    ) => {
+      const { clean, ratings } = splitRatings(content || "");
+      return {
+        finalContent: clean,
+        reasoningContent: reasoning,
+        isWebSearch,
+        usedFallback,
+        fallbackModel,
+        ratings,
+      };
+    };
     const currentModelObj = models.find((m) => m.model_id === selectedModel);
     const effectiveProvider = selectedModel.startsWith("llamacpp:")
       ? "local-llamacpp"
@@ -2607,7 +2973,7 @@ export function ChatbotApp() {
       // Perform synthesis with the selected chatbot model
       const searchContextPrefix = `Web Search Findings:\n${searchFindings || "No search findings gathered."}\n\nInstructions: Answer the user's request accurately, factually, and comprehensively using the verified web search findings above. Cite relevant source URLs where applicable.`;
 
-      if (isReasoningEnabled) {
+      if (isReasoningEnabled || isRefineMode) {
         const reasoningMessages = [
           ...baseChatMessages.slice(0, -1),
           {
@@ -2683,14 +3049,14 @@ export function ChatbotApp() {
         );
       }
 
-      return {
+      return finalize(
         finalContent,
-        reasoningContent: reasoningContent || null,
-        isWebSearch: true,
-        usedFallback: hadFallback,
-        fallbackModel: fallbackModelUsed,
-      };
-    } else if (isReasoningEnabled) {
+        reasoningContent || null,
+        true,
+        hadFallback,
+        fallbackModelUsed,
+      );
+    } else if (isReasoningEnabled || isRefineMode) {
     let hadFallback = false;
     let fallbackModelUsed: string | undefined = undefined;
     const onFallback = (modelUsed?: string) => {
@@ -2750,13 +3116,13 @@ export function ChatbotApp() {
       onFallback,
     );
 
-    return {
+    return finalize(
       finalContent,
       reasoningContent,
-      isWebSearch: false,
-      usedFallback: hadFallback,
-      fallbackModel: fallbackModelUsed,
-    };
+      false,
+      hadFallback,
+      fallbackModelUsed,
+    );
   } else {
     let hadFallback = false;
     let fallbackModelUsed: string | undefined = undefined;
@@ -2781,13 +3147,7 @@ export function ChatbotApp() {
       onFallback,
     );
 
-    return {
-      finalContent,
-      reasoningContent: "",
-      isWebSearch: false,
-      usedFallback: hadFallback,
-      fallbackModel: fallbackModelUsed,
-    };
+    return finalize(finalContent, "", false, hadFallback, fallbackModelUsed);
   }
   };
 
@@ -2810,6 +3170,7 @@ export function ChatbotApp() {
           llm_character_id: selectedLlmCharacter,
           user_character_id: selectedUserCharacter,
           universe_id: selectedUniverse,
+          mode: selectedMode,
         };
 
         if (isCategoryEncryptionEnabled("chatbot")) {
@@ -2843,6 +3204,7 @@ export function ChatbotApp() {
                 llm_character_id: null,
                 user_character_id: null,
                 universe_id: null,
+                mode: selectedMode,
               },
               ...prev,
             ] as any,
@@ -3092,7 +3454,10 @@ export function ChatbotApp() {
           isWebSearch,
           usedFallback,
           fallbackModel,
+          ratings,
         } = await executeAiGeneration(currentMessages, controller.signal);
+
+        triggerRatingFloats(ratings);
 
         let insertData: any = {
           parent_id: userMsgData.id,
@@ -3100,6 +3465,7 @@ export function ChatbotApp() {
           role: "assistant",
           content: finalContent,
           reasoning: reasoningContent || null,
+          ratings: ratings || null,
           is_web_search: isWebSearch || false,
           usedFallback: usedFallback || false,
           fallbackModel: fallbackModel || null,
@@ -3185,6 +3551,7 @@ export function ChatbotApp() {
                   parent_id: userMsgData.id,
                   content: finalContent,
                   reasoning: reasoningContent || undefined,
+                  ratings: ratings || undefined,
                   is_web_search: isWebSearch || false,
                   web_search_status: undefined,
                   usedFallback: usedFallback || false,
@@ -3289,7 +3656,10 @@ export function ChatbotApp() {
         isWebSearch,
         usedFallback,
         fallbackModel,
+        ratings,
       } = await executeAiGeneration(currentMessages, controller.signal);
+
+      triggerRatingFloats(ratings);
 
       let insertData: any = {
         chat_id: currentChatId,
@@ -3297,6 +3667,7 @@ export function ChatbotApp() {
         role: "assistant",
         content: finalContent,
         reasoning: reasoningContent || null,
+        ratings: ratings || null,
         is_web_search: isWebSearch || false,
         usedFallback: usedFallback || false,
         fallbackModel: fallbackModel || null,
@@ -3379,6 +3750,7 @@ export function ChatbotApp() {
                 id: assistantMsgData.id,
                 content: finalContent,
                 reasoning: reasoningContent || undefined,
+                ratings: ratings || undefined,
                 is_web_search: isWebSearch || false,
                 web_search_status: undefined,
                 usedFallback: usedFallback || false,
@@ -3562,6 +3934,12 @@ export function ChatbotApp() {
         }
         .bottom-mask {
             background: linear-gradient(to bottom, transparent 0%, var(--background) 80%, var(--background) 100%);
+        }
+        
+        @keyframes rating-float {
+            0% { opacity: 0; transform: translateY(2px) scale(0.9); }
+            15% { opacity: 1; }
+            100% { opacity: 0; transform: translateY(-30px) scale(1); }
         }
         
         .no-scrollbar::-webkit-scrollbar {
@@ -3826,22 +4204,83 @@ export function ChatbotApp() {
                 : "bottom-4 sm:bottom-8",
             )}
           >
+            {/* Mode picker — only before the first message; locked afterwards */}
+            {!isTyping && messages.length === 0 && (
+              <div className="flex flex-col items-center gap-2 mb-3 px-2">
+                <span className="text-[10px] uppercase tracking-[0.08em] text-slate-500 font-display font-semibold">
+                  {t("apps.chatbotModeLabel", undefined, "Mode")}
+                </span>
+                <div className="flex items-center gap-1.5 p-1 rounded-full bg-[#1A1A1E]/80 border border-white/10 backdrop-blur-md max-w-full overflow-x-auto no-scrollbar">
+                  {[
+                    {
+                      mode: "chatbot" as ChatMode,
+                      labelKey: "apps.chatbotModeChatbot",
+                      fallback: "Chatbot",
+                      Icon: Bot,
+                    },
+                    {
+                      mode: "refine_game" as ChatMode,
+                      labelKey: "apps.chatbotModeRefineGame",
+                      fallback: "Refine Game",
+                      Icon: Gamepad2,
+                    },
+                    {
+                      mode: "refine_app" as ChatMode,
+                      labelKey: "apps.chatbotModeRefineApp",
+                      fallback: "Refine App",
+                      Icon: AppWindow,
+                    },
+                  ].map(({ mode, labelKey, fallback, Icon }) => (
+                    <button
+                      key={mode}
+                      type="button"
+                      onClick={() => setSelectedMode(mode)}
+                      className={cn(
+                        "flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium font-display transition-colors border shrink-0 whitespace-nowrap",
+                        selectedMode === mode
+                          ? "bg-primary/20 text-white border-primary/40"
+                          : "text-slate-400 hover:text-white hover:bg-white/5 border-transparent",
+                      )}
+                    >
+                      <Icon className="w-3.5 h-3.5" />
+                      {t(labelKey, undefined, fallback)}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* Refine-mode idea ratings (hidden until the first reply) */}
+            {isRefineMode && currentRatings && (
+              <RefineRatingsBar
+                metrics={refineMetrics}
+                ratings={currentRatings}
+                floats={ratingFloats}
+                className="mb-3 px-2"
+              />
+            )}
+
             <div className="p-2 relative group focus-within:shadow-[0_0_20px_rgba(207,188,255,0.15)] transition-all duration-300 ai-responding-glow rounded-full bg-[#1A1A1E]">
               <div className="flex items-center w-full bg-[#1A1A1E] rounded-full relative z-10">
                 <div
-                  className="relative shrink-0 flex items-center ml-2"
+                  className={cn(
+                    "relative shrink-0 flex items-center",
+                    !isRefineMode && "ml-2",
+                  )}
                   ref={optionsDropdownRef}
                 >
-                  <button
-                    onClick={() => {
-                      setOptionsDropdownOpen(!optionsDropdownOpen);
-                      setModelDropdownOpen(false);
-                    }}
-                    className="w-10 h-10 rounded-full bg-transparent hover:bg-white/5 flex items-center justify-center text-white/70 transition-all duration-200"
-                    title="Toggle Options"
-                  >
-                    <Plus className="w-5 h-5 text-white/70" />
-                  </button>
+                  {!isRefineMode && (
+                    <button
+                      onClick={() => {
+                        setOptionsDropdownOpen(!optionsDropdownOpen);
+                        setModelDropdownOpen(false);
+                      }}
+                      className="w-10 h-10 rounded-full bg-transparent hover:bg-white/5 flex items-center justify-center text-white/70 transition-all duration-200"
+                      title="Toggle Options"
+                    >
+                      <Plus className="w-5 h-5 text-white/70" />
+                    </button>
+                  )}
                   <div
                     className={cn(
                       "absolute left-0 w-64 bg-[#1A1A1E]/90 backdrop-blur-xl border border-white/10 rounded-xl overflow-hidden transition-all duration-200 z-[100] shadow-2xl",
@@ -3885,36 +4324,38 @@ export function ChatbotApp() {
                         </div>
                       </button>
 
-                      {/* Reasoning Toggle */}
-                      <button
-                        onClick={() =>
-                          setIsReasoningEnabled(!isReasoningEnabled)
-                        }
-                        className="w-full flex items-center gap-3 px-3 py-2 rounded-lg hover:bg-white/5 transition-colors text-left group"
-                      >
-                        <div className="flex items-center gap-3 w-full rounded-lg transition-colors group">
-                          <div className="flex flex-col">
-                            <span className="text-sm text-white/90 font-medium font-display flex items-center gap-1.5">
-                              <Sparkles className="w-3.5 h-3.5 text-cyan-400" />
-                              {t(
-                                "apps.chatbotReasoning",
-                                undefined,
-                                "Reasoning Process",
-                              )}
-                            </span>
-                            <span className="text-[11px] text-slate-400 font-body">
-                              {t(
-                                "apps.chatbotReasoningDesc",
-                                undefined,
-                                "Toggle AI thought process",
-                              )}
-                            </span>
+                      {/* Reasoning Toggle (hidden in Refine modes — always on) */}
+                      {!isRefineMode && (
+                        <button
+                          onClick={() =>
+                            setIsReasoningEnabled(!isReasoningEnabled)
+                          }
+                          className="w-full flex items-center gap-3 px-3 py-2 rounded-lg hover:bg-white/5 transition-colors text-left group"
+                        >
+                          <div className="flex items-center gap-3 w-full rounded-lg transition-colors group">
+                            <div className="flex flex-col">
+                              <span className="text-sm text-white/90 font-medium font-display flex items-center gap-1.5">
+                                <Sparkles className="w-3.5 h-3.5 text-cyan-400" />
+                                {t(
+                                  "apps.chatbotReasoning",
+                                  undefined,
+                                  "Reasoning Process",
+                                )}
+                              </span>
+                              <span className="text-[11px] text-slate-400 font-body">
+                                {t(
+                                  "apps.chatbotReasoningDesc",
+                                  undefined,
+                                  "Toggle AI thought process",
+                                )}
+                              </span>
+                            </div>
+                            {isReasoningEnabled && (
+                              <Check className="w-4 h-4 text-primary ml-auto" />
+                            )}
                           </div>
-                          {isReasoningEnabled && (
-                            <Check className="w-4 h-4 text-primary ml-auto" />
-                          )}
-                        </div>
-                      </button>
+                        </button>
+                      )}
 
                       {/* Image Generation Toggle */}
                       <button

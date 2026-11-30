@@ -1692,6 +1692,96 @@ describe("ChatbotApp", () => {
       toastSpy.mockRestore();
     }
   });
+
+  it("supports Refine modes: locks the mode after the first message, forces reasoning, hides the options + button, and shows parsed ratings", async () => {
+    const originalFetch = global.fetch;
+    try {
+      global.fetch = vi.fn((url, options: any) => {
+        const urlStr = String(url || "");
+        if (urlStr === "/api/ai/proxy" || urlStr.includes("pollinations.ai")) {
+          if (options?.body && options.body.includes('"stream":false')) {
+            return Promise.resolve({
+              ok: true,
+              json: () =>
+                Promise.resolve({
+                  choices: [{ message: { content: "Mock Title" } }],
+                }),
+            });
+          }
+          const isFinalPass = String(options?.body || "").includes(
+            "My internal reasoning:",
+          );
+          const text = isFinalPass
+            ? 'Here is a refined idea.\n\n<!--RATINGS:{"performance":72,"security":40,"users":55,"profit":null}-->'
+            : "Thinking about how to improve the idea.";
+          const stream = new ReadableStream({
+            start(controller) {
+              controller.enqueue(
+                new TextEncoder().encode(
+                  `data: {"choices":[{"delta":{"content":${JSON.stringify(
+                    text,
+                  )}}}]}\n`,
+                ),
+              );
+              controller.enqueue(new TextEncoder().encode("data: [DONE]\n"));
+              controller.close();
+            },
+          });
+          return Promise.resolve({
+            ok: true,
+            body: stream,
+            headers: { get: () => null },
+          });
+        }
+        return defaultFetchHandler(url, options);
+      }) as any;
+
+      renderChatbot();
+
+      fireEvent.click(
+        await screen.findByRole("button", { name: "New Chat" }),
+      );
+
+      // Mode picker is shown before the chat starts.
+      const refineAppButton = await screen.findByRole("button", {
+        name: /Refine App/,
+      });
+      expect(
+        screen.getByRole("button", { name: /Refine Game/ }),
+      ).toBeDefined();
+
+      fireEvent.click(refineAppButton);
+
+      // Refine modes hide the round "+" options button.
+      await waitFor(() => {
+        expect(screen.queryByTitle("Toggle Options")).toBeNull();
+      });
+
+      const input = await screen.findByPlaceholderText("Type a message...");
+      fireEvent.change(input, { target: { value: "Build a to-do app" } });
+      fireEvent.click(screen.getByLabelText("Send message"));
+
+      // The four app metrics render with the parsed values.
+      await screen.findByText("Performance", {}, { timeout: 15000 });
+      expect(screen.getByText("Security")).toBeDefined();
+      expect(screen.getByText("Users")).toBeDefined();
+      expect(screen.getByText("Profit")).toBeDefined();
+      expect(screen.getByText("72")).toBeDefined();
+      expect(screen.getAllByText("N/A").length).toBeGreaterThan(0);
+
+      // The hidden ratings sentinel must never be rendered.
+      expect(screen.queryByText(/RATINGS/)).toBeNull();
+
+      // The mode picker is gone now the chat has started.
+      await waitFor(() => {
+        expect(
+          screen.queryByRole("button", { name: /Refine Game/ }),
+        ).toBeNull();
+      });
+    } finally {
+      global.fetch = originalFetch;
+    }
+  }, 30000);
 });
 
 
