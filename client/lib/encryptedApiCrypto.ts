@@ -206,6 +206,26 @@ export async function getAvailableCategoryDataKey(
   return getCategoryDataKey(category, masterKey);
 }
 
+/**
+ * Fetch a category data key that the server manages for the signed-in account.
+ * Only a session is required; no password-derived master key is involved.
+ */
+export async function getServerManagedCategoryKey(
+  category: EncryptedApiCategory,
+): Promise<Uint8Array> {
+  if (!isEncryptedApiCategory(category)) {
+    throw new Error("Unsupported encrypted API category");
+  }
+  const response = await encryptedAccessRequest<{ key: string }>(
+    `/api/encrypted-access/session-keys/${encodeURIComponent(category)}/key`,
+  );
+  const key = base64ToBytes(response?.key || "");
+  if (key.length !== AES_KEY_BYTES) {
+    throw new Error(`Invalid ${category} data key length`);
+  }
+  return key;
+}
+
 /** Check whether a value uses the category data-key envelope format. */
 export function isV2Encrypted(value: unknown): value is string {
   return (
@@ -543,7 +563,10 @@ export interface CreateEncryptedApiGrantInput {
   name: string;
   categories: EncryptedApiCategory[];
   expires_at: string;
-  masterKey: Uint8Array;
+  /** Legacy password-derived key; only needed when `dataKeys` is omitted. */
+  masterKey?: Uint8Array | null;
+  /** Pre-fetched category data keys managed by the signed-in account. */
+  dataKeys?: Partial<Record<EncryptedApiCategory, Uint8Array>>;
   userId?: string;
 }
 
@@ -581,7 +604,6 @@ async function deriveGrantWrappingKey(secret: Uint8Array): Promise<Uint8Array> {
 export async function createEncryptedApiGrant(
   input: CreateEncryptedApiGrantInput,
 ): Promise<CreatedEncryptedApiGrant> {
-  validateMasterKey(input.masterKey);
   const categories = [...new Set(input.categories)];
   if (
     categories.length === 0 ||
@@ -590,8 +612,16 @@ export async function createEncryptedApiGrant(
     throw new Error("Grants require at least one supported category");
   }
 
-  for (const category of categories) {
-    await migrateCategoryToDataKey(category, input.masterKey, input.userId);
+  const usesPreFetchedKeys = input.dataKeys !== undefined;
+  if (!usesPreFetchedKeys) {
+    validateMasterKey(input.masterKey as Uint8Array);
+    for (const category of categories) {
+      await migrateCategoryToDataKey(
+        category,
+        input.masterKey as Uint8Array,
+        input.userId,
+      );
+    }
   }
 
   const secret = generateAes256Key();
@@ -602,7 +632,15 @@ export async function createEncryptedApiGrant(
     const wrappedKeys: CreateEncryptedApiGrantRequest["wrapped_keys"] = {};
     try {
       for (const category of categories) {
-        const dataKey = await ensureCategoryDataKey(category, input.masterKey);
+        const provided = input.dataKeys?.[category];
+        const dataKey = usesPreFetchedKeys
+          ? provided
+            ? new Uint8Array(provided)
+            : null
+          : await ensureCategoryDataKey(category, input.masterKey as Uint8Array);
+        if (!dataKey) {
+          throw new Error(`No data key is available for ${category}`);
+        }
         try {
           wrappedKeys[category] = await encryptAes256Gcm(
             bytesToBase64(dataKey),

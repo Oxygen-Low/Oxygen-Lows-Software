@@ -8,6 +8,7 @@ import {
   callRpc,
 } from "../lib/dataStore.ts";
 import { localAuthMiddleware, resolveUserFromToken } from "../lib/auth.ts";
+import { transformRecordPayload } from "../lib/dataEncryption.ts";
 
 export const dataRouter = new Hono<{ Variables: { dataBody: Record<string, any> } }>();
 
@@ -125,6 +126,9 @@ dataRouter.post("/query", async (c) => {
       return c.json({ data: result.data, count: result.count, error: null });
     }
 
+    // Decrypt server-managed fields before returning rows to the browser.
+    const decrypted = transformRecordPayload(userId, table, result, "decrypt");
+
     let countVal: number | null = null;
     if (countType) {
       const allMatching = queryTable({
@@ -136,7 +140,7 @@ dataRouter.post("/query", async (c) => {
       countVal = Array.isArray(allMatching) ? allMatching.length : 0;
     }
 
-    return c.json({ data: result, count: countVal, error: null });
+    return c.json({ data: decrypted, count: countVal, error: null });
   } catch (err: any) {
     return c.json({ data: null, error: err.message || "Query failed" }, 500);
   }
@@ -152,8 +156,12 @@ dataRouter.post("/insert", localAuthMiddleware, async (c) => {
       return c.json({ data: null, error: "Table and data are required" }, 400);
     }
 
-    const result = insertTable(table, data, userId);
-    return c.json({ data: result, error: null });
+    const encrypted = transformRecordPayload(userId, table, data, "encrypt");
+    const result = insertTable(table, encrypted, userId);
+    return c.json({
+      data: transformRecordPayload(userId, table, result, "decrypt"),
+      error: null,
+    });
   } catch (err: any) {
     return c.json({ data: null, error: err.message || "Insert failed" }, 500);
   }
@@ -195,8 +203,12 @@ dataRouter.post("/update", localAuthMiddleware, async (c) => {
       }
     }
 
-    const result = updateTable(table, filters, data, userId, orFilters);
-    return c.json({ data: result, error: null });
+    const encrypted = transformRecordPayload(userId, table, data, "encrypt");
+    const result = updateTable(table, filters, encrypted, userId, orFilters);
+    return c.json({
+      data: transformRecordPayload(userId, table, result, "decrypt"),
+      error: null,
+    });
   } catch (err: any) {
     return c.json({ data: null, error: err.message || "Update failed" }, 500);
   }
@@ -212,8 +224,12 @@ dataRouter.post("/upsert", localAuthMiddleware, async (c) => {
       return c.json({ data: null, error: "Table and data are required" }, 400);
     }
 
-    const result = upsertTable(table, data, userId, onConflict);
-    return c.json({ data: result, error: null });
+    const encrypted = transformRecordPayload(userId, table, data, "encrypt");
+    const result = upsertTable(table, encrypted, userId, onConflict);
+    return c.json({
+      data: transformRecordPayload(userId, table, result, "decrypt"),
+      error: null,
+    });
   } catch (err: any) {
     return c.json({ data: null, error: err.message || "Upsert failed" }, 500);
   }

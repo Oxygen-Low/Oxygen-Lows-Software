@@ -244,7 +244,7 @@ class MainActivity : AppCompatActivity() {
     private fun handleIntent(intent: Intent?) {
         intent?.data?.let { uri ->
             if (uri.scheme == "oxygenlows") {
-                // The /auth route consumes oauth_token and requires_unlock.
+                // The /auth route consumes oauth_token.
                 val urlString = "https://oxygenlow.com/auth" +
                     (uri.encodedQuery?.let { "?$it" } ?: "") +
                     (uri.encodedFragment?.let { "#$it" } ?: "")

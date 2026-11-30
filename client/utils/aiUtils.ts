@@ -15,6 +15,7 @@ export const formatModelLabel = (provider: string, modelId: string) => {
       "google/gemini-3.8-flash": "Balanced",
       "google/gemini-4-argon": "Smart",
       "anthropic/claude-fable-5.1": "Smartest",
+      "stealth/glyph-cluster": "Free",
     };
     return labels[modelId] || modelId;
   }
@@ -23,11 +24,8 @@ export const formatModelLabel = (provider: string, modelId: string) => {
       Fast: "Fast - koboldcpp/NVIDIA-Nemotron-3-Nano-4B-Q4_K_M",
       Smart: "Smart - aphrodite/TheDrummer/Behemoth-X-123B-v2.1",
       Writing: "Writing - aphrodite/TheDrummer/Behemoth-X-123B-v2.1",
-      "Backup Free Model": "Backup Free Model - gemma-4-E4B-it",
-      "gemma-4-E4B-it": "Backup Free Model - gemma-4-E4B-it",
-      "koboldcpp/gemma-4-E4B-it": "Backup Free Model - gemma-4-E4B-it",
-      "Backup Best": "Backup Best - koboldcpp/qwen3-coder-next",
-      "koboldcpp/qwen3-coder-next": "Backup Best - koboldcpp/qwen3-coder-next",
+      "Horde Model": "Horde Model - Qwen/Qwen3.6-35B-A3B",
+      "Qwen/Qwen3.6-35B-A3B": "Horde Model - Qwen/Qwen3.6-35B-A3B",
     };
     return labels[modelId] || "AI Horde - " + modelId;
   }

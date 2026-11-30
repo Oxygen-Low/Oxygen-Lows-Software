@@ -1,4 +1,5 @@
 import { supabase } from "@/lib/db";
+import { getLocalSession } from "@/lib/localSession";
 import {
   clearActiveMasterKey,
   decryptPasswordData,
@@ -13,14 +14,14 @@ import {
  * --------------------------
  * A desktop-only companion to the Password Manager app. The extension is a
  * compact overlay that can be summoned from anywhere in the desktop client so
- * a user can log in, unlock the vault with their encryption key, copy passwords
- * and live 2FA codes, filter by the site they are on, and quick-save a login.
+ * a user can sign in, view the vault, copy passwords and live 2FA codes, filter
+ * by the site they are on, and quick-save a login.
  *
  * Security model (kept deliberately small):
- *  - The AES-256 master key only ever lives in memory / sessionStorage through
- *    `crypto.ts` (`setActiveMasterKey`). Nothing here writes it to disk.
- *  - Decrypted records are held by React state only and are dropped the moment
- *    the extension locks (idle timeout, explicit lock, sign-out, unmount).
+ *  - Vault data is encrypted at rest by the server for the signed-in account.
+ *    No separate vault key or password prompt is required.
+ *  - Decrypted records are held by React state only and are hidden from view on
+ *    idle timeout, explicit hide, sign-out, or unmount.
  *  - Copied secrets are wiped from the clipboard on a timer, but only when the
  *    clipboard still holds the value we put there.
  *  - No secret is ever logged or sent anywhere except the existing `/api/data`
@@ -32,7 +33,7 @@ export interface PasswordExtensionSettings {
   enabled: boolean;
   /** Global keyboard shortcut that opens the overlay, e.g. "Ctrl+Shift+L". */
   shortcut: string;
-  /** Minutes of inactivity before the vault auto-locks. 0 disables auto-lock. */
+  /** Minutes of inactivity before the vault hides its secrets. 0 disables this. */
   autoLockMinutes: number;
   /** Seconds before a copied secret is cleared from the clipboard. 0 disables. */
   clipboardClearSeconds: number;
@@ -674,7 +675,9 @@ export function generateStrongPassword(length = 20): string {
  * never flashes a false "encryption required" state while preferences load.
  */
 export function isPasswordExtensionReady(): boolean {
-  return getActiveMasterKey() !== null;
+  // Server-managed vaults only need a signed-in account; the legacy master-key
+  // path is kept as a fallback for offline use.
+  return getLocalSession()?.access_token != null || getActiveMasterKey() !== null;
 }
 
 export async function fetchVaultEntries(userId: string): Promise<VaultEntry[]> {
@@ -698,6 +701,9 @@ export async function fetchVaultEntries(userId: string): Promise<VaultEntry[]> {
  * when the vault is empty or when every encrypted field decrypts cleanly.
  */
 export async function verifyVaultKey(userId: string): Promise<boolean> {
+  // With a signed-in session the server has already decrypted the vault.
+  if (getLocalSession()?.access_token) return true;
+
   const key = getActiveMasterKey();
   if (!key) return false;
 

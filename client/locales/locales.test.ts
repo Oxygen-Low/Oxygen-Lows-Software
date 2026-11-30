@@ -116,6 +116,7 @@ describe("All Locales Verification", () => {
       expect(t("account.freeModels")).toBeTruthy();
       expect(t("account.backupFreeModel")).toBeTruthy();
       expect(t("account.backupBest")).toBeTruthy();
+      expect(t("apps.chatbotModelBusy")).toBeTruthy();
       expect(t("account.freeModelsNotice")).toBeTruthy();
       expect(t("chatbot.authRequiredForFree")).toBeTruthy();
       expect(t("chatbot.freeLimitExceeded")).toBeTruthy();

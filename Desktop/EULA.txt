@@ -1,5 +1,5 @@
 End User Licence Agreement
-Last updated: 17 August 2026  ·  Operated by Oxygen Low's Software  ·  United Kingdom
+Last updated: 30 November 2026  ·  Operated by Oxygen Low's Software  ·  United Kingdom
 
 1. Acceptance of This Agreement
 This End User Licence Agreement ("EULA") is a legally binding contract between you ("User", "you", or "your") and Oxygen Low's Software ("Licensor", "we", "us", or "our") governing your access to and use of the software, web application, desktop client, and any associated documentation or services made available at https://oxygenlow.com (collectively, the "Software").
@@ -32,7 +32,7 @@ You retain ownership of any content you create, upload, or submit through the So
 
 You represent and warrant that you have all rights necessary to grant this licence and that your User Content does not infringe any third-party intellectual property rights, violate any applicable law, or breach any obligation of confidentiality.
 
-Zero-Knowledge Encryption: The Software uses Zero-Knowledge Client-Side Encryption for sensitive User Content (such as character data, saves, and passwords). You acknowledge that the Licensor does not hold your decryption keys and cannot decrypt your data. The Licensor is not liable for any data loss arising from a forgotten password, lost .key file, or compromised local device.
+Encryption at Rest: The Software encrypts sensitive User Content (such as character data, saves, and passwords) at rest using AES-256-GCM. Encryption and decryption are performed by the Licensor's servers using per-account data keys wrapped with a server-held secret, so signing in is sufficient to access the data. This is not zero-knowledge encryption: the Licensor holds the keys and may access the plaintext as needed to operate, secure, and support the Software. The Licensor is not liable for data loss caused by a compromised account or local device.
 
 6. Updates & Modifications
 The Licensor may, from time to time, issue updates, patches, or new versions of the Software. Such updates may be applied automatically or may require your action. This EULA applies to all updates and supplements to the original Software unless a separate licence accompanies an update, in which case that separate licence governs.

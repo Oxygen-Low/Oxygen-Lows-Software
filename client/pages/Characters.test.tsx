@@ -301,7 +301,7 @@ describe("Characters Component", () => {
     );
   });
 
-  it("renders EncryptionRequiredPrompt when characters encryption is enabled and no masterkey active", () => {
+  it("does not ask for a password when characters encryption is enabled", () => {
     clearActiveMasterKey();
     setCategoryEncryptionEnabled("characters", true);
 
@@ -311,8 +311,9 @@ describe("Characters Component", () => {
       </MemoryRouter>,
     );
 
-    expect(screen.getByText("Decryption Required")).toBeDefined();
-    expect(screen.getByText("Go to Security")).toBeDefined();
+    // Server-managed encryption only needs the signed-in session.
+    expect(screen.queryByText("Decryption Required")).toBeNull();
+    expect(screen.queryByText("Go to Security")).toBeNull();
 
     setCategoryEncryptionEnabled("characters", false);
   });

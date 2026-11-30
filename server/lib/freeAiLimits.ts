@@ -10,7 +10,7 @@ import {
 export interface FreeModelConfig {
   id: string;
   name: string;
-  tierName: "Best" | "Standard" | "Cheap" | "Backup";
+  tierName: "Best" | "Standard" | "Cheap" | "Free" | "Horde";
   provider?: "pollinations" | "horde";
   // Backward compatibility
   baseDailyLimit?: number;
@@ -42,18 +42,18 @@ export const FREE_MODELS: Record<string, FreeModelConfig> = {
     baseDailyLimit: 25,
     outputMultiplier: 1,
   },
-  "gemma-4-E4B-it": {
-    id: "gemma-4-E4B-it",
-    name: "Backup Free Model",
-    tierName: "Backup",
-    provider: "horde",
+  "stealth/glyph-cluster": {
+    id: "stealth/glyph-cluster",
+    name: "Free",
+    tierName: "Free",
+    provider: "pollinations",
     baseDailyLimit: 25,
     outputMultiplier: 0,
   },
-  "koboldcpp/qwen3-coder-next": {
-    id: "koboldcpp/qwen3-coder-next",
-    name: "Backup Best",
-    tierName: "Backup",
+  "Qwen/Qwen3.6-35B-A3B": {
+    id: "Qwen/Qwen3.6-35B-A3B",
+    name: "Horde Model",
+    tierName: "Horde",
     provider: "horde",
     baseDailyLimit: 25,
     outputMultiplier: 0,
@@ -287,7 +287,7 @@ export function checkFreeModelAllowance(
   const remainingPoints = Math.max(0, Math.round((effectiveLimit - usedPoints) * 1000) / 1000);
 
   const modelConfig = FREE_MODELS[modelId];
-  if (modelId === "gemma-4-E4B-it" || modelId === "koboldcpp/qwen3-coder-next" || modelConfig?.provider === "horde") {
+  if (modelConfig?.provider === "horde") {
     return {
       allowed: true,
       usedPoints,
@@ -340,8 +340,8 @@ export function recordFreeModelUsage(
   const dateStr = getUtcDateString(new Date(nowTimestamp));
   const modelConfig = FREE_MODELS[modelId];
 
-  // If this free model is powered by AI Horde (e.g. gemma-4-E4B-it), it consumes zero points
-  if (modelId === "gemma-4-E4B-it" || modelId === "koboldcpp/qwen3-coder-next" || modelConfig?.provider === "horde") {
+  // If this free model is powered by AI Horde, it consumes zero points
+  if (modelConfig?.provider === "horde") {
     recordUserIpAccess(cleanUserId, ip, nowTimestamp);
     const { effectiveLimit } = getEffectiveDailyLimit(
       modelId,
@@ -449,7 +449,7 @@ export function getAllFreeModelsUsage(
 
   for (const [id, config] of Object.entries(FREE_MODELS)) {
     const pricing = getModelPricing(id);
-    const isHorde = config.provider === "horde" || id === "gemma-4-E4B-it" || id === "koboldcpp/qwen3-coder-next";
+    const isHorde = config.provider === "horde";
 
     models[id] = {
       id,

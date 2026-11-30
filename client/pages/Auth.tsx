@@ -36,9 +36,8 @@ import {
   parseMasterKeyString,
   parseKeyFileContent,
   bytesToHex,
-  deriveEncryptionKeyFromPassword,
-  setActiveMasterKey,
 } from "@/lib/crypto";
+import { syncServerManagedEncryption } from "@/lib/serverEncryption";
 import { isNativeApp, openExternalBrowser } from "@/lib/desktopBridge";
 
 /** The auth page opened in the system browser on behalf of a native app. */
@@ -48,10 +47,8 @@ export function buildNativeAuthUrl(origin: string, returnTo: string): string {
 
 /** The deep link used to hand the session back to the native app. */
 export function buildReturnDeepLink(token: string, returnTo: string): string {
-  // "requires_unlock" makes the app ask for the password again so the
-  // zero-knowledge encryption key can be re-derived inside the app. The
-  // password itself never travels through the URL.
-  return `oxygenlows://auth?oauth_token=${encodeURIComponent(token)}&requires_unlock=true&returnTo=${encodeURIComponent(returnTo)}`;
+  // Signed-in sessions can read encrypted data; no password re-entry is needed.
+  return `oxygenlows://auth?oauth_token=${encodeURIComponent(token)}&returnTo=${encodeURIComponent(returnTo)}`;
 }
 
 export default function Auth() {
@@ -96,17 +93,6 @@ export default function Auth() {
   const keyFileInputRef = React.useRef<HTMLInputElement>(null);
 
   const navigate = useNavigate();
-  const [requiresUnlock, setRequiresUnlock] = useState(() => {
-    try {
-      const sp = new URLSearchParams(location.search);
-      return sp.get("requires_unlock") === "true";
-    } catch {
-      return false;
-    }
-  });
-  const [unlockPassword, setUnlockPassword] = useState("");
-  const [showUnlockPassword, setShowUnlockPassword] = useState(false);
-  const [isUnlocking, setIsUnlocking] = useState(false);
   const [oauthLoading, setOauthLoading] = useState(false);
   const [launchingBrowser, setLaunchingBrowser] = useState(false);
   const [googleOAuthConfigured, setGoogleOAuthConfigured] = useState(true);
@@ -204,7 +190,6 @@ export default function Auth() {
     }
 
     const oauthToken = queryParams.get("oauth_token");
-    const needsUnlock = queryParams.get("requires_unlock") === "true";
     if (oauthToken) {
       setOauthLoading(true);
       fetch(`/api/auth/session?token=${encodeURIComponent(oauthToken)}`)
@@ -212,8 +197,11 @@ export default function Auth() {
         .then((data) => {
           if (data?.session) {
             setLocalSession(data.session);
-            if (needsUnlock) {
-              setRequiresUnlock(true);
+            const userId = data.session?.user?.id;
+            if (userId) {
+              void syncServerManagedEncryption(null, userId).catch((err) => {
+                console.warn("Encryption sync after OAuth sign-in failed:", err);
+              });
             }
           } else {
             setError(
@@ -236,15 +224,13 @@ export default function Auth() {
       const supported = browserSupportsWebAuthn();
       setPasskeySupported(supported);
 
-      if (supported && mode === "signin" && !session?.user && !requiresUnlock) {
+      if (supported && mode === "signin" && !session?.user) {
         browserSupportsWebAuthnAutofill()
           .then((autofillSupported) => {
             if (active && autofillSupported) {
               signInWithPasskey?.({ conditional: true })
-                ?.then((res) => {
-                  if (active && res?.session) {
-                    setRequiresUnlock(true);
-                  }
+                ?.then(() => {
+                  // Session sign-in is enough; nothing else to unlock.
                 })
                 ?.catch(() => {
                   // Ignore conditional UI cancellation
@@ -259,7 +245,7 @@ export default function Auth() {
     return () => {
       active = false;
     };
-  }, [mode, session, requiresUnlock]);
+  }, [mode, session]);
 
   const fetchQuickSignInCode = async () => {
     setQuickLoading(true);
@@ -366,39 +352,12 @@ export default function Auth() {
     );
   }
 
-  // If already logged in locally (and not in post-OAuth unlock state).
-  // A browser-hosted native auth page returns to the app via the deep link
+  // If already logged in locally, continue to the requested page. A
+  // browser-hosted native auth page returns to the app via the deep link
   // instead of navigating away here.
-  if (session && !requiresUnlock && !nativeReturn) {
+  if (session && !nativeReturn) {
     return <Navigate to={returnTo} replace />;
   }
-
-  const handleUnlockSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!unlockPassword) return;
-    setError(null);
-    setIsUnlocking(true);
-    try {
-      const userSalt =
-        session?.user?.email || session?.user?.username || "";
-      const encKey = await deriveEncryptionKeyFromPassword(
-        unlockPassword,
-        userSalt,
-      );
-      setActiveMasterKey(encKey);
-      setRequiresUnlock(false);
-      navigate(returnTo, { replace: true });
-    } catch (err: any) {
-      setError(err?.message || "Failed to derive encryption key");
-    } finally {
-      setIsUnlocking(false);
-    }
-  };
-
-  const handleSkipUnlock = () => {
-    setRequiresUnlock(false);
-    navigate(returnTo, { replace: true });
-  };
 
   const handleOAuthSignIn = (
     provider: "google" | "github",
@@ -422,10 +381,7 @@ export default function Auth() {
     try {
       setError(null);
       setPasskeyLoading(true);
-      const res = await signInWithPasskey?.({ conditional: false });
-      if (res?.session) {
-        setRequiresUnlock(true);
-      }
+      await signInWithPasskey?.({ conditional: false });
     } catch (err: any) {
       if (
         err.name !== "NotAllowedError" &&
@@ -596,112 +552,24 @@ export default function Auth() {
             </h1>
           </div>
           <p className="text-slate-400 text-sm">
-            {requiresUnlock
+            {needsMigration
               ? t(
-                  "auth.unlockAfterOAuthTitle",
+                  "auth.securityUpgradeTitle",
                   undefined,
-                  "Unlock Zero-Knowledge Encryption",
+                  "Security Upgrade & Password Migration",
                 )
-              : needsMigration
-                ? t(
-                    "auth.securityUpgradeTitle",
+              : mode === "signin"
+                ? t("auth.welcomeBack", undefined, "Welcome back!")
+                : t(
+                    "auth.createAccountDesc",
                     undefined,
-                    "Security Upgrade & Password Migration",
-                  )
-                : mode === "signin"
-                  ? t("auth.welcomeBack", undefined, "Welcome back!")
-                  : t(
-                      "auth.createAccountDesc",
-                      undefined,
-                      "Create your local account",
-                    )}
+                    "Create your local account",
+                  )}
           </p>
         </div>
 
         <div className="bg-slate-900/60 backdrop-blur-xl border border-slate-800 p-6 sm:p-8 rounded-2xl shadow-2xl">
-          {requiresUnlock ? (
-            /* Post-OAuth Unlock Form */
-            <form onSubmit={handleUnlockSubmit} className="space-y-4">
-              <div className="flex items-center gap-2.5 p-3 rounded-xl bg-cyan-500/10 border border-cyan-500/30 text-cyan-300 text-xs">
-                <ShieldCheck className="w-5 h-5 shrink-0 text-cyan-400" />
-                <span>
-                  {t(
-                    "auth.unlockAfterOAuthDesc",
-                    undefined,
-                    "Enter your password to derive your zero-knowledge encryption key, or continue with session locked.",
-                  )}
-                </span>
-              </div>
-
-              <div>
-                <label className="text-xs font-medium text-slate-300 block mb-1">
-                  {t("auth.password", undefined, "Password")}
-                </label>
-                <div className="relative">
-                  <Lock className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
-                  <input
-                    id="oauth-unlock-password-input"
-                    type={showUnlockPassword ? "text" : "password"}
-                    required
-                    value={unlockPassword}
-                    onChange={(e) => setUnlockPassword(e.target.value)}
-                    placeholder="••••••••"
-                    className="w-full bg-slate-950 border border-slate-800 rounded-lg pl-9 pr-10 py-2 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-cyan-500 transition"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowUnlockPassword(!showUnlockPassword)}
-                    className="absolute right-3 top-2.5 text-slate-400 hover:text-white transition"
-                  >
-                    {showUnlockPassword ? (
-                      <EyeOff className="w-4 h-4" />
-                    ) : (
-                      <Eye className="w-4 h-4" />
-                    )}
-                  </button>
-                </div>
-              </div>
-
-              {error && (
-                <div className="p-3 bg-red-900/20 border border-red-800/50 rounded-lg">
-                  <p className="text-red-400 text-xs">{error}</p>
-                </div>
-              )}
-
-              <button
-                id="oauth-unlock-and-continue-btn"
-                type="submit"
-                disabled={isUnlocking}
-                className="w-full py-2.5 px-4 bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 text-white font-medium rounded-lg shadow-lg shadow-cyan-500/20 text-sm flex items-center justify-center gap-2 transition disabled:opacity-50"
-              >
-                {isUnlocking ? (
-                  <Loader2 className="w-4 h-4 animate-spin" />
-                ) : (
-                  <>
-                    <span>
-                      {t(
-                        "auth.unlockAndContinue",
-                        undefined,
-                        "Unlock & Continue",
-                      )}
-                    </span>
-                    <ArrowRight className="w-4 h-4" />
-                  </>
-                )}
-              </button>
-
-              <button
-                id="oauth-skip-unlock-btn"
-                type="button"
-                onClick={handleSkipUnlock}
-                className="w-full py-2 text-xs text-slate-400 hover:text-white transition flex items-center justify-center gap-1.5"
-              >
-                <span>
-                  {t("auth.skipUnlock", undefined, "Skip for Now")}
-                </span>
-              </button>
-            </form>
-          ) : needsMigration ? (
+          {needsMigration ? (
             /* Migration Form */
             <form onSubmit={handleMigrateSubmit} className="space-y-4">
               <div className="flex items-center gap-2.5 p-3 rounded-xl bg-cyan-500/10 border border-cyan-500/30 text-cyan-300 text-xs">

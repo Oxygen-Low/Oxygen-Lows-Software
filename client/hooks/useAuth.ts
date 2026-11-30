@@ -10,12 +10,11 @@ import {
   deriveEncryptionKeyFromPassword,
   setActiveMasterKey,
   clearActiveMasterKey,
-  getActiveMasterKey,
   migrateMasterKeyDataToPassword,
-  rotateMasterKey,
   loadCategoryEncryptionSettings,
   clearCategoryEncryptionSettings,
 } from "@/lib/crypto";
+import { syncServerManagedEncryption } from "@/lib/serverEncryption";
 import { startAuthentication } from "@simplewebauthn/browser";
 
 export const useAuth = () => {
@@ -84,10 +83,20 @@ export const useAuth = () => {
       setLocalSession(json.session);
       setSession(json.session);
 
-      // Derive and activate client-side zero-knowledge encryption key
+      // Migrate any legacy client-side ciphertext to server-managed keys so
+      // simply holding this session is enough to decrypt from now on.
       const salt = json.user?.email || login;
-      const encKey = await deriveEncryptionKeyFromPassword(password, salt);
-      setActiveMasterKey(encKey);
+      const userId = json.user?.id || json.session?.user?.id;
+      if (userId) {
+        try {
+          const encKey = await deriveEncryptionKeyFromPassword(password, salt);
+          await syncServerManagedEncryption(encKey, userId);
+        } catch (err) {
+          console.warn("Encryption sync after sign-in failed:", err);
+        } finally {
+          clearActiveMasterKey();
+        }
+      }
 
       return json;
     } catch (err: any) {
@@ -120,9 +129,18 @@ export const useAuth = () => {
       setLocalSession(json.session);
       setSession(json.session);
 
-      // Derive and activate client-side zero-knowledge encryption key
-      const encKey = await deriveEncryptionKeyFromPassword(password, email);
-      setActiveMasterKey(encKey);
+      // Provision server-managed keys for the new account.
+      const userId = json.user?.id || json.session?.user?.id;
+      if (userId) {
+        try {
+          const encKey = await deriveEncryptionKeyFromPassword(password, email);
+          await syncServerManagedEncryption(encKey, userId);
+        } catch (err) {
+          console.warn("Encryption sync after sign-up failed:", err);
+        } finally {
+          clearActiveMasterKey();
+        }
+      }
 
       return json;
     } catch (err: any) {
@@ -160,20 +178,27 @@ export const useAuth = () => {
       setSession(json.session);
 
       const userEmail = json.user?.email || login;
+      const userId = json.user?.id || json.session?.user?.id;
+      let newKey: Uint8Array | null = null;
       if (oldMasterKeyBytes) {
-        await migrateMasterKeyDataToPassword({
+        const migrated = await migrateMasterKeyDataToPassword({
           oldKeyBytes: oldMasterKeyBytes,
           password: newPassword,
           saltStr: userEmail,
           userId: json.user?.id,
         });
+        newKey = migrated.newKeyBytes;
       } else {
-        const newKey = await deriveEncryptionKeyFromPassword(
-          newPassword,
-          userEmail,
-        );
-        setActiveMasterKey(newKey);
+        newKey = await deriveEncryptionKeyFromPassword(newPassword, userEmail);
       }
+      if (userId && newKey) {
+        try {
+          await syncServerManagedEncryption(newKey, userId);
+        } catch (err) {
+          console.warn("Encryption sync after account migration failed:", err);
+        }
+      }
+      clearActiveMasterKey();
 
       return json;
     } catch (err: any) {
@@ -216,21 +241,8 @@ export const useAuth = () => {
         throw new Error(json.error || "Failed to change password");
       }
 
-      const currentKey =
-        getActiveMasterKey() ||
-        (await deriveEncryptionKeyFromPassword(currentPassword, userEmail));
-      const newKey = await deriveEncryptionKeyFromPassword(
-        newPassword,
-        userEmail,
-      );
-
-      await rotateMasterKey({
-        oldKeyBytes: currentKey,
-        newKeyBytes: newKey,
-        userId: session.user.id,
-      });
-
-      setActiveMasterKey(newKey);
+      // Encrypted data keys are managed server-side and are independent of the
+      // account password, so changing the password needs no data re-encryption.
       return { success: true };
     } catch (err: any) {
       const message =
@@ -409,11 +421,20 @@ export const useAuth = () => {
       setLocalSession(verJson.session);
       setSession(verJson.session);
 
+      const userId = verJson.user?.id || verJson.session?.user?.id;
+      if (userId) {
+        try {
+          await syncServerManagedEncryption(null, userId);
+        } catch (err) {
+          console.warn("Encryption sync after passkey sign-in failed:", err);
+        }
+      }
+
       return {
         session: verJson.session,
         user: verJson.user,
         token: verJson.token,
-        requiresUnlock: true,
+        requiresUnlock: false,
       };
     } catch (err: any) {
       if (

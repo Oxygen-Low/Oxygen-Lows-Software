@@ -323,7 +323,7 @@ describe("Auth Component", () => {
       "https://oxygenlow.com/auth?native=1&returnTo=%2Fapps%3Fq%3D1",
     );
     expect(buildReturnDeepLink("ol_token", "/apps")).toBe(
-      "oxygenlows://auth?oauth_token=ol_token&requires_unlock=true&returnTo=%2Fapps",
+      "oxygenlows://auth?oauth_token=ol_token&returnTo=%2Fapps",
     );
   });
 
@@ -426,7 +426,7 @@ describe("Auth Component", () => {
     });
   });
 
-  it("should render post-OAuth unlock form and allow unlock or skip", async () => {
+  it("should continue straight to the destination after OAuth without an unlock form", async () => {
     const mockSession = {
       access_token: "token-123",
       user: { id: "u1", email: "googleuser@test.com", username: "guser" },
@@ -456,9 +456,7 @@ describe("Auth Component", () => {
 
     try {
       render(
-        <MemoryRouter
-          initialEntries={["/auth?oauth_token=token-123&requires_unlock=true"]}
-        >
+        <MemoryRouter initialEntries={["/auth?oauth_token=token-123"]}>
           <Routes>
             <Route path="/auth" element={<Auth />} />
             <Route path="/apps" element={<div>Apps Destination</div>} />
@@ -467,24 +465,11 @@ describe("Auth Component", () => {
       );
 
       await waitFor(() => {
-        expect(
-          screen.getByText("Unlock Zero-Knowledge Encryption"),
-        ).toBeDefined();
-        expect(
-          document.getElementById("oauth-unlock-and-continue-btn"),
-        ).toBeDefined();
-        expect(
-          document.getElementById("oauth-skip-unlock-btn"),
-        ).toBeDefined();
-      });
-
-      // Clicking Skip for Now navigates to returnTo (/apps)
-      const skipBtn = document.getElementById("oauth-skip-unlock-btn")!;
-      fireEvent.click(skipBtn);
-
-      await waitFor(() => {
         expect(screen.getByText("Apps Destination")).toBeDefined();
       });
+      expect(
+        document.getElementById("oauth-unlock-and-continue-btn"),
+      ).toBeNull();
     } finally {
       globalThis.fetch = origFetch;
     }

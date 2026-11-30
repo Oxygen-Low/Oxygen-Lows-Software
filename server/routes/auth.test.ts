@@ -318,7 +318,7 @@ describe("authRouter", () => {
         expect(loginRes.status).toBe(302);
         const loginLoc = loginRes.headers.get("location") || "";
         expect(loginLoc).toContain("/auth?oauth_token=");
-        expect(loginLoc).toContain("requires_unlock=true");
+        expect(loginLoc).not.toContain("requires_unlock");
 
         // 4. Login test for unlinked account (NO SIGN UP WITH GOOGLE)
         const unlinkedSub = `unlinked_sub_${oauthSuffix}`;
@@ -440,7 +440,7 @@ describe("authRouter", () => {
         const callbackLoc = callbackRes.headers.get("location") || "";
         expect(callbackLoc.startsWith("oxygenlows://auth")).toBe(true);
         expect(callbackLoc).toContain("oauth_token=");
-        expect(callbackLoc).toContain("requires_unlock=true");
+        expect(callbackLoc).not.toContain("requires_unlock");
 
         // 4. Unlinked account on mobile -> should redirect to oxygenlows://auth?error=oauth_not_linked
         const unlinkedSub = `unlinked_mob_${oauthSuffix}`;
@@ -674,7 +674,7 @@ describe("authRouter", () => {
         expect(loginRes.status).toBe(302);
         const loginLoc = loginRes.headers.get("location") || "";
         expect(loginLoc).toContain("/auth?oauth_token=");
-        expect(loginLoc).toContain("requires_unlock=true");
+        expect(loginLoc).not.toContain("requires_unlock");
 
         // 4. Login test for unlinked account
         const unlinkedId = `unlinked_${oauthSuffix}`;
@@ -806,7 +806,7 @@ describe("authRouter", () => {
         const callbackLoc = callbackRes.headers.get("location") || "";
         expect(callbackLoc.startsWith("oxygenlows://auth")).toBe(true);
         expect(callbackLoc).toContain("oauth_token=");
-        expect(callbackLoc).toContain("requires_unlock=true");
+        expect(callbackLoc).not.toContain("requires_unlock");
 
         // 4. Unlinked account on mobile -> should redirect to oxygenlows://auth?error=oauth_not_linked&provider=github
         const unlinkedId = `unlinked_mob_${oauthSuffix}`;

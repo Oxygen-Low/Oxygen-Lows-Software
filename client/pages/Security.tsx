@@ -11,7 +11,6 @@ import {
   Check,
   Lock,
   Unlock,
-  Info,
   Database,
   Users,
   Bot,
@@ -58,16 +57,13 @@ import {
 } from "@/components/ui/dialog";
 import { supabase } from "@/lib/db";
 import {
-  getActiveMasterKey,
-  setActiveMasterKey,
-  migrateCategoryEncryption,
-  deriveEncryptionKeyFromPassword,
   isCategoryEncryptionEnabled,
   setCategoryEncryptionEnabled,
   loadCategoryEncryptionSettings,
   persistCategoryEncryptionSettings,
   type EncryptionCategory,
 } from "@/lib/crypto";
+import { setServerCategoryEncryption } from "@/lib/serverEncryption";
 import { getSafeReturnPath } from "./Auth";
 
 export default function Security() {
@@ -79,7 +75,7 @@ export default function Security() {
     description: t(
       "security.subtitle",
       undefined,
-      "Manage zero-knowledge password encryption and protect your private data.",
+      "Manage AES-256 data encryption and protect your private data.",
     ),
   });
   const [searchParams] = useSearchParams();
@@ -87,10 +83,9 @@ export default function Security() {
   const rawReturnTo = searchParams.get("returnTo");
   const returnTo = rawReturnTo ? getSafeReturnPath(rawReturnTo) : null;
 
-  // Active key in memory & session
-  const [keyBytes, setKeyBytes] = useState<Uint8Array | null>(() =>
-    getActiveMasterKey(),
-  );
+  // A signed-in account is sufficient to read and write encrypted data; the
+  // server holds the wrapped category keys.
+  const encryptionActive = Boolean(session?.user?.id);
 
   // Encryption Toggles — hydrated from the signed-in account's preferences
   const [encryptCharacters, setEncryptCharacters] = useState<boolean>(() =>
@@ -136,12 +131,6 @@ export default function Security() {
       cancelled = true;
     };
   }, [session?.user?.id]);
-
-  // Unlock with password state
-  const [unlockPassword, setUnlockPassword] = useState<string>("");
-  const [unlockError, setUnlockError] = useState<string | null>(null);
-  const [isUnlockingPassword, setIsUnlockingPassword] =
-    useState<boolean>(false);
 
   // Change password dialog state
   const [showChangePasswordDialog, setShowChangePasswordDialog] =
@@ -755,53 +744,6 @@ export default function Security() {
     }
   };
 
-  // Keep session storage synced
-  useEffect(() => {
-    setActiveMasterKey(keyBytes);
-  }, [keyBytes]);
-
-  const handleUnlockWithPassword = async (e?: React.FormEvent) => {
-    if (e) e.preventDefault();
-    if (!unlockPassword.trim()) return;
-    setIsUnlockingPassword(true);
-    setUnlockError(null);
-    try {
-      const userSalt = (
-        session?.user?.email ||
-        session?.user?.username ||
-        session?.user?.id ||
-        "default"
-      ).toLowerCase();
-      const derivedKey = await deriveEncryptionKeyFromPassword(
-        unlockPassword,
-        userSalt,
-      );
-      setKeyBytes(derivedKey);
-      setActiveMasterKey(derivedKey);
-      setUnlockPassword("");
-      toast.success(
-        t(
-          "security.unlockSuccessToast",
-          undefined,
-          "Session unlocked and encryption key derived",
-        ),
-      );
-    } catch (err: any) {
-      console.error("Failed to unlock with password:", err);
-      const msg =
-        err?.message ||
-        t(
-          "security.invalidPasswordError",
-          undefined,
-          "Failed to unlock session with password.",
-        );
-      setUnlockError(msg);
-      toast.error(msg);
-    } finally {
-      setIsUnlockingPassword(false);
-    }
-  };
-
   const handleChangePassword = async (e: React.FormEvent) => {
     e.preventDefault();
     setChangePasswordError(null);
@@ -840,7 +782,7 @@ export default function Security() {
         t(
           "security.passwordChangedToast",
           undefined,
-          "Password changed and data re-encrypted successfully!",
+          "Password changed successfully. Your encrypted data remains accessible.",
         ),
       );
     } catch (err: any) {
@@ -855,12 +797,12 @@ export default function Security() {
     category: EncryptionCategory,
     checked: boolean,
   ) => {
-    if (!keyBytes) {
+    if (!session?.user?.id) {
       toast.error(
         t(
           "security.masterKeyRequiredToChange",
           undefined,
-          "Your session is currently locked. Unlock your session with your password to change encryption settings.",
+          "Sign in to change encryption settings.",
         ),
       );
       return;
@@ -923,12 +865,7 @@ export default function Security() {
 
     setMigratingCategory(category);
     try {
-      const result = await migrateCategoryEncryption({
-        category,
-        enable: checked,
-        keyBytes,
-        userId: session?.user?.id,
-      });
+      const result = await setServerCategoryEncryption(category, checked);
 
       const msg = checked
         ? t(
@@ -972,13 +909,13 @@ export default function Security() {
             {t(
               "security.subtitle",
               undefined,
-              "Manage zero-knowledge password encryption and protect your private data.",
+              "Manage AES-256 password encryption and protect your private data.",
             )}
           </p>
         </div>
 
         {/* ReturnTo Banner if redirected from an encrypted section */}
-        {returnTo && keyBytes && (
+        {returnTo && encryptionActive && (
           <div className="flex flex-col sm:flex-row items-center justify-between gap-3 p-4 rounded-xl bg-emerald-500/10 border border-emerald-500/30">
             <div className="flex items-center gap-2.5">
               <CheckCircle2 className="w-5 h-5 text-emerald-400 shrink-0" />
@@ -1006,7 +943,7 @@ export default function Security() {
           </div>
         )}
 
-        {/* Section 1: Zero-Knowledge Password Encryption */}
+        {/* Section 1: Password Encryption */}
         <Card className="bg-slate-900/50 border-slate-800">
           <CardHeader>
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -1016,20 +953,20 @@ export default function Security() {
                   {t(
                     "security.passwordEncryptionTitle",
                     undefined,
-                    "Zero-Knowledge Password Encryption",
+                    "Password Encryption",
                   )}
                 </CardTitle>
                 <CardDescription className="text-xs sm:text-sm text-slate-400">
                   {t(
                     "security.passwordEncryptionDesc",
                     undefined,
-                    "Your private data is secured with client-side AES-256 encryption derived directly from your password. Your password and plaintext data never touch the server.",
+                    "Your private data is protected with AES-256 encryption at rest. Being signed in is all you need — the server decrypts data on your behalf.",
                   )}
                 </CardDescription>
               </div>
 
               <div className="shrink-0">
-                {keyBytes ? (
+                {encryptionActive ? (
                   <Badge
                     variant="outline"
                     className="border-emerald-500/40 bg-emerald-500/10 text-emerald-400 gap-1.5 py-0.5 px-2.5 font-medium"
@@ -1050,7 +987,7 @@ export default function Security() {
                     {t(
                       "security.keyNotSetBadge",
                       undefined,
-                      "Session Locked",
+                      "Sign In Required",
                     )}
                   </Badge>
                 )}
@@ -1059,100 +996,23 @@ export default function Security() {
           </CardHeader>
 
           <CardContent className="space-y-6">
-            {keyBytes ? (
-              /* Active Encryption View */
-              <div className="space-y-4">
-                {/* Actions Toolbar */}
-                <div className="flex flex-wrap items-center gap-3">
-                  <Button
-                    id="change-password-btn"
-                    onClick={() => setShowChangePasswordDialog(true)}
-                    className="gap-2 bg-cyan-600 hover:bg-cyan-500 text-white font-medium shadow-sm"
-                  >
-                    <KeyRound className="w-4 h-4" />
-                    <span>
-                      {t(
-                        "security.changePasswordTitle",
-                        undefined,
-                        "Change Password",
-                      )}
-                    </span>
-                  </Button>
-                </div>
-              </div>
-            ) : (
-              /* Inactive / Locked View - Password Unlock Form */
-              <div className="space-y-5">
-                <div className="p-5 sm:p-6 rounded-xl border border-cyan-500/40 bg-cyan-950/20 backdrop-blur-sm space-y-4">
-                  <div className="space-y-1">
-                    <div className="flex items-center gap-2 text-white font-semibold text-base">
-                      <Lock className="w-5 h-5 text-cyan-400" />
-                      <span>
-                        {t(
-                          "security.unlockWithPasswordTitle",
-                          undefined,
-                          "Unlock with Password",
-                        )}
-                      </span>
-                    </div>
-                    <p className="text-xs text-slate-400 leading-relaxed max-w-xl">
-                      {t(
-                        "security.unlockWithPasswordDesc",
-                        undefined,
-                        "Enter your account password to derive your zero-knowledge AES-256 encryption key and unlock your data.",
-                      )}
-                    </p>
-                  </div>
-
-                  <form
-                    onSubmit={handleUnlockWithPassword}
-                    className="flex flex-col sm:flex-row gap-3 items-stretch sm:items-center"
-                  >
-                    <div className="relative flex-1">
-                      <Input
-                        id="unlock-password-input"
-                        type="password"
-                        placeholder={t(
-                          "security.enterAccountPassword",
-                          undefined,
-                          "Enter your account password...",
-                        )}
-                        value={unlockPassword}
-                        onChange={(e) => {
-                          setUnlockPassword(e.target.value);
-                          if (unlockError) setUnlockError(null);
-                        }}
-                        className="bg-slate-900/90 border-slate-800 text-xs text-white placeholder:text-slate-500 focus:border-cyan-500 focus:ring-cyan-500"
-                      />
-                    </div>
-                    <Button
-                      id="unlock-with-password-btn"
-                      type="submit"
-                      disabled={!unlockPassword.trim() || isUnlockingPassword}
-                      className="gap-2 text-xs font-medium bg-cyan-600 hover:bg-cyan-500 text-white shrink-0"
-                    >
-                      {isUnlockingPassword ? (
-                        <Loader2 className="w-4 h-4 animate-spin" />
-                      ) : (
-                        <Unlock className="w-4 h-4" />
-                      )}
-                      <span>
-                        {t(
-                          "security.unlockWithPasswordBtn",
-                          undefined,
-                          "Unlock Session",
-                        )}
-                      </span>
-                    </Button>
-                  </form>
-                  {unlockError && (
-                    <p className="text-xs text-rose-400 leading-tight font-medium">
-                      {unlockError}
-                    </p>
+            {/* Actions Toolbar */}
+            <div className="flex flex-wrap items-center gap-3">
+              <Button
+                id="change-password-btn"
+                onClick={() => setShowChangePasswordDialog(true)}
+                className="gap-2 bg-cyan-600 hover:bg-cyan-500 text-white font-medium shadow-sm"
+              >
+                <KeyRound className="w-4 h-4" />
+                <span>
+                  {t(
+                    "security.changePasswordTitle",
+                    undefined,
+                    "Change Password",
                   )}
-                </div>
-              </div>
-            )}
+                </span>
+              </Button>
+            </div>
           </CardContent>
         </Card>
 
@@ -1171,25 +1031,12 @@ export default function Security() {
               {t(
                 "security.encryptionSettingsDesc",
                 undefined,
-                "Toggle client-side AES-256 encryption for each data category. When enabled, data is encrypted with your password key before storage.",
+                "Choose which data categories are encrypted at rest. The server encrypts and decrypts these categories for you while you are signed in.",
               )}
             </CardDescription>
           </CardHeader>
 
           <CardContent className="space-y-4">
-            {!keyBytes && (
-              <div className="flex items-start gap-2.5 p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-xs text-amber-400">
-                <Info className="w-4 h-4 shrink-0 mt-0.5" />
-                <span>
-                  {t(
-                    "security.masterKeyRequiredNotice",
-                    undefined,
-                    "Your session is currently locked. Enter your password above to modify encryption settings.",
-                  )}
-                </span>
-              </div>
-            )}
-
             {/* Toggle 1: Characters and Universes */}
             <div className="flex flex-col sm:flex-row sm:items-center justify-between p-4 sm:p-5 rounded-xl border border-slate-800 bg-slate-950/50 hover:bg-slate-950/90 hover:border-slate-700/80 transition-all gap-4">
               <div className="flex items-start gap-3.5">
@@ -1209,29 +1056,16 @@ export default function Security() {
                       )}
                     </Label>
                     {encryptCharacters ? (
-                      keyBytes ? (
-                        <Badge
-                          variant="outline"
-                          className="text-[10px] uppercase font-mono px-2 py-0.5 bg-emerald-500/10 text-emerald-400 border-emerald-500/30"
-                        >
-                          {t(
-                            "security.encryptionEnabled",
-                            undefined,
-                            "Encrypted",
-                          )}
-                        </Badge>
-                      ) : (
-                        <Badge
-                          variant="outline"
-                          className="text-[10px] uppercase font-mono px-2 py-0.5 bg-amber-500/10 text-amber-400 border-amber-500/30"
-                        >
-                          {t(
-                            "security.keyRequiredBadge",
-                            undefined,
-                            "Locked",
-                          )}
-                        </Badge>
-                      )
+                      <Badge
+                        variant="outline"
+                        className="text-[10px] uppercase font-mono px-2 py-0.5 bg-emerald-500/10 text-emerald-400 border-emerald-500/30"
+                      >
+                        {t(
+                          "security.encryptionEnabled",
+                          undefined,
+                          "Encrypted",
+                        )}
+                      </Badge>
                     ) : (
                       <Badge
                         variant="outline"
@@ -1263,7 +1097,6 @@ export default function Security() {
                   id="toggle-characters"
                   checked={encryptCharacters}
                   disabled={
-                    !keyBytes ||
                     migratingCategory !== null ||
                     categorySettingsLoading
                   }
@@ -1289,29 +1122,16 @@ export default function Security() {
                       {t("security.dataSave", undefined, "Data Save Entries")}
                     </Label>
                     {encryptDataSave ? (
-                      keyBytes ? (
-                        <Badge
-                          variant="outline"
-                          className="text-[10px] uppercase font-mono px-2 py-0.5 bg-emerald-500/10 text-emerald-400 border-emerald-500/30"
-                        >
-                          {t(
-                            "security.encryptionEnabled",
-                            undefined,
-                            "Encrypted",
-                          )}
-                        </Badge>
-                      ) : (
-                        <Badge
-                          variant="outline"
-                          className="text-[10px] uppercase font-mono px-2 py-0.5 bg-amber-500/10 text-amber-400 border-amber-500/30"
-                        >
-                          {t(
-                            "security.keyRequiredBadge",
-                            undefined,
-                            "Locked",
-                          )}
-                        </Badge>
-                      )
+                      <Badge
+                        variant="outline"
+                        className="text-[10px] uppercase font-mono px-2 py-0.5 bg-emerald-500/10 text-emerald-400 border-emerald-500/30"
+                      >
+                        {t(
+                          "security.encryptionEnabled",
+                          undefined,
+                          "Encrypted",
+                        )}
+                      </Badge>
                     ) : (
                       <Badge
                         variant="outline"
@@ -1343,7 +1163,6 @@ export default function Security() {
                   id="toggle-datasave"
                   checked={encryptDataSave}
                   disabled={
-                    !keyBytes ||
                     migratingCategory !== null ||
                     categorySettingsLoading
                   }
@@ -1369,29 +1188,16 @@ export default function Security() {
                       {t("security.chatbotChats", undefined, "Chatbot Chats")}
                     </Label>
                     {encryptChatbot ? (
-                      keyBytes ? (
-                        <Badge
-                          variant="outline"
-                          className="text-[10px] uppercase font-mono px-2 py-0.5 bg-emerald-500/10 text-emerald-400 border-emerald-500/30"
-                        >
-                          {t(
-                            "security.encryptionEnabled",
-                            undefined,
-                            "Encrypted",
-                          )}
-                        </Badge>
-                      ) : (
-                        <Badge
-                          variant="outline"
-                          className="text-[10px] uppercase font-mono px-2 py-0.5 bg-amber-500/10 text-amber-400 border-amber-500/30"
-                        >
-                          {t(
-                            "security.keyRequiredBadge",
-                            undefined,
-                            "Locked",
-                          )}
-                        </Badge>
-                      )
+                      <Badge
+                        variant="outline"
+                        className="text-[10px] uppercase font-mono px-2 py-0.5 bg-emerald-500/10 text-emerald-400 border-emerald-500/30"
+                      >
+                        {t(
+                          "security.encryptionEnabled",
+                          undefined,
+                          "Encrypted",
+                        )}
+                      </Badge>
                     ) : (
                       <Badge
                         variant="outline"
@@ -1423,7 +1229,6 @@ export default function Security() {
                   id="toggle-chatbot"
                   checked={encryptChatbot}
                   disabled={
-                    !keyBytes ||
                     migratingCategory !== null ||
                     categorySettingsLoading
                   }
@@ -1449,29 +1254,16 @@ export default function Security() {
                       {t("security.passwords", undefined, "Password Vault")}
                     </Label>
                     {encryptPasswords ? (
-                      keyBytes ? (
-                        <Badge
-                          variant="outline"
-                          className="text-[10px] uppercase font-mono px-2 py-0.5 bg-emerald-500/10 text-emerald-400 border-emerald-500/30"
-                        >
-                          {t(
-                            "security.encryptionEnabled",
-                            undefined,
-                            "Encrypted",
-                          )}
-                        </Badge>
-                      ) : (
-                        <Badge
-                          variant="outline"
-                          className="text-[10px] uppercase font-mono px-2 py-0.5 bg-amber-500/10 text-amber-400 border-amber-500/30"
-                        >
-                          {t(
-                            "security.keyRequiredBadge",
-                            undefined,
-                            "Locked",
-                          )}
-                        </Badge>
-                      )
+                      <Badge
+                        variant="outline"
+                        className="text-[10px] uppercase font-mono px-2 py-0.5 bg-emerald-500/10 text-emerald-400 border-emerald-500/30"
+                      >
+                        {t(
+                          "security.encryptionEnabled",
+                          undefined,
+                          "Encrypted",
+                        )}
+                      </Badge>
                     ) : (
                       <Badge
                         variant="outline"
@@ -1503,7 +1295,6 @@ export default function Security() {
                   id="toggle-passwords"
                   checked={encryptPasswords}
                   disabled={
-                    !keyBytes ||
                     migratingCategory !== null ||
                     categorySettingsLoading
                   }
@@ -1516,7 +1307,7 @@ export default function Security() {
           </CardContent>
         </Card>
 
-        <EncryptedApiAccess masterKey={keyBytes} userId={session?.user?.id} />
+        <EncryptedApiAccess userId={session?.user?.id} />
 
         {/* Section 3: OAuth Accounts */}
         <Card className="bg-slate-900/50 border-slate-800">
@@ -1972,7 +1763,7 @@ export default function Security() {
                 {t(
                   "security.changePasswordDesc",
                   undefined,
-                  "Update your account password and re-encrypt all stored data with your new password-derived key.",
+                  "Update your account password. Your encrypted data stays accessible because data keys are managed by the server.",
                 )}
               </DialogDescription>
             </DialogHeader>

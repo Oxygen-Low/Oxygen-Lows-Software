@@ -664,7 +664,7 @@ authRouter.get("/oauth/google/callback", async (c) => {
       const safeReturnTo = getSafeReturnTo(state.returnTo);
       const targetBase = getSafeRedirectBase(authBase, "/auth");
       return c.redirect(
-        `${targetBase}?oauth_token=${encodeURIComponent(token)}&requires_unlock=true&returnTo=${encodeURIComponent(safeReturnTo)}`,
+        `${targetBase}?oauth_token=${encodeURIComponent(token)}&returnTo=${encodeURIComponent(safeReturnTo)}`,
       );
     }
 
@@ -971,7 +971,7 @@ authRouter.get("/oauth/github/callback", async (c) => {
       const safeReturnTo = getSafeReturnTo(state.returnTo);
       const targetBase = getSafeRedirectBase(authBase, "/auth");
       return c.redirect(
-        `${targetBase}?oauth_token=${encodeURIComponent(token)}&requires_unlock=true&returnTo=${encodeURIComponent(safeReturnTo)}`,
+        `${targetBase}?oauth_token=${encodeURIComponent(token)}&returnTo=${encodeURIComponent(safeReturnTo)}`,
       );
     }
 
@@ -1488,7 +1488,7 @@ authRouter.post("/passkey/login-verify", async (c) => {
       user: session.user,
       token,
       session,
-      requires_unlock: true,
+      requires_unlock: false,
       error: null,
     });
   } catch (err: any) {

@@ -50,6 +50,10 @@ vi.mock("@/hooks/useAuth", () => ({
   }),
 }));
 
+vi.mock("@/lib/serverEncryption", () => ({
+  setServerCategoryEncryption: vi.fn().mockResolvedValue({ updatedCount: 0 }),
+}));
+
 const mockPasswords = [
   {
     id: "pw-1",

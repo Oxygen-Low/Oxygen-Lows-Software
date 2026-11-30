@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
+import { setLocalSession } from "./localSession";
 import {
   AES_KEY_BYTES,
   generateAes256Key,
@@ -166,7 +167,19 @@ describe("Crypto Utilities (AES-256)", () => {
 
     clearActiveMasterKey();
     expect(getActiveMasterKey()).toBeNull();
-    expect(isCategoryLocked("characters")).toBe(true); // Locked because encryption is on but no key
+    expect(isCategoryLocked("characters")).toBe(true); // Locked because encryption is on but no key or session
+
+    // A signed-in session is enough: the server holds the category keys.
+    const store = new Map<string, string>();
+    vi.stubGlobal("localStorage", {
+      getItem: (key: string) => store.get(key) ?? null,
+      setItem: (key: string, value: string) => store.set(key, value),
+      removeItem: (key: string) => store.delete(key),
+    });
+    setLocalSession({ access_token: "session-token", user: { id: "1" } } as any);
+    expect(isCategoryLocked("characters")).toBe(false);
+    setLocalSession(null);
+    vi.unstubAllGlobals();
 
     setCategoryEncryptionEnabled("characters", false);
     expect(isCategoryLocked("characters")).toBe(false); // Not locked because encryption is off

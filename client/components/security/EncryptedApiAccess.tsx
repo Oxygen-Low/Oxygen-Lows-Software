@@ -11,7 +11,10 @@ import {
   Trash2,
 } from "lucide-react";
 import { useTranslation } from "@/contexts/LanguageContext";
-import { createEncryptedApiGrant } from "@/lib/encryptedApiCrypto";
+import {
+  createEncryptedApiGrant,
+  getServerManagedCategoryKey,
+} from "@/lib/encryptedApiCrypto";
 import { getLocalSession } from "@/lib/localSession";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -91,6 +94,10 @@ const CREATE_ERROR_MESSAGES: Record<
     key: "security.encryptedApiErrorWrappedKeys",
     fallback: "The encryption key could not be prepared. Please try again.",
   },
+  "Encryption is not enabled for this category": {
+    key: "security.encryptedApiErrorNotEncrypted",
+    fallback: "Enable encryption for every selected category first.",
+  },
 };
 
 /** Map a known server creation error to a translated message descriptor. */
@@ -104,7 +111,6 @@ function getCreateErrorTranslation(err: any) {
 }
 
 interface EncryptedApiAccessProps {
-  masterKey: Uint8Array | null;
   userId?: string;
 }
 
@@ -121,7 +127,6 @@ function defaultExpiry() {
 
 /** Manage encrypted API grants and display their metadata. */
 export default function EncryptedApiAccess({
-  masterKey,
   userId,
 }: EncryptedApiAccessProps) {
   const { t } = useTranslation();
@@ -186,7 +191,7 @@ export default function EncryptedApiAccess({
     } finally {
       setLoading(false);
     }
-  }, [masterKey, t]);
+  }, [t]);
 
   useEffect(() => {
     void loadGrants();
@@ -197,7 +202,7 @@ export default function EncryptedApiAccess({
     event.preventDefault();
     setError(null);
 
-    if (!masterKey || !session?.access_token) return;
+    if (!session?.access_token) return;
     if (!name.trim()) {
       setError(
         t(
@@ -231,12 +236,17 @@ export default function EncryptedApiAccess({
     }
 
     setCreating(true);
+    let dataKeys: Partial<Record<EncryptedApiCategory, Uint8Array>> | undefined;
     try {
+      dataKeys = {};
+      for (const category of categories) {
+        dataKeys[category] = await getServerManagedCategoryKey(category);
+      }
       const result = await createEncryptedApiGrant({
         name: name.trim(),
         categories,
         expires_at: expiryDate.toISOString(),
-        masterKey,
+        dataKeys,
         userId,
       });
       setNewToken(result.token);
@@ -261,6 +271,11 @@ export default function EncryptedApiAccess({
             ),
       );
     } finally {
+      if (dataKeys) {
+        for (const key of Object.values(dataKeys)) {
+          if (key) key.fill(0);
+        }
+      }
       setCreating(false);
     }
   };
@@ -368,20 +383,20 @@ export default function EncryptedApiAccess({
           </span>
         </div>
 
-        {!masterKey && (
+        {!session?.access_token && (
           <div className="flex items-start gap-2.5 p-4 rounded-xl bg-slate-950/50 border border-slate-800 text-sm text-slate-300">
             <Lock className="w-4 h-4 shrink-0 mt-0.5 text-cyan-400" />
             <span>
               {t(
                 "security.encryptedApiLocked",
                 undefined,
-                "Unlock your encryption session above to create and manage encrypted API access keys.",
+                "Sign in to create and manage encrypted API access keys.",
               )}
             </span>
           </div>
         )}
 
-        {masterKey && (
+        {session?.access_token && (
           <>
             <form onSubmit={handleCreate} className="space-y-4">
               <div className="grid gap-4 sm:grid-cols-2">

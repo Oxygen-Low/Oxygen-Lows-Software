@@ -56,9 +56,7 @@ import { useToast } from "@/hooks/use-toast";
 import { useTranslation } from "@/contexts/LanguageContext";
 import { usePageTitle } from "@/hooks/usePageTitle";
 import { StorageFileSelector } from "@/components/StorageFileSelector";
-import { EncryptionRequiredPrompt } from "@/components/EncryptionRequiredPrompt";
 import {
-  isCategoryLocked,
   isCategoryEncryptionEnabled,
   getActiveMasterKey,
   encryptCharacterData,
@@ -133,9 +131,6 @@ export default function Characters() {
   const [isEditing, setIsEditing] = useState(false);
   const [currentCharacter, setCurrentCharacter] = useState<Partial<Character>>(
     {},
-  );
-  const [encryptionLocked, setEncryptionLocked] = useState(() =>
-    isCategoryLocked("characters"),
   );
 
   // Public characters and verifications map
@@ -219,15 +214,6 @@ export default function Characters() {
           : "characters",
     );
     setIsEditing(true);
-  };
-
-  useEffect(() => {
-    setEncryptionLocked(isCategoryLocked("characters"));
-  }, []);
-
-  const handleUnlocked = () => {
-    setEncryptionLocked(false);
-    fetchCharacters();
   };
 
   useEffect(() => {
@@ -1588,20 +1574,7 @@ export default function Characters() {
           </div>
         </div>
 
-        {encryptionLocked ? (
-          <EncryptionRequiredPrompt
-            category="characters"
-            returnTo="/characters"
-            onUnlocked={handleUnlocked}
-            categoryLabel={
-              activeTab === "races"
-                ? t("characters.racesTab", undefined, "My Races")
-                : activeTab === "characters"
-                  ? t("characters.charactersTab", undefined, "My Characters")
-                  : t("characters.universesTab", undefined, "My Universes")
-            }
-          />
-        ) : loading ? (
+        {loading ? (
           <div className="flex justify-center py-20">
             <Loader2 className="w-8 h-8 animate-spin text-cyan-500" />
           </div>
@@ -2181,7 +2154,7 @@ export default function Characters() {
         </DialogContent>
       </Dialog>
 
-      {reviewingCharacter && !encryptionLocked && (
+      {reviewingCharacter && (
         <AiReviewDialog
           key={reviewingCharacter.id}
           character={reviewingCharacter}

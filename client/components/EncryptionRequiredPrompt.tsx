@@ -150,7 +150,7 @@ export function EncryptionRequiredPrompt({
               variant="outline"
               className="bg-cyan-500/10 text-cyan-400 border-cyan-500/30 text-[11px]"
             >
-              Zero-Knowledge
+              {t("security.encryptionAtRestBadge", undefined, "Encrypted at Rest")}
             </Badge>
           </div>
         </CardHeader>
@@ -236,7 +236,7 @@ export function EncryptionRequiredPrompt({
               {t(
                 "security.clientSideNotice",
                 undefined,
-                "Zero-Knowledge: Your encryption key is derived from your password in your browser and is never sent to any server.",
+                "Encryption at rest: the server decrypts data for your signed-in session.",
               )}
             </p>
           </div>

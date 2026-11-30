@@ -3,7 +3,6 @@ import { useNavigate } from "react-router-dom";
 import {
   KeyRound,
   Lock,
-  Unlock,
   Copy,
   Check,
   Eye,
@@ -29,12 +28,8 @@ import { useAuth } from "@/hooks/useAuth";
 import { useTranslation } from "@/contexts/LanguageContext";
 import { toast } from "sonner";
 import {
-  deriveEncryptionKeyFromPassword,
   getActiveMasterKey,
   isCategoryEncryptionEnabled,
-  isValidMasterKeyString,
-  parseMasterKeyString,
-  setActiveMasterKey,
 } from "@/lib/crypto";
 import {
   formatOtpCode,
@@ -52,7 +47,6 @@ import {
   generateStrongPassword,
   getPasswordExtensionSettings,
   isPasswordExtensionIdle,
-  isPasswordExtensionReady,
   isSameSite,
   lockPasswordExtension,
   normalizeSite,
@@ -190,12 +184,6 @@ export function PasswordExtensionPanel({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  // Unlock state
-  const [locked, setLocked] = useState(() => !isPasswordExtensionReady());
-  const [unlockMode, setUnlockMode] = useState<"password" | "key">("password");
-  const [unlockSecret, setUnlockSecret] = useState("");
-  const [showUnlockSecret, setShowUnlockSecret] = useState(false);
-
   // Login state
   const [loginId, setLoginId] = useState("");
   const [loginPassword, setLoginPassword] = useState("");
@@ -221,53 +209,40 @@ export function PasswordExtensionPanel({
   // Category encryption may hydrate asynchronously from account preferences,
   // so an already-unlocked session also counts as an encrypted vault.
   const encryptionEnabled =
-    isCategoryEncryptionEnabled("passwords") || getActiveMasterKey() !== null;
+    isCategoryEncryptionEnabled("passwords") ||
+    getActiveMasterKey() !== null ||
+    Boolean(session?.user?.id);
+  // A valid account session is enough to decrypt the vault; no separate
+  // unlock step is required.
   const stage: Stage = !session
     ? "login"
     : !encryptionEnabled
       ? "setup"
-      : locked
-        ? "unlock"
-        : "vault";
+      : "vault";
 
   const touch = useCallback(() => {
     touchPasswordExtensionActivity();
   }, []);
 
-  // On open, honour the idle window that elapsed while the panel was closed.
+  // On open, refresh the activity marker.
   useEffect(() => {
-    if (
-      isPasswordExtensionIdle(getPasswordExtensionSettings().autoLockMinutes)
-    ) {
-      lockPasswordExtension();
-      setLocked(true);
-      setEntries([]);
-    }
     touch();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // ── Lock / activity ───────────────────────────────────────────────────────
+  // ── Idle handling ─────────────────────────────────────────────────────────
   useEffect(() => {
     const interval = setInterval(() => {
       if (isPasswordExtensionIdle(settings.autoLockMinutes)) {
-        lockPasswordExtension();
-        setLocked(true);
-        setEntries([]);
+        // Server-managed vaults stay readable for an authenticated session; idle
+        // only hides revealed secrets and returns to the list view.
         setRevealed({});
         setView("list");
         setError(null);
-        toast.info(
-          t(
-            "passwordExtension.autoLockedToast",
-            undefined,
-            "Vault locked after inactivity",
-          ),
-        );
       }
     }, IDLE_CHECK_MS);
     return () => clearInterval(interval);
-  }, [settings.autoLockMinutes, t]);
+  }, [settings.autoLockMinutes]);
 
   // ── Load vault ────────────────────────────────────────────────────────────
   const loadVault = useCallback(async () => {
@@ -335,22 +310,9 @@ export function PasswordExtensionPanel({
       }
       setLoginPassword("");
       const userId = result?.session?.user?.id;
-      if (userId && getActiveMasterKey()) {
-        const ok = await verifyVaultKey(userId);
-        if (!ok) {
-          setActiveMasterKey(null);
-          setLocked(true);
-          setError(
-            t(
-              "passwordExtension.invalidKeyError",
-              undefined,
-              "That password did not unlock your vault.",
-            ),
-          );
-          return;
-        }
+      if (userId) {
+        await verifyVaultKey(userId);
       }
-      setLocked(!isPasswordExtensionReady());
       touch();
     } catch (err: any) {
       setError(
@@ -362,81 +324,17 @@ export function PasswordExtensionPanel({
     }
   };
 
-  const handleUnlock = async (event: React.FormEvent) => {
-    event.preventDefault();
-    const userId = session?.user?.id;
-    const secret = unlockSecret.trim();
-    if (!userId || !secret) return;
-
-    setBusy(true);
-    setError(null);
-    try {
-      let keyBytes: Uint8Array;
-      if (unlockMode === "key") {
-        if (!isValidMasterKeyString(secret)) {
-          throw new Error(
-            t(
-              "passwordExtension.invalidKeyFormat",
-              undefined,
-              "Enter a 64-character hex key or a base64 256-bit key.",
-            ),
-          );
-        }
-        keyBytes = parseMasterKeyString(secret);
-      } else {
-        const salt = (
-          session?.user?.email ||
-          session?.user?.username ||
-          userId
-        ).toLowerCase();
-        keyBytes = await deriveEncryptionKeyFromPassword(secret, salt);
-      }
-
-      setActiveMasterKey(keyBytes);
-      const ok = await verifyVaultKey(userId);
-      if (!ok) {
-        setActiveMasterKey(null);
-        throw new Error(
-          t(
-            "passwordExtension.invalidKeyError",
-            undefined,
-            "That password did not unlock your vault.",
-          ),
-        );
-      }
-
-      setUnlockSecret("");
-      setLocked(false);
-      touch();
-      toast.success(
-        t("passwordExtension.unlockedToast", undefined, "Vault unlocked"),
-      );
-    } catch (err: any) {
-      setError(
-        err?.message ||
-          t(
-            "passwordExtension.unlockError",
-            undefined,
-            "Could not unlock vault",
-          ),
-      );
-    } finally {
-      setBusy(false);
-    }
-  };
-
   const handleLock = () => {
     lockPasswordExtension();
-    setLocked(true);
     setEntries([]);
     setRevealed({});
     setView("list");
     setEditingId(null);
-    setUnlockSecret("");
     setError(null);
     toast.success(
-      t("passwordExtension.lockedToast", undefined, "Vault locked"),
+      t("passwordExtension.lockedToast", undefined, "Vault hidden"),
     );
+    onClose();
   };
 
   const copyWithFeedback = useCallback(
@@ -585,11 +483,9 @@ export function PasswordExtensionPanel({
   const headerTitle =
     stage === "login"
       ? t("passwordExtension.signInTitle", undefined, "Sign in")
-      : stage === "unlock"
-        ? t("passwordExtension.unlockTitle", undefined, "Unlock vault")
-        : stage === "setup"
-          ? t("passwordExtension.setupTitle", undefined, "Encryption required")
-          : t("passwordExtension.title", undefined, "Password Manager");
+      : stage === "setup"
+        ? t("passwordExtension.setupTitle", undefined, "Encryption required")
+        : t("passwordExtension.title", undefined, "Password Manager");
 
   return (
     <div
@@ -626,7 +522,7 @@ export function PasswordExtensionPanel({
               {t(
                 "passwordExtension.subtitle",
                 undefined,
-                "Zero-knowledge · AES-256-GCM",
+                "Encrypted at rest · AES-256-GCM",
               )}
             </p>
           </div>
@@ -689,7 +585,7 @@ export function PasswordExtensionPanel({
                 {t(
                   "passwordExtension.signInDesc",
                   undefined,
-                  "Sign in to unlock your vault. Your password never leaves this device.",
+                  "Sign in to access your encrypted vault. No separate vault password or master key is needed.",
                 )}
               </p>
               <div className="space-y-1.5">
@@ -792,119 +688,6 @@ export function PasswordExtensionPanel({
                 )}
               </Button>
             </div>
-          )}
-
-          {stage === "unlock" && (
-            <form onSubmit={handleUnlock} className="space-y-3 p-4">
-              <div className="flex items-center justify-center gap-2 text-xs text-slate-400">
-                <Lock className="h-3.5 w-3.5 text-amber-400" />
-                {t(
-                  "passwordExtension.unlockDesc",
-                  undefined,
-                  "Enter your encryption key to decrypt your vault for this session.",
-                )}
-              </div>
-
-              <div className="flex rounded-lg border border-white/10 bg-black/30 p-0.5 text-[11px]">
-                {(["password", "key"] as const).map((mode) => (
-                  <button
-                    key={mode}
-                    type="button"
-                    onClick={() => {
-                      setUnlockMode(mode);
-                      setUnlockSecret("");
-                      setError(null);
-                    }}
-                    className={cn(
-                      "flex-1 rounded-md px-2 py-1.5 font-medium transition",
-                      unlockMode === mode
-                        ? "bg-cyan-500 text-black"
-                        : "text-slate-400 hover:text-white",
-                    )}
-                  >
-                    {mode === "password"
-                      ? t(
-                          "passwordExtension.unlockWithPassword",
-                          undefined,
-                          "Account password",
-                        )
-                      : t(
-                          "passwordExtension.unlockWithKey",
-                          undefined,
-                          "Master key",
-                        )}
-                  </button>
-                ))}
-              </div>
-
-              <div className="relative">
-                <Input
-                  type={showUnlockSecret ? "text" : "password"}
-                  value={unlockSecret}
-                  onChange={(e) => setUnlockSecret(e.target.value)}
-                  autoComplete="off"
-                  autoCapitalize="none"
-                  autoCorrect="off"
-                  spellCheck={false}
-                  className="h-9 border-slate-800 bg-slate-950 pr-9 font-mono text-xs text-slate-100"
-                  placeholder={
-                    unlockMode === "key"
-                      ? t(
-                          "passwordExtension.keyPlaceholder",
-                          undefined,
-                          "64-character hex or base64 key",
-                        )
-                      : t(
-                          "passwordExtension.passwordPlaceholder",
-                          undefined,
-                          "Your account password",
-                        )
-                  }
-                  autoFocus
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowUnlockSecret((v) => !v)}
-                  className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-500 transition hover:text-white"
-                  aria-label={
-                    showUnlockSecret
-                      ? t("passwordExtension.hide", undefined, "Hide")
-                      : t("passwordExtension.show", undefined, "Show")
-                  }
-                >
-                  {showUnlockSecret ? (
-                    <EyeOff className="h-3.5 w-3.5" />
-                  ) : (
-                    <Eye className="h-3.5 w-3.5" />
-                  )}
-                </button>
-              </div>
-
-              <Button
-                type="submit"
-                disabled={busy || !unlockSecret.trim()}
-                className="h-9 w-full gap-1.5 bg-cyan-600 text-xs text-white hover:bg-cyan-500"
-              >
-                {busy ? (
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                ) : (
-                  <Unlock className="h-3.5 w-3.5" />
-                )}
-                {t(
-                  "passwordExtension.unlockButton",
-                  undefined,
-                  "Unlock & Decrypt",
-                )}
-              </Button>
-
-              <p className="text-center text-[10px] leading-relaxed text-slate-500">
-                {t(
-                  "passwordExtension.zeroKnowledgeNote",
-                  undefined,
-                  "Key derivation happens locally. Nothing is sent to a server.",
-                )}
-              </p>
-            </form>
           )}
 
           {stage === "vault" && view === "settings" && (

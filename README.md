@@ -4,6 +4,8 @@ Oxygen Low's Software is a feature-rich web and desktop application suite with m
 
 All user data is stored securely on the cloud, allowing you to access your content seamlessly across devices.
 
+Sensitive app data (characters, data saves, chatbot conversations, and password vaults) can be encrypted at rest with AES-256-GCM. Encryption and decryption are handled by the server for your authenticated account, so you do not need to re-enter your password after signing in. This is encryption at rest, not zero-knowledge or end-to-end encryption: the service holds the wrapped data keys and can access plaintext when operating, securing, or supporting the service.
+
 ## Access the App
 
 You can access the official web application at https://oxygenlow.com

@@ -1275,7 +1275,7 @@ describe("ChatbotApp", () => {
         expect(sysMsg.content).toContain("/games");
         expect(sysMsg.content).toContain("/storage");
         expect(sysMsg.content).toContain("/security");
-        expect(sysMsg.content).toContain("Zero-Knowledge Encryption");
+        expect(sysMsg.content).toContain("Encryption at Rest");
       });
     } finally {
       global.fetch = originalFetch;
@@ -1554,7 +1554,7 @@ describe("ChatbotApp", () => {
     fireEvent(document, new Event("visibilitychange"));
   });
 
-  it("allows selecting Backup Free Model which routes via AI Horde instead of Pollinations", async () => {
+  it("allows selecting Horde Model which routes via AI Horde instead of Pollinations", async () => {
     mockUserPreferences = {
       theme: "default",
       use_gradient: true,
@@ -1612,21 +1612,21 @@ describe("ChatbotApp", () => {
       );
       fireEvent.click(modelDropdownButton);
 
-      // Verify "Backup Free Model" button is visible and click it
-      const backupBtn = await screen.findByText("Backup Free Model");
-      fireEvent.click(backupBtn);
+      // Verify "Horde Model" button is visible and click it
+      const hordeBtn = await screen.findByText("Horde Model");
+      fireEvent.click(hordeBtn);
 
       // Send a message
       const input = await screen.findByPlaceholderText("Type a message...");
-      fireEvent.change(input, { target: { value: "Hello Gemma" } });
+      fireEvent.change(input, { target: { value: "Hello Horde" } });
 
       const sendBtn = screen.getByLabelText("Send message");
       fireEvent.click(sendBtn);
 
-      // Verify captured provider and model were horde and gemma-4-E4B-it
+      // Verify captured provider and model were horde and Qwen/Qwen3.6-35B-A3B
       await waitFor(() => {
         expect(capturedProvider).toBe("horde");
-        expect(capturedModel).toBe("gemma-4-E4B-it");
+        expect(capturedModel).toBe("Qwen/Qwen3.6-35B-A3B");
       });
 
       await screen.findByText("Response from Gemma backup free model.");
@@ -1635,80 +1635,20 @@ describe("ChatbotApp", () => {
     }
   });
 
-  it("greys out and disables Backup Best when no workers are serving it", async () => {
+  it("shows a friendly busy message for the Free model when Pollinations rate limits", async () => {
+    const toastSpy = vi.spyOn(toast, "error");
     const originalFetch = global.fetch;
     try {
       global.fetch = vi.fn().mockImplementation((url, options) => {
         const urlStr = String(url);
-        if (urlStr.includes("/api/ai/horde-status")) {
-          return Promise.resolve({
-            ok: true,
-            json: async () => ({
-              "koboldcpp/qwen3-coder-next": { workers: 0, queued: 0 },
-            }),
-          } as unknown as Response);
-        }
-        return originalFetch(url, options);
-      }) as any;
-
-      renderChatbot();
-
-      const modelDropdownButton = await screen.findByTestId("chatbot-model-dropdown-btn");
-      fireEvent.click(modelDropdownButton);
-
-      const backupBestBtn = await screen.findByText(/Backup Best/);
-      const buttonElem = backupBestBtn.closest("button");
-      expect(buttonElem).toBeDefined();
-      expect(buttonElem?.disabled).toBe(true);
-      expect(buttonElem?.className).toContain("opacity-40");
-      expect(screen.getByText("(0 workers)")).toBeDefined();
-    } finally {
-      global.fetch = originalFetch;
-    }
-  });
-
-  it("enables Backup Best and allows routing via AI Horde when workers are serving it", async () => {
-    const originalFetch = global.fetch;
-    let capturedProvider = "";
-    let capturedModel = "";
-
-    try {
-      global.fetch = vi.fn().mockImplementation((url, options) => {
-        const urlStr = String(url);
-        if (urlStr.includes("/api/ai/horde-status")) {
-          return Promise.resolve({
-            ok: true,
-            json: async () => ({
-              "koboldcpp/qwen3-coder-next": { workers: 3, queued: 0 },
-            }),
-          } as unknown as Response);
-        }
         if (urlStr.includes("/api/ai/proxy")) {
-          const bodyJson = JSON.parse(options.body || "{}");
-          capturedProvider = bodyJson.provider;
-          capturedModel = bodyJson.model;
-          const encoder = new TextEncoder();
           return Promise.resolve({
-            ok: true,
-            status: 200,
-            headers: new Headers({ "content-type": "text/event-stream" }),
-            body: {
-              getReader() {
-                let sent = false;
-                return {
-                  read() {
-                    if (!sent) {
-                      sent = true;
-                      return Promise.resolve({
-                        done: false,
-                        value: encoder.encode('data: {"choices":[{"delta":{"content":"Response from Qwen3 Backup Best."}}]}\n\ndata: [DONE]\n\n'),
-                      });
-                    }
-                    return Promise.resolve({ done: true, value: undefined });
-                  },
-                };
-              },
-            },
+            ok: false,
+            status: 429,
+            headers: new Headers({ "content-type": "application/json" }),
+            json: async () => ({
+              error: { message: "Too many requests. 8 rpm limit exceeded." },
+            }),
           } as unknown as Response);
         }
         return originalFetch(url, options);
@@ -1719,25 +1659,22 @@ describe("ChatbotApp", () => {
       const modelDropdownButton = await screen.findByTestId("chatbot-model-dropdown-btn");
       fireEvent.click(modelDropdownButton);
 
-      const backupBestBtn = await screen.findByText(/Backup Best/);
-      const buttonElem = backupBestBtn.closest("button");
-      expect(buttonElem?.disabled).toBe(false);
-      fireEvent.click(buttonElem!);
+      const freeModelBtn = await screen.findByText("Free");
+      fireEvent.click(freeModelBtn);
 
       const input = await screen.findByPlaceholderText("Type a message...");
-      fireEvent.change(input, { target: { value: "Code test" } });
+      fireEvent.change(input, { target: { value: "Hello free model" } });
 
-      const sendBtn = screen.getByLabelText("Send message");
-      fireEvent.click(sendBtn);
+      fireEvent.click(screen.getByLabelText("Send message"));
 
       await waitFor(() => {
-        expect(capturedProvider).toBe("horde");
-        expect(capturedModel).toBe("koboldcpp/qwen3-coder-next");
+        expect(toastSpy).toHaveBeenCalledWith(
+          "Too many users are using this model, please wait then try again.",
+        );
       });
-
-      await screen.findByText("Response from Qwen3 Backup Best.");
     } finally {
       global.fetch = originalFetch;
+      toastSpy.mockRestore();
     }
   });
 });

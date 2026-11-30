@@ -598,18 +598,11 @@ export const HORDE_MODELS_MAP: Record<string, string[]> = {
     "koboldcpp/gemma-4-26B-A4B-it-ultra-uncensored-heretic",
     "TheDrummer/Behemoth-128B-v3",
   ],
-  "Backup Free Model": [
-    "koboldcpp/gemma-4-E4B-it",
-    "gemma-4-E4B-it",
-  ],
+  "Horde Model": ["Qwen/Qwen3.6-35B-A3B"],
+  "Qwen/Qwen3.6-35B-A3B": ["Qwen/Qwen3.6-35B-A3B"],
   "gemma-4-E4B-it": [
     "koboldcpp/gemma-4-E4B-it",
     "gemma-4-E4B-it",
-  ],
-  "Backup Best": [
-    "koboldcpp/qwen3-coder-next",
-    "koboldcpp/Qwen3.5-27B-heretic",
-    "koboldcpp/gemma-4-26B-A4B-it-ultra-uncensored-heretic",
   ],
   "koboldcpp/qwen3-coder-next": [
     "koboldcpp/qwen3-coder-next",

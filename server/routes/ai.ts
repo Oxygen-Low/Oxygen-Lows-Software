@@ -551,10 +551,6 @@ aiRouter.post("/proxy", apiLimiter, async (c) => {
     : null;
   const isDirectPolliKey = !isInvalidOrMaskedApiKey(apiKey);
   const isHordeFreeModel =
-    model === "gemma-4-E4B-it" ||
-    model === "Backup Free Model" ||
-    model === "koboldcpp/qwen3-coder-next" ||
-    model === "Backup Best" ||
     FREE_MODELS[model]?.provider === "horde" ||
     (FREE_MODELS[model] && provider === "horde");
   const isFreeModelRequest =
@@ -1155,7 +1151,9 @@ aiRouter.post("/proxy", apiLimiter, async (c) => {
           upstreamErrorMsg || "Invalid or expired API key for this provider.";
       else if (status === 429)
         userMessage =
-          upstreamErrorMsg || "Rate limit exceeded. Please try again later.";
+          model === "stealth/glyph-cluster"
+            ? "Too many users are using this model, please wait then try again."
+            : upstreamErrorMsg || "Rate limit exceeded. Please try again later.";
       else if (status === 503 || status === 502)
         userMessage =
           upstreamErrorMsg || "The AI provider is temporarily unavailable.";

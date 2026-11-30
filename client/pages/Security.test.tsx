@@ -18,6 +18,7 @@ import { MemoryRouter } from "react-router-dom";
 import Security from "./Security";
 import { useAuth } from "@/hooks/useAuth";
 import { supabase } from "@/lib/db";
+import { setServerCategoryEncryption } from "@/lib/serverEncryption";
 import {
   clearActiveMasterKey,
   clearCategoryEncryptionSettings,
@@ -78,6 +79,13 @@ vi.mock("@/lib/db", () => {
 });
 
 vi.mock("@/hooks/useAuth", () => ({ useAuth: vi.fn() }));
+vi.mock("@/lib/serverEncryption", () => ({
+  setServerCategoryEncryption: vi.fn().mockResolvedValue({ updatedCount: 0 }),
+  getServerEncryptionStatus: vi.fn().mockResolvedValue({}),
+  syncServerManagedEncryption: vi
+    .fn()
+    .mockResolvedValue({ status: {}, needsPassword: [] }),
+}));
 vi.mock("@/components/Layout", () => ({
   __esModule: true,
   default: ({ children }: any) => <div data-testid="layout">{children}</div>,
@@ -121,13 +129,15 @@ describe("Security Page Component", () => {
     cleanup();
   });
 
-  it("renders Security page with header and Zero-Knowledge Password Encryption card in locked state", () => {
+  it("renders Security page with header and server-managed encryption active for a signed-in session", () => {
     renderWithRouter();
     expect(screen.getByText("Security & Data Encryption")).toBeDefined();
-    expect(screen.getByText("Zero-Knowledge Password Encryption")).toBeDefined();
-    expect(screen.getByText("Session Locked")).toBeDefined();
-    expect(document.getElementById("unlock-password-input")).toBeDefined();
-    expect(document.getElementById("unlock-with-password-btn")).toBeDefined();
+    expect(screen.getByText("Password Encryption")).toBeDefined();
+    expect(screen.getByText("Encryption Active")).toBeDefined();
+
+    // A signed-in session must not be asked for a password again.
+    expect(document.getElementById("unlock-password-input")).toBeNull();
+    expect(document.getElementById("unlock-with-password-btn")).toBeNull();
 
     // Obsolete masterkey and removed sections must NOT exist
     expect(document.getElementById("generate-masterkey-btn")).toBeNull();
@@ -140,11 +150,6 @@ describe("Security Page Component", () => {
     expect(screen.queryByText("Migrate from Masterkey")).toBeNull();
     expect(document.getElementById("inactive-migrate-btn")).toBeNull();
     expect(document.getElementById("lock-session-btn")).toBeNull();
-    expect(
-      screen.queryByText(
-        "Zero-Knowledge: Your encryption key is derived only in your browser session and is never sent to any server.",
-      ),
-    ).toBeNull();
   });
 
   it("renders encryption toggles for Characters, Data Save, Chatbot, and Password Vault", () => {
@@ -180,13 +185,13 @@ describe("Security Page Component", () => {
     expect(localStorage.getItem("oxygen_encrypt_characters")).toBeNull();
   });
 
-  it("disables category toggles and displays requirement notice when session is locked", () => {
+  it("enables category toggles for a signed-in session without an unlock notice", async () => {
     renderWithRouter();
     expect(
-      screen.getByText(
+      screen.queryByText(
         "Your session is currently locked. Enter your password above to modify encryption settings.",
       ),
-    ).toBeDefined();
+    ).toBeNull();
 
     const charactersToggle = document.getElementById(
       "toggle-characters",
@@ -201,67 +206,39 @@ describe("Security Page Component", () => {
       "toggle-passwords",
     ) as HTMLButtonElement;
 
-    expect(charactersToggle.disabled).toBe(true);
-    expect(dataSaveToggle.disabled).toBe(true);
-    expect(chatbotToggle.disabled).toBe(true);
-    expect(passwordsToggle.disabled).toBe(true);
-
-    fireEvent.click(charactersToggle);
-    expect(supabase.rpc).not.toHaveBeenCalled();
-  });
-
-  it("allows unlocking session with account password and shows active encryption state without Active Session Protected banner", async () => {
-    renderWithRouter();
-    const passwordInput = document.getElementById(
-      "unlock-password-input",
-    ) as HTMLInputElement;
-    expect(passwordInput).toBeDefined();
-
-    fireEvent.change(passwordInput, { target: { value: "MySecurePass123!" } });
-
-    const unlockBtn = document.getElementById(
-      "unlock-with-password-btn",
-    ) as HTMLButtonElement;
-    fireEvent.click(unlockBtn);
-
     await waitFor(() => {
-      expect(screen.getByText("Encryption Active")).toBeDefined();
-      expect(document.getElementById("change-password-btn")).toBeDefined();
-      expect(sessionStorage.getItem("oxygen_active_master_key")).not.toBeNull();
-      // Ensure removed buttons and banners are not present
-      expect(document.getElementById("lock-session-btn")).toBeNull();
-      expect(screen.queryByText("Active Session Protected")).toBeNull();
-      expect(document.getElementById("migrate-masterkey-btn")).toBeNull();
-      expect(screen.queryByText("Migrate from Masterkey")).toBeNull();
-      expect(
-        screen.queryByText(
-          "Zero-Knowledge: Your encryption key is derived only in your browser session and is never sent to any server.",
-        ),
-      ).toBeNull();
+      expect(charactersToggle.disabled).toBe(false);
+      expect(dataSaveToggle.disabled).toBe(false);
+      expect(chatbotToggle.disabled).toBe(false);
+      expect(passwordsToggle.disabled).toBe(false);
     });
   });
 
-  it("allows toggling encryption and saves the flag to the account when unlocked", async () => {
+  it("shows active encryption without requiring or storing a client master key", () => {
     renderWithRouter();
+    expect(screen.getByText("Encryption Active")).toBeDefined();
+    expect(document.getElementById("change-password-btn")).toBeDefined();
+    expect(sessionStorage.getItem("oxygen_active_master_key")).toBeNull();
+    expect(document.getElementById("lock-session-btn")).toBeNull();
+    expect(screen.queryByText("Active Session Protected")).toBeNull();
+    expect(document.getElementById("migrate-masterkey-btn")).toBeNull();
+    expect(screen.queryByText("Migrate from Masterkey")).toBeNull();
+  });
 
-    // Unlock session first
-    const passwordInput = document.getElementById(
-      "unlock-password-input",
-    ) as HTMLInputElement;
-    fireEvent.change(passwordInput, { target: { value: "MySecurePass123!" } });
-    fireEvent.click(document.getElementById("unlock-with-password-btn")!);
-
-    await waitFor(() => {
-      expect(screen.getByText("Encryption Active")).toBeDefined();
-    });
+  it("allows toggling encryption and provisions the server key", async () => {
+    renderWithRouter();
 
     const charactersToggle = document.getElementById(
       "toggle-characters",
     ) as HTMLButtonElement;
-    expect(charactersToggle.disabled).toBe(false);
+    await waitFor(() => expect(charactersToggle.disabled).toBe(false));
 
     fireEvent.click(charactersToggle);
     await waitFor(() => {
+      expect(setServerCategoryEncryption).toHaveBeenCalledWith(
+        "characters",
+        true,
+      );
       expect(supabase.rpc).toHaveBeenCalledWith("upsert_user_preferences", {
         p_user_id: "u",
         p_encrypt_characters: true,
@@ -270,6 +247,10 @@ describe("Security Page Component", () => {
 
     fireEvent.click(charactersToggle);
     await waitFor(() => {
+      expect(setServerCategoryEncryption).toHaveBeenCalledWith(
+        "characters",
+        false,
+      );
       expect(supabase.rpc).toHaveBeenCalledWith("upsert_user_preferences", {
         p_user_id: "u",
         p_encrypt_characters: false,
@@ -280,16 +261,6 @@ describe("Security Page Component", () => {
   it("allows toggling encryption for Data Save, Chatbot, and Passwords and persists each flag", async () => {
     renderWithRouter();
 
-    // Unlock session
-    fireEvent.change(document.getElementById("unlock-password-input")!, {
-      target: { value: "MySecurePass123!" },
-    });
-    fireEvent.click(document.getElementById("unlock-with-password-btn")!);
-
-    await waitFor(() => {
-      expect(screen.getByText("Encryption Active")).toBeDefined();
-    });
-
     const dataSaveToggle = document.getElementById(
       "toggle-datasave",
     ) as HTMLButtonElement;
@@ -299,6 +270,8 @@ describe("Security Page Component", () => {
     const passwordsToggle = document.getElementById(
       "toggle-passwords",
     ) as HTMLButtonElement;
+
+    await waitFor(() => expect(dataSaveToggle.disabled).toBe(false));
 
     fireEvent.click(dataSaveToggle);
     await waitFor(() => {
@@ -325,14 +298,8 @@ describe("Security Page Component", () => {
     });
   });
 
-  it("shows returnTo banner when redirected with returnTo query param and session is unlocked", async () => {
+  it("shows returnTo banner when redirected with returnTo query param", async () => {
     renderWithRouter(["/security?returnTo=%2Fcharacters"]);
-
-    // Unlock session
-    fireEvent.change(document.getElementById("unlock-password-input")!, {
-      target: { value: "MySecurePass123!" },
-    });
-    fireEvent.click(document.getElementById("unlock-with-password-btn")!);
 
     await waitFor(() => {
       expect(
@@ -353,16 +320,6 @@ describe("Security Page Component", () => {
     });
 
     renderWithRouter();
-
-    // Unlock session
-    fireEvent.change(document.getElementById("unlock-password-input")!, {
-      target: { value: "MySecurePass123!" },
-    });
-    fireEvent.click(document.getElementById("unlock-with-password-btn")!);
-
-    await waitFor(() => {
-      expect(screen.getByText("Encryption Active")).toBeDefined();
-    });
 
     fireEvent.click(document.getElementById("change-password-btn")!);
 
@@ -401,16 +358,6 @@ describe("Security Page Component", () => {
     });
 
     renderWithRouter();
-
-    // Unlock session
-    fireEvent.change(document.getElementById("unlock-password-input")!, {
-      target: { value: "MySecurePass123!" },
-    });
-    fireEvent.click(document.getElementById("unlock-with-password-btn")!);
-
-    await waitFor(() => {
-      expect(screen.getByText("Encryption Active")).toBeDefined();
-    });
 
     fireEvent.click(document.getElementById("change-password-btn")!);
 
@@ -463,7 +410,7 @@ describe("Security Page Component", () => {
     expect(document.getElementById("lock-session-btn")).toBeNull();
     expect(
       screen.queryByText(
-        "Zero-Knowledge: Your encryption key is derived only in your browser session and is never sent to any server.",
+        "Encryption at rest: the server decrypts data for your signed-in session.",
       ),
     ).toBeNull();
   });

@@ -489,7 +489,7 @@ const APPS: AppMetadata[] = [
     defaultName: "Password Manager",
     descKey: "apps.passwordManagerDesc",
     defaultDesc:
-      "Securely store and manage passwords with AES-256 zero-knowledge encryption.",
+      "Securely store and manage passwords with AES-256 encryption at rest.",
     categories: ["All", "Security", "Utility"],
     availability: "web-and-desktop",
     icon: <KeyRound className="w-8 h-8 text-cyan-500" />,

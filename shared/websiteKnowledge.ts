@@ -17,7 +17,7 @@ When users ask what they can do on OxygenLow.com, ask about the website or platf
 ### 1. Overview & Platform Identity
 - **Platform Name**: Oxygen Low's Software
 - **Official Website**: https://oxygenlow.com
-- **Core Purpose**: A modern, privacy-focused platform offering a versatile suite of web and desktop productivity tools, developer utilities, multi-model AI assistants, classic and retro games, zero-knowledge encrypted cloud storage, and web security solutions.
+- **Core Purpose**: A modern, privacy-focused platform offering a versatile suite of web and desktop productivity tools, developer utilities, multi-model AI assistants, classic and retro games, AES-256 encrypted-at-rest cloud storage, and web security solutions.
 
 ### 2. Applications & Productivity Tools (/apps)
 - **AI Chatbot** (/apps/chatbot):
@@ -26,7 +26,7 @@ When users ask what they can do on OxygenLow.com, ask about the website or platf
   - Step-by-Step Reasoning Mode: inspect the model's internal thought process and analysis.
   - Code & Document Artifacts: interactive sidebar to view, syntax-highlight, copy, and download generated code and documents.
   - Custom Roleplay & Universes: chat with custom character personas and fictional universes with RPG attributes and backstories.
-  - Zero-Knowledge Chat Encryption: optionally encrypt chat history client-side with a master password.
+  - Chat Encryption at Rest: optionally protect chat history with AES-256-GCM. The server encrypts and decrypts it for your signed-in session, with no separate password or master-key unlock.
 - **Base64 Encoder/Decoder** (/apps/base64-encoder):
   - Fast client-side tool to encode and decode text strings and binary data to/from Base64 directly in the browser.
 - **JSON Formatter & Validator** (/apps/json-formatter):
@@ -40,10 +40,10 @@ When users ask what they can do on OxygenLow.com, ask about the website or platf
 - **QR Code Generator** (/apps/qrcode-generator):
   - Generate customized high-resolution QR codes for websites, plain text, Wi-Fi networks, and contact cards with instant PNG/vector download.
 - **Data Save** (/apps/data-save):
-  - Securely store, organize, and manage encrypted data snippets, custom key-value pairs, and notes with client-side zero-knowledge encryption.
+  - Securely store, organize, and manage encrypted data snippets, custom key-value pairs, and notes with AES-256 encryption at rest. The server handles encryption and decryption for the signed-in account.
 - **Password Manager** (/apps/password-manager):
-  - Zero-knowledge AES-256 encrypted vault to securely store and organize passwords, accounts, and credentials protected by a master key.
-  - Desktop-only quick-access overlay: toggle it on in the vault to get a floating panel (default Ctrl+Shift+L, configurable) with sign-in, key unlock, copy buttons for passwords and live 2FA codes, a "Saved to this site" filter, and quick save.
+  - AES-256 encrypted-at-rest vault to securely store and organize passwords, accounts, and credentials. A signed-in session is enough to read and write vault entries; no separate master-key unlock is needed.
+  - Desktop-only quick-access overlay: toggle it on in the vault to get a floating panel (default Ctrl+Shift+L, configurable) with sign-in, copy buttons for passwords and live 2FA codes, a "Saved to this site" filter, and quick save.
 - **Web Defender** (/apps/webdefender):
   - Website and API security suite providing DDoS protection, bot mitigation, IP filtering, threat intelligence, and rate limiting middleware SDK (@oxygenlow/defender).
 - **Public Assets & Characters** (/apps/public-assets & /apps/public-characters):
@@ -68,13 +68,14 @@ When users ask what they can do on OxygenLow.com, ask about the website or platf
 - **Word Search** (/games/wordsearch): Word search puzzle with generated grids across various categories.
 
 ### 4. Cloud Storage & Privacy (/storage)
-- **Encrypted Cloud Storage**: Upload, manage, preview, and download files (images, audio, video, documents, code) with end-to-end zero-knowledge client encryption powered by the user's master key.
+- **Cloud Storage**: Upload, manage, preview, and download files (images, audio, video, documents, code) in account-scoped cloud storage.
+- **Encrypted App Data**: Supported sensitive app categories can use AES-256 encryption at rest. The server encrypts and decrypts data for the signed-in account; this is not zero-knowledge or end-to-end encryption.
 
-### 5. Security & Zero-Knowledge Architecture (/security)
-- **Zero-Knowledge Encryption Master Key**: Client-derived encryption key that never leaves the browser in plaintext; encrypts passwords, storage files, chatbot conversations, and data snippets.
-- **Per-Category Encryption Locks**: Independent locks and protections for Chatbot, Password Manager, Storage, and Data Save.
-- **Automatic Master Key Locking**: Automatic master key locking after 30 minutes of inactivity to protect sensitive data.
-- **Recovery Keys**: Secure master key export and recovery phrase backup.
+### 5. Security & Encryption at Rest (/security)
+- **Server-Managed AES-256 Encryption**: Characters, data saves, chatbot conversations, and password vaults use per-account data-encryption keys wrapped with a server-held secret.
+- **Signed-In Access**: Being authenticated is enough to read and write encrypted data; there is no separate password or master-key unlock step.
+- **Per-Category Controls**: Enable or disable encryption independently for Characters, Data Save, Chatbot, and Password Vault data.
+- **Important Security Tradeoff**: This is encryption at rest, not zero-knowledge encryption. The service can access plaintext when operating, securing, or supporting the service, and a stolen account session may expose decrypted data.
 
 ### 6. Custom Characters & Roleplay Studio (/characters)
 - Create rich AI character personas, custom races/species, and fictional universes.

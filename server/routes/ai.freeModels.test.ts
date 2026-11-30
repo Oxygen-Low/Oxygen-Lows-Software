@@ -60,12 +60,14 @@ describe("AI Router - Free Models API and Proxy", () => {
     expect(json.models["deepseek/deepseek-v4.1-flash"].rateDisplay).toBeDefined();
     expect(json.models["openai/gpt-6-luna"].rateDisplay).toBeDefined();
     expect(json.models["openai/gpt-oss-20b"].rateDisplay).toBeDefined();
-    expect(json.models["gemma-4-E4B-it"]).toBeDefined();
-    expect(json.models["gemma-4-E4B-it"].rateDisplay).toBe("0 pts");
-    expect(json.models["gemma-4-E4B-it"].name).toBe("Backup Free Model");
-    expect(json.models["koboldcpp/qwen3-coder-next"]).toBeDefined();
-    expect(json.models["koboldcpp/qwen3-coder-next"].rateDisplay).toBe("0 pts");
-    expect(json.models["koboldcpp/qwen3-coder-next"].name).toBe("Backup Best");
+    expect(json.models["stealth/glyph-cluster"]).toBeDefined();
+    expect(json.models["stealth/glyph-cluster"].rateDisplay).toBe("0 pts");
+    expect(json.models["stealth/glyph-cluster"].name).toBe("Free");
+    expect(json.models["stealth/glyph-cluster"].provider).toBe("pollinations");
+    expect(json.models["Qwen/Qwen3.6-35B-A3B"]).toBeDefined();
+    expect(json.models["Qwen/Qwen3.6-35B-A3B"].rateDisplay).toBe("0 pts");
+    expect(json.models["Qwen/Qwen3.6-35B-A3B"].name).toBe("Horde Model");
+    expect(json.models["Qwen/Qwen3.6-35B-A3B"].provider).toBe("horde");
   });
 
   it("POST /proxy rejects unauthenticated access to free models", async () => {
@@ -194,7 +196,7 @@ describe("AI Router - Free Models API and Proxy", () => {
     expect(json.error).toContain("split between 2 accounts on this IP");
   });
 
-  it("POST /proxy routes Backup Free Model (gemma-4-E4B-it) via AI Horde instead of Pollinations without consuming points", async () => {
+  it("POST /proxy routes Horde Model (Qwen/Qwen3.6-35B-A3B) via AI Horde instead of Pollinations without consuming points", async () => {
     let pollinationsCalled = false;
     let hordeCalled = false;
     let requestedHordeModel = "";
@@ -235,52 +237,44 @@ describe("AI Router - Free Models API and Proxy", () => {
         "x-forwarded-for": ip,
       },
       body: JSON.stringify({
-        model: "gemma-4-E4B-it",
+        model: "Qwen/Qwen3.6-35B-A3B",
         category: "free",
-        messages: [{ role: "user", content: "Hello from backup model" }],
+        messages: [{ role: "user", content: "Hello from horde model" }],
       }),
     });
 
     expect(res.status).toBe(200);
     expect(pollinationsCalled).toBe(false);
     expect(hordeCalled).toBe(true);
-    expect(requestedHordeModel).toBe("koboldcpp/gemma-4-E4B-it");
+    expect(requestedHordeModel).toBe("Qwen/Qwen3.6-35B-A3B");
 
     // Points should not have increased
     const pointsAfter = getUserDailyPointsUsage(mockUser.id);
     expect(pointsAfter).toBe(pointsBefore);
   });
 
-  it("POST /proxy routes Backup Best (koboldcpp/qwen3-coder-next) via AI Horde without consuming points", async () => {
+  it("POST /proxy returns a friendly busy message for Free (stealth/glyph-cluster) when Pollinations rate limits", async () => {
     let pollinationsCalled = false;
     let hordeCalled = false;
-    let requestedHordeModel = "";
 
     const originalFetch = globalThis.fetch;
     globalThis.fetch = vi.fn().mockImplementation(async (url: any, opts: any) => {
       const urlStr = String(url);
       if (isHostnameForUrl(urlStr, "pollinations.ai")) {
         pollinationsCalled = true;
-        return new Response(JSON.stringify({ choices: [{ message: { content: "Polli response" } }] }));
+        return new Response(
+          JSON.stringify({ error: { message: "Too many requests. 8 rpm limit exceeded." } }),
+          { status: 429, headers: { "Content-Type": "application/json" } },
+        );
       }
       if (isHostnameForUrl(urlStr, "stablehorde.net")) {
         hordeCalled = true;
-        try {
-          const body = JSON.parse(opts?.body || "{}");
-          requestedHordeModel = body.model;
-        } catch {}
-        return new Response(
-          JSON.stringify({
-            choices: [{ message: { role: "assistant", content: "Response from Qwen3 Coder Next." } }],
-          }),
-          { status: 200, headers: { "Content-Type": "application/json" } },
-        );
       }
       return originalFetch(url, opts);
     });
 
     try {
-      const ip = "100.200.50.15";
+      const ip = "100.200.50.16";
       const res = await aiRouter.request("/proxy", {
         method: "POST",
         headers: {
@@ -289,16 +283,19 @@ describe("AI Router - Free Models API and Proxy", () => {
           "x-forwarded-for": ip,
         },
         body: JSON.stringify({
-          model: "koboldcpp/qwen3-coder-next",
+          model: "stealth/glyph-cluster",
           category: "free",
-          messages: [{ role: "user", content: "Write quick code" }],
+          messages: [{ role: "user", content: "Hello free model" }],
         }),
       });
 
-      expect(res.status).toBe(200);
-      expect(pollinationsCalled).toBe(false);
-      expect(hordeCalled).toBe(true);
-      expect(requestedHordeModel).toBe("koboldcpp/qwen3-coder-next");
+      expect(res.status).toBe(429);
+      const json = await res.json();
+      expect(json.error).toBe(
+        "Too many users are using this model, please wait then try again.",
+      );
+      expect(pollinationsCalled).toBe(true);
+      expect(hordeCalled).toBe(false);
     } finally {
       globalThis.fetch = originalFetch;
     }

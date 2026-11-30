@@ -520,11 +520,11 @@ export const SEO_ROUTES: Record<string, RouteSeoData> = {
     path: "/apps/data-save",
     title: "Data Save - Oxygen Low's Software",
     description:
-      "Securely store, organize, and manage encrypted data snippets, notes, and custom key-value pairs with client-side encryption.",
+      "Securely store, organize, and manage data snippets, notes, and custom key-value pairs with AES-256 encryption at rest and convenient signed-in access.",
     canonicalPath: "/apps/data-save",
     h1: "Encrypted Data Save",
     h2: [
-      "Zero-Knowledge Client Encryption",
+      "AES-256 Encryption at Rest",
       "Encrypted Note Storage",
       "Key-Value Snippet Manager",
     ],
@@ -532,7 +532,7 @@ export const SEO_ROUTES: Record<string, RouteSeoData> = {
       "data storage",
       "encrypted notes",
       "secure snippet manager",
-      "zero-knowledge encryption",
+      "AES-256 encryption at rest",
       "cloud data save",
     ],
     ogType: "website",

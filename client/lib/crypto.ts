@@ -1,4 +1,5 @@
 import { db, supabase } from "@/lib/db";
+import { getLocalSession } from "./localSession";
 import {
   clearCategoryDataKeyCache,
   decryptCategoryField,
@@ -960,6 +961,11 @@ export async function loadCategoryEncryptionSettings(
  */
 export function isCategoryLocked(category: EncryptionCategory): boolean {
   if (!isCategoryEncryptionEnabled(category)) {
+    return false;
+  }
+  // Server-managed encryption: a valid account session is enough to decrypt.
+  // A local master key is only needed for offline/legacy operation.
+  if (getLocalSession()?.access_token) {
     return false;
   }
   return getActiveMasterKey() === null;

@@ -456,6 +456,8 @@ export const en = {
       'Provider "{provider}" is not configured with an API key. Please add an API key in Models or Account settings.',
     chatbotMasterKeyLocked:
       "Your Master Key is locked. Please unlock it in Account or Models settings to use configured API keys.",
+    chatbotModelBusy:
+      "Too many users are using this model, please wait then try again.",
     defaultModelFallbackWarning:
       "The main default model (Pollinations GPT-6 Luna) is currently unavailable (rate limited). Falling back to AI Horde ({model}). Quality may be decreased.",
     defaultModelFallbackNotice:
@@ -620,7 +622,7 @@ export const en = {
     webDefenderIpBadge: "Single IP",
     passwordManagerTitle: "Password Manager",
     passwordManagerDesc:
-      "Securely store and manage passwords with AES-256 zero-knowledge encryption.",
+      "Securely store and manage passwords with AES-256 encryption at rest.",
     gameLibraryTitle: "Game Library",
     gameLibraryDesc: "Launch and track your PC games across all platforms.",
     threeDBackgroundTitle: "3D Background",
@@ -1604,18 +1606,19 @@ export const en = {
   security: {
     title: "Security & Data Encryption",
     subtitle:
-      "Manage zero-knowledge password encryption and protect your private data.",
-    passwordEncryptionTitle: "Zero-Knowledge Password Encryption",
+      "Manage AES-256 data encryption and protect your private data.",
+    passwordEncryptionTitle: "Password Encryption",
     passwordEncryptionDesc:
-      "Your private data is secured with client-side AES-256 encryption derived directly from your password. Your password and plaintext data never touch the server, except when you deliberately use an encrypted API access grant, which lets the server unwrap the selected category key and decrypt that data to serve the request.",
-    masterKeyTitle: "Zero-Knowledge Password Encryption",
+      "Your private data is protected with AES-256 encryption at rest. Being signed in is all you need — the server decrypts data on your behalf.",
+    masterKeyTitle: "Password Encryption",
     masterKeyDesc:
-      "Your private data is secured with client-side AES-256 encryption derived directly from your password. Your password and plaintext data never touch the server, except when you deliberately use an encrypted API access grant, which lets the server unwrap the selected category key and decrypt that data to serve the request.",
+      "Your private data is protected with AES-256 encryption at rest. Being signed in is all you need — the server decrypts data on your behalf.",
     keyActiveBadge: "Encryption Active",
-    keyNotSetBadge: "Session Locked",
+    encryptionAtRestBadge: "Encrypted at Rest",
+    keyNotSetBadge: "Sign In Required",
     activeSessionProtected: "Active Session Protected",
     encryptionActiveDesc:
-      "Zero-knowledge encryption is active. Your data is encrypted and decrypted in memory using your password-derived 256-bit AES key.",
+      "Encryption at rest is active. The server encrypts and decrypts data for your signed-in session.",
     lockSession: "Lock Session",
     sessionLockedToast:
       "Session locked and encryption key cleared from memory",
@@ -1646,10 +1649,10 @@ export const en = {
     formatBase58: "Base58",
     formatWords: "Passphrase Words",
     clientSideNotice:
-      "Zero-Knowledge: Your encryption key is derived from your password in your browser and is never sent to any server.",
+      "Encryption at rest: the server decrypts data for your signed-in session.",
     encryptionSettingsTitle: "Protected Data Categories",
     encryptionSettingsDesc:
-      "Toggle client-side AES-256 encryption for each data category. When enabled, data is encrypted with your password key before storage.",
+      "Choose which data categories are encrypted at rest. The server encrypts and decrypts these categories for you while you are signed in.",
     charactersUniverses: "Characters and Universes",
     charactersUniversesDesc:
       "Encrypt character bios, appearances, personalities, private notes, and universe lore.",
@@ -1690,7 +1693,7 @@ export const en = {
       "No valid 256-bit masterkey found in the uploaded file.",
     readKeyFileError: "Failed to read .key file.",
     masterKeyRequiredToChange:
-      "Your session is currently locked. Unlock your session with your password to change encryption settings.",
+      "Sign in to change encryption settings.",
     masterKeyRequiredNotice:
       "Your session is currently locked. Enter your password above to modify encryption settings.",
     rotateKeyConfirm:
@@ -1708,13 +1711,13 @@ export const en = {
     invalidPasswordError: "Invalid password or key derivation failed",
     changePasswordTitle: "Change Password",
     changePasswordDesc:
-      "Update your account password and re-encrypt all stored data with your new password-derived key.",
+      "Update your account password. Your encrypted data stays accessible because data keys are managed by the server.",
     currentPassword: "Current Password",
     newPassword: "New Password",
     confirmNewPassword: "Confirm New Password",
     changePasswordBtn: "Change Password",
     passwordChangedToast:
-      "Password changed and data re-encrypted successfully!",
+      "Password changed successfully. Your encrypted data remains accessible.",
     migrateFromMasterKeyTitle: "Migrate Data from Previous Masterkey",
     migrateFromMasterKeyDesc:
       "If you have encrypted data from an earlier version that used a standalone masterkey, re-encrypt it to use your current account password.",
@@ -1802,7 +1805,7 @@ export const en = {
     encryptedApiNoPasswordsWarning:
       "Password Vault access is not available through encrypted API tokens. Only Characters, Data Save, and Chatbot data can be selected.",
     encryptedApiLocked:
-      "Unlock your encryption session above to create and manage encrypted API access keys.",
+      "Sign in to create and manage encrypted API access keys.",
     encryptedApiName: "Key name",
     encryptedApiNamePlaceholder: "e.g. My desktop app",
     encryptedApiExpiry: "Expires at",
@@ -1843,6 +1846,7 @@ export const en = {
       "The access key could not be created securely. Please try again.",
     encryptedApiErrorWrappedKeys:
       "The encryption key could not be prepared. Please try again.",
+    encryptedApiErrorNotEncrypted: "Enable encryption for every selected category first.",
     encryptedApiNameRequired: "Enter a name for this access key.",
     encryptedApiCategoryRequired: "Select at least one data category.",
     encryptedApiExpiryRequired: "Choose an expiry date in the future.",
@@ -1900,9 +1904,10 @@ export const en = {
       "Update the password details. All data is encrypted before saving.",
     encryptionRequiredTitle: "Encryption Required",
     encryptionRequiredDesc:
-      "Password Manager requires AES-256 masterkey encryption to protect your passwords. Your key never leaves your browser.",
+      "Protect your passwords with AES-256 encryption at rest. Once enabled, your signed-in session can access the vault without another password prompt.",
     enableEncryptionButton: "Enable Password Encryption",
     encryptionEnabledToast: "Password encryption enabled",
+    encryptionEnableError: "Failed to enable password encryption",
     generator: "Password Generator",
     genModeRandom: "Random",
     genModePassphrase: "Passphrase",
@@ -1931,7 +1936,7 @@ export const en = {
   },
   passwordExtension: {
     title: "Password Manager",
-    subtitle: "Zero-knowledge · AES-256-GCM",
+    subtitle: "Encrypted at rest · AES-256-GCM",
     launcherLabel: "Open Password Manager overlay",
     launcherTitle: "Password Manager ({shortcut})",
     cardTitle: "Quick Access Overlay",
@@ -1952,7 +1957,7 @@ export const en = {
     turnOffOverlay: "Turn off overlay",
     signInTitle: "Sign in",
     signInDesc:
-      "Sign in to unlock your vault. Your password never leaves this device.",
+      "Sign in to access your encrypted vault. No separate vault password or master key is needed.",
     loginIdentifier: "Username or email",
     password: "Password",
     signInButton: "Sign in",
@@ -1972,7 +1977,7 @@ export const en = {
     invalidKeyError: "That password did not unlock your vault.",
     unlockError: "Could not unlock vault",
     unlockedToast: "Vault unlocked",
-    lockedToast: "Vault locked",
+    lockedToast: "Vault hidden",
     autoLockedToast: "Vault locked after inactivity",
     lockNow: "Lock now",
     setupTitle: "Encryption required",

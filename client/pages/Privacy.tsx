@@ -4,7 +4,7 @@ import { Layout } from "@/components/Layout";
 import { useTranslation } from "@/contexts/LanguageContext";
 import { usePageTitle } from "@/hooks/usePageTitle";
 
-const LAST_UPDATED = "13 September 2026";
+const LAST_UPDATED = "30 November 2026";
 const CONTACT_EMAIL = "support@oxygenlow.com";
 const OPERATOR = "Oxygen Low's Software";
 const SITE_URL = "https://oxygenlow.com";
@@ -290,14 +290,19 @@ export default function Privacy() {
 
             <div>
               <p className="font-semibold text-foreground">
-                2.13 Client-Side Encrypted Data
+                2.13 Encrypted Data at Rest
               </p>
               <P>
                 Certain data, including characters, data saves, chatbot
-                sessions, and passwords, are encrypted
-                client-side using AES-256-GCM before transmission. We host the
-                encrypted ciphertext but we cannot read, decrypt, or access the
-                underlying data.
+                sessions, and passwords, is encrypted at rest using AES-256-GCM.
+                Encryption and decryption happen on our servers using per-account
+                data keys that are wrapped with a server-held secret. Because the
+                service holds the keys needed to decrypt this data, it is not
+                zero-knowledge: we can access the plaintext when required to
+                operate the service, and a compromised account session could be
+                used to read your decrypted data. We do not use this access for
+                any purpose other than providing, securing, and supporting the
+                service.
               </P>
             </div>
           </div>

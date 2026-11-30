@@ -62,7 +62,7 @@ describe("EncryptionRequiredPrompt Component", () => {
     expect(screen.getByText("Decryption Required")).toBeDefined();
     expect(screen.getByText("My Characters")).toBeDefined();
     expect(screen.getByText("AES-256-GCM")).toBeDefined();
-    expect(screen.getByText("Zero-Knowledge")).toBeDefined();
+    expect(screen.getByText("Encrypted at Rest")).toBeDefined();
     expect(screen.getByText("Go to Security")).toBeDefined();
   });
 
@@ -135,7 +135,7 @@ describe("EncryptionRequiredPrompt Component", () => {
     });
   });
 
-  it("shows zero-knowledge footer notice", () => {
+  it("shows the encryption-at-rest footer notice", () => {
     render(
       <MemoryRouter>
         <EncryptionRequiredPrompt category="passwords" returnTo="/passwords" />
@@ -143,7 +143,7 @@ describe("EncryptionRequiredPrompt Component", () => {
     );
 
     expect(
-      screen.getByText(/Your encryption key is derived from your password/i),
+      screen.getByText(/the server decrypts data for your signed-in session/i),
     ).toBeDefined();
   });
 });

@@ -54,17 +54,11 @@ describe("formatModelLabel", () => {
     expect(formatModelLabel("horde", "Writing")).toBe(
       "Writing - aphrodite/TheDrummer/Behemoth-X-123B-v2.1",
     );
-    expect(formatModelLabel("horde", "gemma-4-E4B-it")).toBe(
-      "Backup Free Model - gemma-4-E4B-it",
+    expect(formatModelLabel("horde", "Qwen/Qwen3.6-35B-A3B")).toBe(
+      "Horde Model - Qwen/Qwen3.6-35B-A3B",
     );
-    expect(formatModelLabel("horde", "Backup Free Model")).toBe(
-      "Backup Free Model - gemma-4-E4B-it",
-    );
-    expect(formatModelLabel("horde", "Backup Best")).toBe(
-      "Backup Best - koboldcpp/qwen3-coder-next",
-    );
-    expect(formatModelLabel("horde", "koboldcpp/qwen3-coder-next")).toBe(
-      "Backup Best - koboldcpp/qwen3-coder-next",
+    expect(formatModelLabel("horde", "Horde Model")).toBe(
+      "Horde Model - Qwen/Qwen3.6-35B-A3B",
     );
     expect(formatModelLabel("horde", "UnknownModel")).toBe(
       "AI Horde - UnknownModel",

@@ -74,9 +74,7 @@ import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { CodeHighlighter } from "@/components/ui/CodeHighlighter";
 import { formatModelLabel, parseAiProxyError } from "@/utils/aiUtils";
-import { EncryptionRequiredPrompt } from "@/components/EncryptionRequiredPrompt";
 import {
-  isCategoryLocked,
   isCategoryEncryptionEnabled,
   getActiveMasterKey,
   encryptChatData,
@@ -1144,7 +1142,6 @@ export function ChatbotApp() {
     researchAgentDefaultModel,
     freeUsage,
     refreshFreeUsage,
-    hordeStatus,
   } = useAiModels();
   const { models: localLlamaModels } = useLocalLlamaModels();
   const models: Model[] = [...baseModels, ...localLlamaModels];
@@ -1158,19 +1155,12 @@ export function ChatbotApp() {
   const [activeChildren, setActiveChildren] = useState<Record<string, string>>(
     {},
   );
-  const [encryptionLocked, setEncryptionLocked] = useState(() =>
-    isCategoryLocked("chatbot"),
-  );
 
   useEffect(() => {
     if (pollinationsApiKey) {
       setGateKeyInput(pollinationsApiKey);
     }
   }, [pollinationsApiKey]);
-
-  useEffect(() => {
-    setEncryptionLocked(isCategoryLocked("chatbot"));
-  }, []);
 
   const activeChildrenRef = useRef(activeChildren);
   useEffect(() => {
@@ -2010,7 +2000,10 @@ export function ChatbotApp() {
           );
         }
       }
-      if (!isDirectKey && session?.access_token) {
+      if (
+        (!isDirectKey || model === "stealth/glyph-cluster") &&
+        session?.access_token
+      ) {
         try {
           const fetchOptions: RequestInit = {
             method: "POST",
@@ -2040,6 +2033,18 @@ export function ChatbotApp() {
               errMsg.includes("Daily token limit reached") ||
               errMsg.includes("Daily limit reached") ||
               lowerErr.includes("free_tier_limit_reached");
+            if (errStatus === 429 && model === "stealth/glyph-cluster") {
+              throw Object.assign(
+                new Error(
+                  t(
+                    "apps.chatbotModelBusy",
+                    undefined,
+                    "Too many users are using this model, please wait then try again.",
+                  ),
+                ),
+                { isModelBusy: true },
+              );
+            }
             if (
               isFreeDailyLimit ||
               (errStatus === 401 && selectedCategory === "free")
@@ -2084,6 +2089,7 @@ export function ChatbotApp() {
           return streamRes;
         } catch (err: any) {
           if (signal.aborted) throw err;
+          if (err?.isModelBusy) throw err;
           if (
             err?.message?.includes("Daily token limit reached") ||
             err?.message?.includes("Daily limit reached") ||
@@ -2146,6 +2152,16 @@ export function ChatbotApp() {
           err?.statusCode === 402 ||
           err?.message?.includes("402");
         const is400 = err?.statusCode === 400;
+
+        if (model === "stealth/glyph-cluster" && isRateLimit) {
+          throw new Error(
+            t(
+              "apps.chatbotModelBusy",
+              undefined,
+              "Too many users are using this model, please wait then try again.",
+            ),
+          );
+        }
 
         if (is401 || is404 || isRateLimit || is402 || is400) {
           const fallbackReason: "rate_limit" | "not_found" | "auth_required" = is401
@@ -3430,19 +3446,6 @@ export function ChatbotApp() {
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [allMessages, messages, isTyping, handleRegenerate]);
 
-  if (encryptionLocked) {
-    return (
-      <div className="min-h-[500px] flex items-center justify-center p-4">
-        <EncryptionRequiredPrompt
-          category="chatbot"
-          returnTo="/apps?app=chatbot"
-          onUnlocked={() => setEncryptionLocked(false)}
-          categoryLabel="Chatbot Chats"
-        />
-      </div>
-    );
-  }
-
   if (isKeyLoading) {
     return (
       <div className="relative min-h-[calc(100vh-61px)] sm:min-h-[calc(100vh-73px)] w-full flex items-center justify-center p-4 bg-slate-950 text-white overflow-hidden">
@@ -4383,17 +4386,10 @@ export function ChatbotApp() {
                               const isCurrentSelected =
                                 selectedModel === m.model_id &&
                                 selectedCategory === "free";
-                              const hordeInfo = hordeStatus?.[m.model_id] || hordeStatus?.[m.name || ""];
-                              const isNoWorkers =
-                                m.provider === "horde" &&
-                                (m.model_id === "koboldcpp/qwen3-coder-next" || m.name === "Backup Best") &&
-                                (!hordeInfo || hordeInfo.workers <= 0);
                               return (
                                 <button
                                   key={`free-${m.model_id}`}
-                                  disabled={isNoWorkers}
                                   onClick={() => {
-                                    if (isNoWorkers) return;
                                     setSelectedModel(m.model_id);
                                     setSelectedCategory("free");
                                     setModelDropdownOpen(false);
@@ -4401,22 +4397,11 @@ export function ChatbotApp() {
                                   className={cn(
                                     "w-full text-left px-3 py-2 rounded-lg hover:bg-white/5 transition-colors group relative",
                                     isCurrentSelected ? "bg-white/5" : "",
-                                    isNoWorkers ? "opacity-40 cursor-not-allowed hover:bg-transparent" : "",
                                   )}
-                                  title={isNoWorkers ? t("account.noWorkersServing", undefined, "No workers are currently serving this model") : undefined}
                                 >
                                   <div className="flex items-center justify-between">
-                                    <div className={cn("text-sm font-medium", isNoWorkers ? "text-slate-400" : "text-white")}>
-                                      {m.name === "Backup Free Model"
-                                        ? t("account.backupFreeModel", undefined, m.name)
-                                        : m.name === "Backup Best"
-                                          ? t("account.backupBest", undefined, m.name)
-                                          : m.name || m.model_id}
-                                      {isNoWorkers && (
-                                        <span className="ml-2 text-[10px] text-amber-400/90 font-mono font-normal">
-                                          ({t("account.noWorkers", undefined, "0 workers")})
-                                        </span>
-                                      )}
+                                    <div className="text-sm font-medium text-white">
+                                      {m.name || m.model_id}
                                     </div>
                                     {usageInfo && m.provider !== "horde" && (
                                       <span className="text-[10px] text-blue-300 font-mono">

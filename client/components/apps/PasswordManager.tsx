@@ -68,21 +68,18 @@ import { db, supabase } from "@/lib/db";
 import { toast } from "sonner";
 import { useAuth } from "@/hooks/useAuth";
 import { useTranslation } from "@/contexts/LanguageContext";
-import { EncryptionRequiredPrompt } from "@/components/EncryptionRequiredPrompt";
 import { PasswordExtensionCard } from "@/components/password-extension/PasswordExtensionCard";
 import { PASSWORD_EXTENSION_CHANGE_EVENT } from "@/lib/passwordExtension";
 import {
-  isCategoryLocked,
   isCategoryEncryptionEnabled,
   getActiveMasterKey,
-  generateAes256Key,
-  setActiveMasterKey,
   setCategoryEncryptionEnabled,
   persistCategoryEncryptionSettings,
   encryptPasswordData,
   decryptPasswordData,
   type PasswordData,
 } from "@/lib/crypto";
+import { setServerCategoryEncryption } from "@/lib/serverEncryption";
 import {
   generateTotp,
   getTotpTimeRemaining,
@@ -1119,7 +1116,7 @@ function EncryptionRequiredBanner({ onEnable }: { onEnable: () => void }) {
               {t(
                 "passwords.encryptionRequiredDesc",
                 undefined,
-                "Password Manager requires AES-256 masterkey encryption to protect your passwords. Your key never leaves your browser.",
+                "Protect your passwords with AES-256 encryption at rest. Once enabled, your signed-in session can access the vault without another password prompt.",
               )}
             </CardDescription>
           </div>
@@ -1134,7 +1131,7 @@ function EncryptionRequiredBanner({ onEnable }: { onEnable: () => void }) {
               variant="outline"
               className="bg-cyan-500/10 text-cyan-400 border-cyan-500/30 text-[11px]"
             >
-              Zero-Knowledge
+              {t("security.encryptionAtRestBadge", undefined, "Encrypted at Rest")}
             </Badge>
           </div>
         </CardHeader>
@@ -1154,7 +1151,7 @@ function EncryptionRequiredBanner({ onEnable }: { onEnable: () => void }) {
             {t(
               "security.clientSideNotice",
               undefined,
-              "Zero-Knowledge: Your masterkey is held only in your browser session and is never sent to any server.",
+              "Encryption at rest: the server decrypts your vault for your signed-in session.",
             )}
           </p>
         </CardContent>
@@ -1170,9 +1167,6 @@ export function PasswordManagerApp() {
   const { t } = useTranslation();
   const [encryptionEnabled, setEncryptionEnabled] = useState(() =>
     isCategoryEncryptionEnabled("passwords"),
-  );
-  const [encryptionLocked, setEncryptionLocked] = useState(() =>
-    isCategoryLocked("passwords"),
   );
   const [passwords, setPasswords] = useState<PasswordRecord[]>([]);
   const [fetching, setFetching] = useState(true);
@@ -1209,7 +1203,6 @@ export function PasswordManagerApp() {
 
   const refreshEncryptionState = useCallback(() => {
     setEncryptionEnabled(isCategoryEncryptionEnabled("passwords"));
-    setEncryptionLocked(isCategoryLocked("passwords"));
   }, []);
 
   const fetchData = useCallback(async () => {
@@ -1241,15 +1234,12 @@ export function PasswordManagerApp() {
     refreshEncryptionState();
   }, [refreshEncryptionState]);
 
-  // The quick-access overlay can lock the vault at any time (auto-lock or the
-  // explicit lock button). Reflect that here so decrypted rows never linger.
+  // The quick-access overlay can hide the vault at any time. Hide decrypted
+  // rows here as well so they never linger on screen.
   useEffect(() => {
     const onVaultStateChange = () => {
       refreshEncryptionState();
-      if (isCategoryLocked("passwords")) {
-        setPasswords([]);
-        setRevealedIds({});
-      }
+      setRevealedIds({});
     };
     window.addEventListener(
       PASSWORD_EXTENSION_CHANGE_EVENT,
@@ -1263,38 +1253,44 @@ export function PasswordManagerApp() {
   }, [refreshEncryptionState]);
 
   useEffect(() => {
-    if (encryptionEnabled && !encryptionLocked) {
+    if (encryptionEnabled) {
       fetchData();
     } else {
       setFetching(false);
     }
-  }, [encryptionEnabled, encryptionLocked, fetchData]);
+  }, [encryptionEnabled, fetchData]);
 
   const handleEnableEncryption = useCallback(async () => {
-    let key = getActiveMasterKey();
-    if (!key) {
-      key = generateAes256Key();
-      setActiveMasterKey(key);
-    }
-    setCategoryEncryptionEnabled("passwords", true);
-    if (session?.user?.id) {
-      void persistCategoryEncryptionSettings(session.user.id, {
-        passwords: true,
-      }).catch((err) =>
-        console.error("Failed to save password encryption setting:", err),
+    try {
+      await setServerCategoryEncryption("passwords", true);
+      setCategoryEncryptionEnabled("passwords", true);
+      if (session?.user?.id) {
+        void persistCategoryEncryptionSettings(session.user.id, {
+          passwords: true,
+        }).catch((err) =>
+          console.error("Failed to save password encryption setting:", err),
+        );
+      }
+      setEncryptionEnabled(true);
+      toast.success(
+        t(
+          "passwords.encryptionEnabledToast",
+          undefined,
+          "Password encryption enabled",
+        ),
+      );
+      setTimeout(() => fetchData(), 100);
+    } catch (err: any) {
+      toast.error(
+        err?.message ||
+          t(
+            "passwords.encryptionEnableError",
+            undefined,
+            "Failed to enable password encryption",
+          ),
       );
     }
-    setEncryptionEnabled(true);
-    setEncryptionLocked(false);
-    toast.success(
-      t(
-        "passwords.encryptionEnabledToast",
-        undefined,
-        "Password encryption enabled",
-      ),
-    );
-    setTimeout(() => fetchData(), 100);
-  }, [fetchData, t]);
+  }, [fetchData, t, session?.user?.id]);
 
   const filtered = useMemo(() => {
     let list = passwords.filter((p) => {
@@ -1364,13 +1360,7 @@ export function PasswordManagerApp() {
       return;
     }
     if (!session?.user?.id) return;
-    if (isCategoryEncryptionEnabled("passwords") && !getActiveMasterKey()) {
-      refreshEncryptionState();
-      toast.error(
-        t("passwords.encryptionRequiredTitle", undefined, "Encryption Required"),
-      );
-      return;
-    }
+    // Server-managed encryption only needs an authenticated session.
     setSaving(true);
     try {
       const key = getActiveMasterKey();
@@ -1444,13 +1434,7 @@ export function PasswordManagerApp() {
       );
       return;
     }
-    if (isCategoryEncryptionEnabled("passwords") && !getActiveMasterKey()) {
-      refreshEncryptionState();
-      toast.error(
-        t("passwords.encryptionRequiredTitle", undefined, "Encryption Required"),
-      );
-      return;
-    }
+    // Server-managed encryption only needs an authenticated session.
     setEditSaving(true);
     try {
       const key = getActiveMasterKey();
@@ -1557,17 +1541,6 @@ export function PasswordManagerApp() {
         </div>
         <EncryptionRequiredBanner onEnable={handleEnableEncryption} />
       </div>
-    );
-  if (encryptionLocked)
-    return (
-      <EncryptionRequiredPrompt
-        category="passwords"
-        onUnlocked={() => {
-          refreshEncryptionState();
-          fetchData();
-        }}
-        categoryLabel={t("passwords.appTitle", undefined, "Password Manager")}
-      />
     );
 
   return (

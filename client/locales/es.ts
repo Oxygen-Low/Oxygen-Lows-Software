@@ -496,6 +496,8 @@ export const es = {
       'El proveedor "{provider}" no estÃ¡ configurado con una clave API. AÃ±ade una clave API en la configuraciÃ³n de Modelos o Cuenta.',
     chatbotMasterKeyLocked:
       "Tu clave maestra estÃ¡ bloqueada. DesbloquÃ©ala en la configuraciÃ³n de Cuenta o Modelos para usar las claves API configuradas.",
+    chatbotModelBusy:
+      "Demasiados usuarios están usando este modelo; espera un momento e inténtalo de nuevo.",
     defaultModelFallbackWarning:
       "El modelo predeterminado principal (Pollinations GPT-6 Luna) no está disponible actualmente (límite de velocidad). Recurriendo a AI Horde ({model}). La calidad puede verse reducida.",
     defaultModelFallbackNotice:
@@ -655,7 +657,7 @@ export const es = {
     webDefenderIpBadge: "IP individual",
     passwordManagerTitle: "Gestor de ContraseÃ±as",
     passwordManagerDesc:
-      "Almacena y gestiona contraseÃ±as de forma segura con cifrado de conocimiento cero AES-256.",
+      "Almacena y gestiona contraseñas de forma segura con cifrado AES-256 en reposo.",
     gameLibraryTitle: "Biblioteca de juegos",
     gameLibraryDesc: "Lanza y rastrea tus juegos de PC en todas las plataformas.",
     threeDBackgroundTitle: "Fondo 3D",
@@ -1653,12 +1655,13 @@ export const es = {
   security: {
     title: "Seguridad y Cifrado de Datos",
     subtitle:
-      "Gestiona tu clave maestra AES de 256 bits y activa el cifrado de Conocimiento Cero para tus datos privados.",
-    masterKeyTitle: "Clave Maestra AES-256",
+      "Gestiona el cifrado de datos AES-256 y protege tus datos privados.",
+    masterKeyTitle: "Cifrado de datos",
     masterKeyDesc:
-      "Tu clave maestra cifra tus datos privados directamente en tu dispositivo antes de guardarlos en la nube. Nadie mÃ¡s puede leer tus datos sin esta clave.",
+      "Tus datos privados están protegidos con cifrado AES-256 en reposo. Solo necesitas iniciar sesión: el servidor descifra los datos por ti.",
     keyActiveBadge: "Clave Maestra Activa",
-    keyNotSetBadge: "Sin Clave Definida",
+    encryptionAtRestBadge: "Cifrado en reposo",
+    keyNotSetBadge: "Inicio de sesión requerido",
     generateButton: "Generar Clave Maestra",
     copyKey: "Copiar al Portapapeles",
     copied: "Â¡Copiado!",
@@ -1684,10 +1687,10 @@ export const es = {
     formatBase58: "Base58",
     formatWords: "Palabras de Paso",
     clientSideNotice:
-      "Conocimiento Cero: Tu clave de cifrado se deriva de tu contraseÃ±a en tu navegador y nunca se envÃ­a a ningÃºn servidor.",
+      "Cifrado en reposo: el servidor descifra los datos durante tu sesión iniciada.",
     encryptionSettingsTitle: "CategorÃ­as de Datos Protegidas",
     encryptionSettingsDesc:
-      "Activa el cifrado AES-256 en el cliente para cada categorÃ­a. Cuando estÃ¡ habilitado, los datos se cifran con tu clave antes de guardarse.",
+      "Elige qué categorías de datos se cifran en reposo. El servidor las cifra y descifra por ti mientras tengas la sesión iniciada.",
     charactersUniverses: "Personajes y Universos",
     charactersUniversesDesc:
       "Cifra biografÃ­as de personajes, apariencias, personalidades, notas privadas y trasfondo del universo.",
@@ -1727,15 +1730,15 @@ export const es = {
     cannotDisablePasswordsWithRecords:
       "No se puede deshabilitar el cifrado mientras haya contraseÃ±as almacenadas. Por favor, elimina primero todas las contraseÃ±as.",
     masterKeyRequiredToChange:
-      "Tu sesiÃ³n estÃ¡ bloqueada actualmente. Desbloquea tu sesiÃ³n con tu contraseÃ±a arriba para cambiar la configuraciÃ³n de cifrado.",
+      "Inicia sesión para cambiar la configuración de cifrado.",
     masterKeyRequiredNotice:
       "Tu sesiÃ³n estÃ¡ bloqueada actualmente. Introduce tu contraseÃ±a arriba para modificar la configuraciÃ³n de cifrado.",
-    passwordEncryptionTitle: "Cifrado de ContraseÃ±a de Conocimiento Cero",
+    passwordEncryptionTitle: "Cifrado de datos",
     passwordEncryptionDesc:
-      "Tus datos privados están protegidos con cifrado AES-256 en el lado del cliente derivado directamente de tu contraseña. Tu contraseña y los datos en texto plano nunca se envían al servidor, salvo cuando usas deliberadamente una concesión de acceso a la API cifrada, que permite al servidor desenvolver la clave de la categoría seleccionada y descifrar esos datos para atender la solicitud.",
+      "Tus datos privados están protegidos con cifrado AES-256 en reposo. Solo necesitas iniciar sesión: el servidor descifra los datos por ti.",
     activeSessionProtected: "SesiÃ³n Activa Protegida",
     encryptionActiveDesc:
-      "El cifrado de conocimiento cero estÃ¡ activo. Tus datos se cifran y descifran en memoria mediante tu clave AES de 256 bits derivada de tu contraseÃ±a.",
+      "El cifrado en reposo está activo. El servidor cifra y descifra los datos durante tu sesión iniciada.",
     lockSession: "Bloquear SesiÃ³n",
     sessionLockedToast: "SesiÃ³n bloqueada y clave de cifrado eliminada de la memoria",
     masterKeyRequiredToMigrate: "Por favor, introduce o sube tu clave maestra anterior",
@@ -1754,12 +1757,12 @@ export const es = {
     invalidPasswordError: "ContraseÃ±a no vÃ¡lida o fallo en la derivaciÃ³n de clave",
     changePasswordTitle: "Cambiar ContraseÃ±a",
     changePasswordDesc:
-      "Actualiza la contraseÃ±a de tu cuenta y vuelve a cifrar todos los datos almacenados con la clave derivada de tu nueva contraseÃ±a.",
+      "Actualiza tu contraseña de cuenta. Tus datos cifrados siguen accesibles porque el servidor gestiona las claves de datos.",
     currentPassword: "ContraseÃ±a Actual",
     newPassword: "Nueva ContraseÃ±a",
     confirmNewPassword: "Confirmar Nueva ContraseÃ±a",
     changePasswordBtn: "Cambiar ContraseÃ±a",
-    passwordChangedToast: "Â¡ContraseÃ±a cambiada y datos recifrados con Ã©xito!",
+    passwordChangedToast: "Contraseña cambiada correctamente. Tus datos cifrados siguen accesibles.",
     migrateFromMasterKeyTitle: "Migrar Datos de Clave Maestra Anterior",
     migrateFromMasterKeyDesc:
       "Si tienes datos cifrados de una versiÃ³n anterior que usaba una clave maestra independiente, vuelve a cifrarlos para usar la contraseÃ±a actual de tu cuenta.",
@@ -1846,7 +1849,7 @@ export const es = {
     encryptedApiNoPasswordsWarning:
       "El acceso a la caja fuerte de contraseñas no está disponible mediante tokens de API cifrados. Solo puedes seleccionar datos de Personajes, Guardado de datos y Chatbot.",
     encryptedApiLocked:
-      "Desbloquea tu sesión de cifrado arriba para crear y gestionar claves de acceso a la API cifrada.",
+      "Inicia sesión para crear y gestionar claves API cifradas.",
     encryptedApiName: "Nombre de la clave",
     encryptedApiNamePlaceholder: "p. ej., Mi aplicación de escritorio",
     encryptedApiExpiry: "Caduca el",
@@ -1888,6 +1891,7 @@ export const es = {
       "No se pudo crear la clave de acceso de forma segura. Inténtalo de nuevo.",
     encryptedApiErrorWrappedKeys:
       "No se pudo preparar la clave de cifrado. Inténtalo de nuevo.",
+    encryptedApiErrorNotEncrypted: "Activa primero el cifrado en todas las categorías seleccionadas.",
     encryptedApiNameRequired: "Introduce un nombre para esta clave de acceso.",
     encryptedApiCategoryRequired: "Selecciona al menos una categoría de datos.",
     encryptedApiExpiryRequired: "Elige una fecha de caducidad futura.",
@@ -1946,9 +1950,10 @@ export const es = {
       "Actualiza los detalles de la contraseÃ±a. Todos los datos se cifran antes de guardar.",
     encryptionRequiredTitle: "Cifrado Requerido",
     encryptionRequiredDesc:
-      "El Gestor de ContraseÃ±as requiere cifrado de clave maestra AES-256 para proteger tus contraseÃ±as. Tu clave nunca abandona tu navegador.",
+      "Protege tus contraseñas con cifrado AES-256 en reposo. Una vez activado, tu sesión iniciada puede acceder a la bóveda sin otra contraseña.",
     enableEncryptionButton: "Habilitar Cifrado de ContraseÃ±as",
     encryptionEnabledToast: "Cifrado de contraseÃ±as habilitado",
+    encryptionEnableError: "No se pudo activar el cifrado de contraseñas",
     generator: "Generador de ContraseÃ±as",
     genModeRandom: "Aleatorio",
     genModePassphrase: "Frase de contraseÃ±a",
@@ -1977,7 +1982,7 @@ export const es = {
   },
   passwordExtension: {
     title: "Gestor de Contraseñas",
-    subtitle: "Conocimiento cero · AES-256-GCM",
+    subtitle: "Cifrado en reposo · AES-256-GCM",
     launcherLabel: "Abrir el panel del Gestor de Contraseñas",
     launcherTitle: "Gestor de Contraseñas ({shortcut})",
     cardTitle: "Panel de acceso rápido",
@@ -1998,7 +2003,7 @@ export const es = {
     turnOffOverlay: "Desactivar el panel",
     signInTitle: "Iniciar sesión",
     signInDesc:
-      "Inicia sesión para desbloquear tu bóveda. Tu contraseña nunca sale de este dispositivo.",
+      "Inicia sesión para acceder a tu bóveda cifrada. No necesitas otra contraseña de bóveda ni clave maestra.",
     loginIdentifier: "Usuario o correo electrónico",
     password: "Contraseña",
     signInButton: "Iniciar sesión",
@@ -2018,7 +2023,7 @@ export const es = {
     invalidKeyError: "Esa contraseña no desbloqueó tu bóveda.",
     unlockError: "No se pudo desbloquear la bóveda",
     unlockedToast: "Bóveda desbloqueada",
-    lockedToast: "Bóveda bloqueada",
+    lockedToast: "Bóveda oculta",
     autoLockedToast: "Bóveda bloqueada por inactividad",
     lockNow: "Bloquear ahora",
     setupTitle: "Cifrado requerido",

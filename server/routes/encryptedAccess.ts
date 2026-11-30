@@ -27,6 +27,20 @@ import {
   ENCRYPTED_API_DEFAULT_PAGE_SIZE,
   ENCRYPTED_API_MAX_KEY_AGE_MS,
 } from "../../shared/encryptedApi.ts";
+import {
+  SERVER_DATA_CATEGORIES,
+  type ServerDataCategory,
+  isServerDataCategory,
+  categoryHasEncryptedRows,
+  decryptCategoryRows,
+  encryptCategoryRows,
+  generateDataKey,
+  getServerDataKey,
+  hasServerDataKey,
+  parseDataKey,
+  removeServerDataKey,
+  setServerDataKey,
+} from "../lib/dataEncryption.ts";
 
 const router = new Hono<{
   Variables: {
@@ -388,6 +402,155 @@ router.put(
     return c.json({ success: true });
   },
 );
+
+// ---------------------------------------------------------------------------
+// Management: server-managed session data keys (session auth)
+// ---------------------------------------------------------------------------
+
+const CATEGORY_PREFERENCE_KEY: Record<ServerDataCategory, string> = {
+  characters: "encrypt_characters",
+  data_save: "encrypt_data_save",
+  chatbot: "encrypt_chatbot",
+  passwords: "encrypt_passwords",
+};
+
+/** Whether the user has opted into encryption for a category. */
+function categoryEnabled(userId: string, category: ServerDataCategory): boolean {
+  const preferences = getTableRows("user_preferences", userId)[0] as any;
+  return preferences?.[CATEGORY_PREFERENCE_KEY[category]] === true;
+}
+
+/** Report which categories currently have a server-managed key. */
+router.get("/session-keys", authLimiter, requireSession, async (c) => {
+  const userId = c.get("userId");
+  const status: Record<string, boolean> = {};
+  for (const category of SERVER_DATA_CATEGORIES) {
+    status[category] = hasServerDataKey(userId, category);
+  }
+  return c.json({ status });
+});
+
+/**
+ * Return the raw category data key for the signed-in account so the browser can
+ * wrap it into an encrypted-API grant. The category must already be encrypted.
+ */
+router.get("/session-keys/:category/key", authLimiter, requireSession, async (c) => {
+  const userId = c.get("userId");
+  const rawCategory = (c.req.param("category") || "").toLowerCase();
+  if (!isServerDataCategory(rawCategory)) {
+    return c.json({ error: "Unsupported category" }, 400);
+  }
+  const category: ServerDataCategory = rawCategory;
+  const key = getServerDataKey(userId, category);
+  if (!key) {
+    return c.json(
+      { error: "Encryption is not enabled for this category" },
+      404,
+    );
+  }
+  return c.json({ key: key.toString("base64") });
+});
+
+/**
+ * Provision server-managed keys for the signed-in account.
+ *
+ * The browser may supply data keys it unwrapped during a password login
+ * (`keys`), which keeps previously-encrypted v2 data readable. Categories
+ * with no existing ciphertext get a fresh server-generated key. Categories
+ * that already contain ciphertext but have no usable key are reported in
+ * `needsPassword` so the client can prompt for a one-time password migration.
+ */
+router.post("/session-keys/sync", authLimiter, requireSession, async (c) => {
+  const userId = c.get("userId");
+  const body = normalizeJsonBody(await c.req.json().catch(() => ({})));
+  const providedKeys =
+    body.keys && typeof body.keys === "object" && !Array.isArray(body.keys)
+      ? (body.keys as Record<string, unknown>)
+      : {};
+  const needsPassword: ServerDataCategory[] = [];
+  const status: Record<string, boolean> = {};
+
+  for (const category of SERVER_DATA_CATEGORIES) {
+    const enabled =
+      categoryEnabled(userId, category) ||
+      providedKeys[category] !== undefined;
+    if (!enabled) {
+      status[category] = hasServerDataKey(userId, category);
+      continue;
+    }
+
+    const supplied = parseDataKey(providedKeys[category]);
+    if (supplied) {
+      setServerDataKey(userId, category, supplied);
+      status[category] = true;
+      continue;
+    }
+    if (hasServerDataKey(userId, category)) {
+      status[category] = true;
+      continue;
+    }
+    if (categoryHasEncryptedRows(userId, category)) {
+      needsPassword.push(category);
+      status[category] = false;
+      continue;
+    }
+    setServerDataKey(userId, category, generateDataKey());
+    status[category] = true;
+  }
+
+  return c.json({ status, needsPassword });
+});
+
+/**
+ * Enable or disable server-managed encryption for one category.
+ * Enabling encrypts existing plaintext rows; disabling decrypts rows before
+ * the key is removed. `key` is optional and lets a password login keep using
+ * an already-provisioned category data key.
+ */
+router.put("/session-keys/:category", authLimiter, requireSession, async (c) => {
+  const userId = c.get("userId");
+  const rawCategory = (c.req.param("category") || "").toLowerCase();
+  if (!isServerDataCategory(rawCategory)) {
+    return c.json({ error: "Unsupported category" }, 400);
+  }
+  const category: ServerDataCategory = rawCategory;
+  const body = normalizeJsonBody(await c.req.json().catch(() => ({})));
+  const enabled = body.enabled === true;
+
+  if (!enabled) {
+    const key = getServerDataKey(userId, category);
+    if (!key) return c.json({ success: true, enabled: false, updatedCount: 0 });
+    const updatedCount = decryptCategoryRows(userId, category, key);
+    if (categoryHasEncryptedRows(userId, category)) {
+      // Never drop a key while unreadable ciphertext remains.
+      setServerDataKey(userId, category, key);
+      return c.json(
+        { error: "Some records could not be decrypted", needsPassword: true },
+        409,
+      );
+    }
+    removeServerDataKey(userId, category);
+    return c.json({ success: true, enabled: false, updatedCount });
+  }
+
+  const supplied = parseDataKey(body.key);
+  let key = supplied || getServerDataKey(userId, category);
+  if (!key) {
+    if (categoryHasEncryptedRows(userId, category)) {
+      return c.json(
+        {
+          error: "Password re-entry is required to finish encrypting existing data",
+          needsPassword: true,
+        },
+        409,
+      );
+    }
+    key = generateDataKey();
+  }
+  setServerDataKey(userId, category, key);
+  const updatedCount = encryptCategoryRows(userId, category, key);
+  return c.json({ success: true, enabled: true, updatedCount });
+});
 
 // ---------------------------------------------------------------------------
 // Management: grants (session auth)

@@ -5,7 +5,7 @@ import { Link } from "react-router-dom";
 import { useTranslation } from "@/contexts/LanguageContext";
 import { usePageTitle } from "@/hooks/usePageTitle";
 
-const LAST_UPDATED = "17 August 2026";
+const LAST_UPDATED = "30 November 2026";
 const CONTACT_EMAIL = "support@oxygenlow.com";
 const OPERATOR = "Oxygen Low's Software";
 const SITE_URL = "https://oxygenlow.com";
@@ -147,14 +147,15 @@ export default function Terms() {
             ]}
           />
           <P>
-            <strong>Client-Side Master Key:</strong> Certain sensitive data
+            <strong>Encrypted Data at Rest:</strong> Certain sensitive data
             (including character details, data saves, chat histories, and
-            passwords) is secured using Zero-Knowledge Client-Side Encryption
-            (AES-256-GCM). You are solely responsible for securely storing your
-            master key or downloaded <code>.key</code> backups.{" "}
-            <strong>We cannot recover or reset lost keys.</strong>
-            Losing your key will result in the permanent, irreversible loss of
-            access to your encrypted data.
+            passwords) is encrypted at rest using AES-256-GCM. Encryption and
+            decryption are performed by our servers using per-account data keys
+            wrapped with a server-held secret, so being signed in is sufficient
+            to access your data. This is not zero-knowledge encryption: we hold
+            the keys and may access the plaintext as needed to operate, secure,
+            and support the service. You are responsible for keeping your account
+            credentials secure.
           </P>
           <P>
             We reserve the right to suspend or terminate your account upon

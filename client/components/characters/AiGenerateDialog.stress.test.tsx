@@ -615,11 +615,9 @@ I hope this meets your expectations!`;
   // 5. ENCRYPTION LOCK GATING BEHAVIOR
   // =========================================================================
   describe("5. Encryption Lock Gating & Security", () => {
-    it("ST-10: Renders EncryptionRequiredPrompt when characters category is locked", () => {
+    it("ST-10: does not require a password prompt when characters encryption is enabled", () => {
       clearActiveMasterKey();
       setCategoryEncryptionEnabled("characters", true);
-
-      expect(isCategoryLocked("characters")).toBe(true);
 
       render(
         <MemoryRouter>
@@ -627,8 +625,9 @@ I hope this meets your expectations!`;
         </MemoryRouter>,
       );
 
-      expect(screen.getByTestId("encryption-required-prompt")).toBeDefined();
-      expect(screen.getByText("Decryption Required")).toBeDefined();
+      // Encryption is managed by the server for an authenticated session.
+      expect(screen.queryByTestId("encryption-required-prompt")).toBeNull();
+      expect(screen.queryByText("Decryption Required")).toBeNull();
 
       // Reset
       setCategoryEncryptionEnabled("characters", false);
