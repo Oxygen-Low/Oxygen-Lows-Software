@@ -96,9 +96,9 @@ export const BUILTIN_MODELS: Model[] = [
     category: "free",
   },
   {
-    id: "free:stealth/glyph-cluster",
+    id: "free:community/Saauf/mistral-large-4",
     provider: "pollinations",
-    model_id: "stealth/glyph-cluster",
+    model_id: "community/Saauf/mistral-large-4",
     name: "Free",
     rate: "0 pts",
     category: "free",

@@ -35,7 +35,7 @@ export const FALLBACK_MODEL_PRICING: Record<string, ModelPricing> = {
     completionPointsPer1k: 0.018,
     rateDisplay: "~0.01 pts / 1k",
   },
-  "stealth/glyph-cluster": {
+  "community/Saauf/mistral-large-4": {
     promptTextTokens: 0,
     completionTextTokens: 0,
     promptPointsPer1k: 0,

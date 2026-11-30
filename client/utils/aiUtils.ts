@@ -15,7 +15,7 @@ export const formatModelLabel = (provider: string, modelId: string) => {
       "google/gemini-3.8-flash": "Balanced",
       "google/gemini-4-argon": "Smart",
       "anthropic/claude-fable-5.1": "Smartest",
-      "stealth/glyph-cluster": "Free",
+      "community/Saauf/mistral-large-4": "Free",
     };
     return labels[modelId] || modelId;
   }

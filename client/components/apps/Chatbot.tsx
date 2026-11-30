@@ -1697,7 +1697,7 @@ export function ChatbotApp() {
       models.find((m) => m.category === "free" && m.provider !== "horde")
         ?.model_id ||
       models.find((m) => m.category === "free")?.model_id ||
-      "stealth/glyph-cluster",
+      "community/Saauf/mistral-large-4",
     [models],
   );
 
@@ -2349,7 +2349,7 @@ export function ChatbotApp() {
         }
       }
       if (
-        (!isDirectKey || model === "stealth/glyph-cluster") &&
+        (!isDirectKey || model === "community/Saauf/mistral-large-4") &&
         session?.access_token
       ) {
         try {
@@ -2382,7 +2382,7 @@ export function ChatbotApp() {
               errMsg.includes("Daily token limit reached") ||
               errMsg.includes("Daily limit reached") ||
               lowerErr.includes("free_tier_limit_reached");
-            if (errStatus === 429 && model === "stealth/glyph-cluster") {
+            if (errStatus === 429 && model === "community/Saauf/mistral-large-4") {
               throw Object.assign(
                 new Error(
                   t(
@@ -2502,7 +2502,7 @@ export function ChatbotApp() {
           err?.message?.includes("402");
         const is400 = err?.statusCode === 400;
 
-        if (model === "stealth/glyph-cluster" && isRateLimit) {
+        if (model === "community/Saauf/mistral-large-4" && isRateLimit) {
           throw new Error(
             t(
               "apps.chatbotModelBusy",

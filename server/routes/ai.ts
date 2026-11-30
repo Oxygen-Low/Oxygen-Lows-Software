@@ -1154,7 +1154,7 @@ aiRouter.post("/proxy", apiLimiter, async (c) => {
           upstreamErrorMsg || "Invalid or expired API key for this provider.";
       else if (status === 429)
         userMessage =
-          model === "stealth/glyph-cluster"
+          model === "community/Saauf/mistral-large-4"
             ? "Too many users are using this model, please wait then try again."
             : upstreamErrorMsg || "Rate limit exceeded. Please try again later.";
       else if (status === 503 || status === 502)

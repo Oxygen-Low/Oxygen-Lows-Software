@@ -92,7 +92,7 @@ describe("useAiModels Hook (Pollinations Exclusive)", () => {
     expect(result.current.freeModels.some((m) => m.model_id === "deepseek/deepseek-v4.1-flash")).toBe(true);
     expect(result.current.freeModels.some((m) => m.model_id === "openai/gpt-6-luna")).toBe(true);
     expect(result.current.freeModels.some((m) => m.model_id === "openai/gpt-oss-20b")).toBe(true);
-    expect(result.current.freeModels.some((m) => m.model_id === "stealth/glyph-cluster" && m.name === "Free" && m.provider === "pollinations")).toBe(true);
+    expect(result.current.freeModels.some((m) => m.model_id === "community/Saauf/mistral-large-4" && m.name === "Free" && m.provider === "pollinations")).toBe(true);
     expect(result.current.freeModels.some((m) => m.model_id === "Qwen/Qwen3.6-35B-A3B" && m.name === "Horde Model" && m.provider === "horde")).toBe(true);
     expect(result.current.standardModels.length).toBe(5);
     expect(result.current.paidModels.length).toBe(5);

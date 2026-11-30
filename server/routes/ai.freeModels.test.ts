@@ -60,10 +60,10 @@ describe("AI Router - Free Models API and Proxy", () => {
     expect(json.models["deepseek/deepseek-v4.1-flash"].rateDisplay).toBeDefined();
     expect(json.models["openai/gpt-6-luna"].rateDisplay).toBeDefined();
     expect(json.models["openai/gpt-oss-20b"].rateDisplay).toBeDefined();
-    expect(json.models["stealth/glyph-cluster"]).toBeDefined();
-    expect(json.models["stealth/glyph-cluster"].rateDisplay).toBe("0 pts");
-    expect(json.models["stealth/glyph-cluster"].name).toBe("Free");
-    expect(json.models["stealth/glyph-cluster"].provider).toBe("pollinations");
+    expect(json.models["community/Saauf/mistral-large-4"]).toBeDefined();
+    expect(json.models["community/Saauf/mistral-large-4"].rateDisplay).toBe("0 pts");
+    expect(json.models["community/Saauf/mistral-large-4"].name).toBe("Free");
+    expect(json.models["community/Saauf/mistral-large-4"].provider).toBe("pollinations");
     expect(json.models["Qwen/Qwen3.6-35B-A3B"]).toBeDefined();
     expect(json.models["Qwen/Qwen3.6-35B-A3B"].rateDisplay).toBe("0 pts");
     expect(json.models["Qwen/Qwen3.6-35B-A3B"].name).toBe("Horde Model");
@@ -253,7 +253,7 @@ describe("AI Router - Free Models API and Proxy", () => {
     expect(pointsAfter).toBe(pointsBefore);
   });
 
-  it("POST /proxy returns a friendly busy message for Free (stealth/glyph-cluster) when Pollinations rate limits", async () => {
+  it("POST /proxy returns a friendly busy message for Free (community/Saauf/mistral-large-4) when Pollinations rate limits", async () => {
     let pollinationsCalled = false;
     let hordeCalled = false;
 
@@ -283,7 +283,7 @@ describe("AI Router - Free Models API and Proxy", () => {
           "x-forwarded-for": ip,
         },
         body: JSON.stringify({
-          model: "stealth/glyph-cluster",
+          model: "community/Saauf/mistral-large-4",
           category: "free",
           messages: [{ role: "user", content: "Hello free model" }],
         }),

@@ -24,9 +24,9 @@ describe("freeAiLimits (Points Usage System)", () => {
     expect(FREE_MODELS["deepseek/deepseek-v4.1-flash"].tierName).toBe("Best");
     expect(FREE_MODELS["openai/gpt-6-luna"].tierName).toBe("Standard");
     expect(FREE_MODELS["openai/gpt-oss-20b"].tierName).toBe("Cheap");
-    expect(FREE_MODELS["stealth/glyph-cluster"].tierName).toBe("Free");
-    expect(FREE_MODELS["stealth/glyph-cluster"].name).toBe("Free");
-    expect(FREE_MODELS["stealth/glyph-cluster"].provider).toBe("pollinations");
+    expect(FREE_MODELS["community/Saauf/mistral-large-4"].tierName).toBe("Free");
+    expect(FREE_MODELS["community/Saauf/mistral-large-4"].name).toBe("Free");
+    expect(FREE_MODELS["community/Saauf/mistral-large-4"].provider).toBe("pollinations");
     expect(FREE_MODELS["Qwen/Qwen3.6-35B-A3B"].tierName).toBe("Horde");
     expect(FREE_MODELS["Qwen/Qwen3.6-35B-A3B"].name).toBe("Horde Model");
     expect(FREE_MODELS["Qwen/Qwen3.6-35B-A3B"].provider).toBe("horde");
@@ -272,9 +272,9 @@ describe("freeAiLimits (Points Usage System)", () => {
     expect(allUsage.models["Qwen/Qwen3.6-35B-A3B"].name).toBe("Horde Model");
     expect(allUsage.models["Qwen/Qwen3.6-35B-A3B"].rateDisplay).toBe("0 pts");
     expect(allUsage.models["Qwen/Qwen3.6-35B-A3B"].provider).toBe("horde");
-    expect(allUsage.models["stealth/glyph-cluster"]).toBeDefined();
-    expect(allUsage.models["stealth/glyph-cluster"].name).toBe("Free");
-    expect(allUsage.models["stealth/glyph-cluster"].rateDisplay).toBe("0 pts");
-    expect(allUsage.models["stealth/glyph-cluster"].provider).toBe("pollinations");
+    expect(allUsage.models["community/Saauf/mistral-large-4"]).toBeDefined();
+    expect(allUsage.models["community/Saauf/mistral-large-4"].name).toBe("Free");
+    expect(allUsage.models["community/Saauf/mistral-large-4"].rateDisplay).toBe("0 pts");
+    expect(allUsage.models["community/Saauf/mistral-large-4"].provider).toBe("pollinations");
   });
 });

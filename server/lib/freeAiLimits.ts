@@ -42,8 +42,8 @@ export const FREE_MODELS: Record<string, FreeModelConfig> = {
     baseDailyLimit: 25,
     outputMultiplier: 1,
   },
-  "stealth/glyph-cluster": {
-    id: "stealth/glyph-cluster",
+  "community/Saauf/mistral-large-4": {
+    id: "community/Saauf/mistral-large-4",
     name: "Free",
     tierName: "Free",
     provider: "pollinations",
