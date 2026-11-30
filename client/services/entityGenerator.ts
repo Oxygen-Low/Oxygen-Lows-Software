@@ -382,7 +382,7 @@ export async function callModel(
             method: "POST",
             headers,
             body: JSON.stringify({
-              model: "koboldcpp/NVIDIA-Nemotron-3-Nano-4B-Q4_K_M",
+              model: "Qwen/Qwen3.6-35B-A3B",
               provider: "horde",
               messages,
               apiKey: apiKey || undefined,

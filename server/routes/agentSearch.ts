@@ -22,7 +22,7 @@ import { removeHtmlElementBlocks } from "../lib/htmlText.ts";
 export const agentSearchRouter = new Hono();
 
 export const HORDE_URL = "https://oai.stablehorde.net/v1/chat/completions";
-export const HORDE_FAST_MODEL = "koboldcpp/NVIDIA-Nemotron-3-Nano-4B-Q4_K_M";
+export const HORDE_FAST_MODEL = "Qwen/Qwen3.6-35B-A3B";
 
 
 // Max research tool rounds with Horde (up to 100 calls)

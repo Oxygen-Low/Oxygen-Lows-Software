@@ -1374,7 +1374,7 @@ describe("ChatbotApp", () => {
           }
           if (
             bodyJson.provider === "horde" &&
-            bodyJson.model === "koboldcpp/NVIDIA-Nemotron-3-Nano-4B-Q4_K_M"
+            bodyJson.model === "Qwen/Qwen3.6-35B-A3B"
           ) {
             hordeFastCalled = true;
           }
@@ -1429,7 +1429,7 @@ describe("ChatbotApp", () => {
       // Verify warning toast is shown with actual model name
       await waitFor(() => {
         expect(toastWarnSpy).toHaveBeenCalledWith(
-          expect.stringContaining("koboldcpp/NVIDIA-Nemotron-3-Nano-4B-Q4_K_M"),
+          expect.stringContaining("Qwen/Qwen3.6-35B-A3B"),
         );
       });
 
@@ -1443,7 +1443,7 @@ describe("ChatbotApp", () => {
         { timeout: 10000 },
       );
       await screen.findByText(
-        /koboldcpp\/NVIDIA-Nemotron-3-Nano-4B-Q4_K_M/i,
+        /Generated via AI Horde \(Qwen\/Qwen3\.6-35B-A3B\)/i,
         {},
         { timeout: 10000 },
       );

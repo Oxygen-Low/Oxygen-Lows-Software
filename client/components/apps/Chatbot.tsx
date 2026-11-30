@@ -547,8 +547,7 @@ interface Character {
   stats?: any;
 }
 
-const HORDE_FALLBACK_FAST_MODEL =
-  "koboldcpp/NVIDIA-Nemotron-3-Nano-4B-Q4_K_M";
+const HORDE_FALLBACK_FAST_MODEL = "Qwen/Qwen3.6-35B-A3B";
 const HORDE_FALLBACK_SMART_MODEL =
   "aphrodite/TheDrummer/Behemoth-X-123B-v2.1";
 
@@ -729,9 +728,9 @@ const ChatMessage = React.memo(
                         {
                           model:
                             m.fallbackModel ||
-                            "koboldcpp/NVIDIA-Nemotron-3-Nano-4B-Q4_K_M",
+                            "Qwen/Qwen3.6-35B-A3B",
                         },
-                        `Generated via AI Horde (${m.fallbackModel || "koboldcpp/NVIDIA-Nemotron-3-Nano-4B-Q4_K_M"}) fallback due to Pollinations API key requirement (401).`,
+                        `Generated via AI Horde (${m.fallbackModel || "Qwen/Qwen3.6-35B-A3B"}) fallback due to Pollinations API key requirement (401).`,
                       )
                     : m.fallbackReason === "not_found"
                     ? t(
@@ -739,9 +738,9 @@ const ChatMessage = React.memo(
                         {
                           model:
                             m.fallbackModel ||
-                            "koboldcpp/NVIDIA-Nemotron-3-Nano-4B-Q4_K_M",
+                            "Qwen/Qwen3.6-35B-A3B",
                         },
-                        `Generated via AI Horde (${m.fallbackModel || "koboldcpp/NVIDIA-Nemotron-3-Nano-4B-Q4_K_M"}) fallback due to Pollinations 404 error.`,
+                        `Generated via AI Horde (${m.fallbackModel || "Qwen/Qwen3.6-35B-A3B"}) fallback due to Pollinations 404 error.`,
                       )
                     : m.fallbackSourceModel &&
                       m.fallbackSourceModel !== "openai/gpt-6-luna"
@@ -751,18 +750,18 @@ const ChatMessage = React.memo(
                           sourceModel: m.fallbackSourceModel,
                           model:
                             m.fallbackModel ||
-                            "koboldcpp/NVIDIA-Nemotron-3-Nano-4B-Q4_K_M",
+                            "Qwen/Qwen3.6-35B-A3B",
                         },
-                        `Generated via AI Horde (${m.fallbackModel || "koboldcpp/NVIDIA-Nemotron-3-Nano-4B-Q4_K_M"}) fallback because ${m.fallbackSourceModel} was unavailable.`,
+                        `Generated via AI Horde (${m.fallbackModel || "Qwen/Qwen3.6-35B-A3B"}) fallback because ${m.fallbackSourceModel} was unavailable.`,
                       )
                     : t(
                         "apps.defaultModelFallbackNotice",
                         {
                           model:
                             m.fallbackModel ||
-                            "koboldcpp/NVIDIA-Nemotron-3-Nano-4B-Q4_K_M",
+                            "Qwen/Qwen3.6-35B-A3B",
                         },
-                        `Generated via AI Horde (${m.fallbackModel || "koboldcpp/NVIDIA-Nemotron-3-Nano-4B-Q4_K_M"}) fallback due to main default model unavailability.`,
+                        `Generated via AI Horde (${m.fallbackModel || "Qwen/Qwen3.6-35B-A3B"}) fallback due to main default model unavailability.`,
                       )}
                 </span>
               </div>

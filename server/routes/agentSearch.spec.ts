@@ -68,9 +68,7 @@ describe("Agent Search Route", () => {
   });
 
   test("Exports HORDE_FAST_MODEL constant", () => {
-    expect(HORDE_FAST_MODEL).toBe(
-      "koboldcpp/NVIDIA-Nemotron-3-Nano-4B-Q4_K_M",
-    );
+    expect(HORDE_FAST_MODEL).toBe("Qwen/Qwen3.6-35B-A3B");
     expect(HORDE_URL).toBe("https://oai.stablehorde.net/v1/chat/completions");
   });
 
