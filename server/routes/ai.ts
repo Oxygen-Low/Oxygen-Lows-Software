@@ -536,6 +536,7 @@ aiRouter.post("/proxy", apiLimiter, async (c) => {
     baseUrl,
     tools,
     category,
+    skipWebsiteKnowledge,
   } = await c.req.json();
   const authHeader = c.req.header("authorization");
   // A02: RFC 6750 scheme is case-insensitive; use slice to avoid partial-replace bugs
@@ -719,7 +720,9 @@ aiRouter.post("/proxy", apiLimiter, async (c) => {
       typeof m.content === "string" &&
       m.content.includes("Oxygen Low's Software"),
   );
-  if (!hasWebsiteKnowledge) {
+  // The Chatbot opts out of the default website-knowledge prompt (it confused
+  // the model into treating the platform's own apps as the user's idea).
+  if (!skipWebsiteKnowledge && !hasWebsiteKnowledge) {
     finalMessages.unshift({
       role: "system",
       content: WEBSITE_KNOWLEDGE_SYSTEM_PROMPT,

@@ -64,7 +64,6 @@ import {
   decodeLlamaModelId,
 } from "@/hooks/useLocalLlamaModels";
 import { useLiveVoice } from "@/hooks/useLiveVoice";
-import { WEBSITE_KNOWLEDGE_SYSTEM_PROMPT } from "@shared/websiteKnowledge";
 import { toast } from "sonner";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
@@ -1993,6 +1992,7 @@ export function ChatbotApp() {
                 },
               ],
               stream: false,
+              skipWebsiteKnowledge: true,
             }),
           });
           if (res.ok) {
@@ -2042,6 +2042,7 @@ export function ChatbotApp() {
                 ],
                 stream: false,
                 apiKey: "0000000000",
+                skipWebsiteKnowledge: true,
               }),
             });
           };
@@ -2313,6 +2314,7 @@ export function ChatbotApp() {
           model: fallbackModelId,
           messages: sanitizedMsgs,
           stream: true,
+          skipWebsiteKnowledge: true,
         }),
       };
 
@@ -2363,6 +2365,7 @@ export function ChatbotApp() {
               model: model || "openai/gpt-6-luna",
               messages: sanitizedMsgs,
               stream: true,
+              skipWebsiteKnowledge: true,
               category:
                 selectedCategory ||
                 (freeModels.some((m) => m.model_id === model)
@@ -2551,6 +2554,7 @@ export function ChatbotApp() {
         model: model,
         messages: sanitizedMsgs,
         stream: true,
+        skipWebsiteKnowledge: true,
         apiKey: apiKey || undefined,
         category:
           selectedCategory ||
@@ -2620,9 +2624,7 @@ export function ChatbotApp() {
 
     let injected =
       `Current Date: ${dateStr} (${fullDateStr}). You are always aware of today's real-world date; do not hallucinate past training cutoffs or older years.\n\n` +
-      "You can use Markdown to format your messages. This is fully supported by the chat interface.\n\n" +
-      WEBSITE_KNOWLEDGE_SYSTEM_PROMPT +
-      "\n\n";
+      "You can use Markdown to format your messages. This is fully supported by the chat interface.\n\n";
     if (selectedLlmCharacter) {
       const char = availableCharacters.find(
         (c) => c.id === selectedLlmCharacter,

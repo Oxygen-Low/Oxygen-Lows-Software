@@ -1205,7 +1205,7 @@ describe("ChatbotApp", () => {
     }
   });
 
-  it("injects Oxygen Low's Software website knowledge base into system instructions for chatbot queries", async () => {
+  it("does not inject the website knowledge default prompt and opts out of the server injection", async () => {
     const originalFetch = global.fetch;
     const sentApiRequests: any[] = [];
 
@@ -1265,17 +1265,16 @@ describe("ChatbotApp", () => {
           req.messages?.some((m: any) => m.role === "system"),
         );
         expect(reqWithSys).toBeDefined();
-        const sysMsg = reqWithSys.messages.find(
-          (m: any) => m.role === "system",
-        );
-        expect(sysMsg).toBeDefined();
-        expect(sysMsg.content).toContain("Oxygen Low's Software");
-        expect(sysMsg.content).toContain("https://oxygenlow.com");
-        expect(sysMsg.content).toContain("/apps");
-        expect(sysMsg.content).toContain("/games");
-        expect(sysMsg.content).toContain("/storage");
-        expect(sysMsg.content).toContain("/security");
-        expect(sysMsg.content).toContain("Encryption at Rest");
+        // The chatbot opts out of the server-side default prompt injection.
+        expect(reqWithSys.skipWebsiteKnowledge).toBe(true);
+        const sysContents = reqWithSys.messages
+          .filter((m: any) => m.role === "system")
+          .map((m: any) => m.content)
+          .join("\n");
+        expect(sysContents).not.toContain("Oxygen Low's Software");
+        expect(sysContents).not.toContain("/apps/chatbot");
+        // The date + markdown guidance is still injected.
+        expect(sysContents).toContain("Current Date:");
       });
     } finally {
       global.fetch = originalFetch;

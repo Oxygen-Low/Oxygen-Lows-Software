@@ -498,6 +498,63 @@ describe("aiRouter Horde proxy continuation", () => {
     expect(requestedModel).toBe("koboldcpp/NVIDIA-Nemotron-3-Nano-4B-Q4_K_M");
   });
 
+  it("injects the website knowledge default prompt unless skipWebsiteKnowledge is set", async () => {
+    const capturedBodies: any[] = [];
+    globalThis.fetch = vi.fn().mockImplementation(async (_url, init) => {
+      try {
+        const parsed = JSON.parse((init as any)?.body || "{}");
+        if (Array.isArray(parsed.messages)) capturedBodies.push(parsed);
+      } catch {}
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          choices: [{ message: { content: "OK" }, finish_reason: "stop" }],
+        }),
+      };
+    });
+
+    await aiRouter.request("/proxy", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        provider: "horde",
+        model: "Fast",
+        messages: [{ role: "user", content: "Hi" }],
+        stream: false,
+      }),
+    });
+
+    expect(capturedBodies.length).toBeGreaterThan(0);
+    const systemTextFor = (body: any) =>
+      body.messages
+        .filter((m: any) => m.role === "system")
+        .map((m: any) => m.content)
+        .join("\n");
+    expect(systemTextFor(capturedBodies[0])).toContain("Oxygen Low's Software");
+    expect(systemTextFor(capturedBodies[0])).toContain("Current Date:");
+
+    capturedBodies.length = 0;
+
+    await aiRouter.request("/proxy", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        provider: "horde",
+        model: "Fast",
+        messages: [{ role: "user", content: "Hi" }],
+        stream: false,
+        skipWebsiteKnowledge: true,
+      }),
+    });
+
+    expect(capturedBodies.length).toBeGreaterThan(0);
+    expect(systemTextFor(capturedBodies[0])).not.toContain(
+      "Oxygen Low's Software",
+    );
+    expect(systemTextFor(capturedBodies[0])).toContain("Current Date:");
+  });
+
   it("should retry with dynamic fallback model if Horde returns 406", async () => {
     let callCount = 0;
     let fallbackModelUsed = "";
