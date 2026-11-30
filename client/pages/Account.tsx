@@ -1921,7 +1921,6 @@ export default function Account() {
                   </div>
                   <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
                     {freeModelsList.map((m) => {
-                      const info = freeUsage?.models?.[m.model_id];
                       const hordeInfo = hordeStatus?.[m.model_id] || hordeStatus?.[m.name || ""];
                       const isNoWorkers =
                         m.provider === "horde" &&
@@ -1966,42 +1965,6 @@ export default function Account() {
                           <p className="text-[10px] text-slate-400 truncate font-mono">
                             {m.model_id}
                           </p>
-                          {info && m.provider !== "horde" && (
-                            <div className="pt-1.5 border-t border-slate-800/50 space-y-1">
-                              <div className="flex items-center justify-between text-[10px]">
-                                <span className="text-slate-400">
-                                  {t("account.pointsRemainingLabel", undefined, "Points")}
-                                </span>
-                                <span className="font-mono text-blue-300 font-medium">
-                                  {Number((freeUsage?.remainingPoints ?? info.remainingTokens).toFixed(1))} /{" "}
-                                  {freeUsage?.effectiveLimitPoints ?? info.effectiveLimit} pts
-                                </span>
-                              </div>
-                              <div className="w-full bg-slate-900 h-1.5 rounded-full overflow-hidden border border-slate-800/60">
-                                <div
-                                  className={cn(
-                                    "h-full rounded-full transition-all duration-300",
-                                    (freeUsage?.remainingPoints ?? info.remainingTokens) /
-                                      (freeUsage?.effectiveLimitPoints ?? info.effectiveLimit) > 0.25
-                                      ? "bg-blue-500"
-                                      : (freeUsage?.remainingPoints ?? info.remainingTokens) > 0
-                                        ? "bg-amber-500"
-                                        : "bg-rose-500",
-                                  )}
-                                  style={{
-                                    width: `${Math.min(
-                                      100,
-                                      Math.max(
-                                        0,
-                                        ((freeUsage?.remainingPoints ?? info.remainingTokens) /
-                                          (freeUsage?.effectiveLimitPoints ?? info.effectiveLimit)) * 100,
-                                      ),
-                                    )}%`,
-                                  }}
-                                />
-                              </div>
-                            </div>
-                          )}
                         </div>
                       );
                     })}

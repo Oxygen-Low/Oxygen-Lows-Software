@@ -1692,8 +1692,9 @@ describe("ChatbotApp", () => {
     }
   });
 
-  it("supports Refine modes: locks the mode after the first message, forces reasoning, hides the options + button, and shows parsed ratings", async () => {
+  it("supports Refine modes: locks the mode after the first message, forces reasoning, hides the options + button, and updates parsed ratings", async () => {
     const originalFetch = global.fetch;
+    let finalPassCount = 0;
     try {
       global.fetch = vi.fn((url, options: any) => {
         const urlStr = String(url || "");
@@ -1710,9 +1711,15 @@ describe("ChatbotApp", () => {
           const isFinalPass = String(options?.body || "").includes(
             "My internal reasoning:",
           );
-          const text = isFinalPass
-            ? 'Here is a refined idea.\n\n<!--RATINGS:{"performance":72,"security":40,"users":55,"profit":null}-->'
-            : "Thinking about how to improve the idea.";
+          let text = "Thinking about how to improve the idea.";
+          if (isFinalPass) {
+            finalPassCount++;
+            const payload =
+              finalPassCount === 1
+                ? '{"performance":72,"security":40,"users":55,"profit":null}'
+                : '{"performance":80,"security":45,"users":60,"profit":30}';
+            text = `Here is a refined idea.\n\n<!--RATINGS:${payload}-->`;
+          }
           const stream = new ReadableStream({
             start(controller) {
               controller.enqueue(
@@ -1768,8 +1775,20 @@ describe("ChatbotApp", () => {
       expect(screen.getByText("72")).toBeDefined();
       expect(screen.getAllByText("N/A").length).toBeGreaterThan(0);
 
+      // The gauge is a ring (SVG) rather than a full-circle fill.
+      expect(document.querySelector(".rating-gauge svg")).not.toBeNull();
+
       // The hidden ratings sentinel must never be rendered.
       expect(screen.queryByText(/RATINGS/)).toBeNull();
+
+      // Second turn: the rings must update to the newest scores.
+      fireEvent.change(input, { target: { value: "Add dark mode" } });
+      fireEvent.click(screen.getByLabelText("Send message"));
+      await screen.findByText("80", {}, { timeout: 15000 });
+      expect(screen.getByText("45")).toBeDefined();
+      expect(screen.getByText("60")).toBeDefined();
+      expect(screen.getByText("30")).toBeDefined();
+      expect(screen.queryByText("72")).toBeNull();
 
       // The mode picker is gone now the chat has started.
       await waitFor(() => {

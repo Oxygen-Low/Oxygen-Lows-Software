@@ -609,18 +609,25 @@ const isRefineChatMode = (mode: ChatMode): boolean =>
 const normalizeChatMode = (mode: unknown): ChatMode =>
   mode === "refine_app" || mode === "refine_game" ? mode : "chatbot";
 
-/**
- * The LLM appends its idea ratings to the end of a Refine-mode reply inside a
- * single HTML-comment sentinel so it never renders as visible markdown:
- *   <!--RATINGS:{"performance":72,"security":40,"profit":null}-->
- */
-const RATINGS_MARK_OPEN = "<!--RATINGS:";
+/** Lowercase/letter-only metric key so label or case drift still maps back. */
+function normalizeMetricKey(key: string): string {
+  return String(key)
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z]/g, "");
+}
 
 function normalizeRatingValue(value: unknown): number | null {
   if (value === null || value === undefined) return null;
   if (typeof value === "string") {
     const trimmed = value.trim().toLowerCase();
-    if (!trimmed || trimmed === "n/a" || trimmed === "na" || trimmed === "null")
+    if (
+      !trimmed ||
+      trimmed === "n/a" ||
+      trimmed === "na" ||
+      trimmed === "null" ||
+      trimmed === "none"
+    )
       return null;
     const num = Number(trimmed.replace(/%$/, ""));
     return Number.isFinite(num)
@@ -634,6 +641,55 @@ function normalizeRatingValue(value: unknown): number | null {
 }
 
 /**
+ * Parse a ratings payload, tolerating case/label drift and minor malformation
+ * (single quotes, stray prose) so a slightly-off reply still updates the rings.
+ */
+function parseRatingsPayload(
+  text: string,
+): Record<string, number | null> | null {
+  const trimmed = (text || "").trim();
+  if (!trimmed) return null;
+  let parsed: any = null;
+  try {
+    parsed = JSON.parse(trimmed);
+  } catch {
+    try {
+      parsed = JSON.parse(trimmed.replace(/'/g, '"'));
+    } catch {
+      parsed = null;
+    }
+  }
+  const normalized: Record<string, number | null> = {};
+  if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+    for (const [key, value] of Object.entries(parsed)) {
+      const normalizedKey = normalizeMetricKey(key);
+      if (normalizedKey)
+        normalized[normalizedKey] = normalizeRatingValue(value);
+    }
+    return Object.keys(normalized).length > 0 ? normalized : null;
+  }
+  // Last resort: scan `"key": value` pairs out of a malformed block.
+  const pairRe = /["']?([a-zA-Z][a-zA-Z _-]*)["']?\s*:\s*("?[^,}\n]+"?)/g;
+  let match: RegExpExecArray | null;
+  while ((match = pairRe.exec(trimmed))) {
+    const normalizedKey = normalizeMetricKey(match[1]);
+    if (!normalizedKey) continue;
+    normalized[normalizedKey] = normalizeRatingValue(
+      match[2].replace(/["']/g, "").trim(),
+    );
+  }
+  return Object.keys(normalized).length > 0 ? normalized : null;
+}
+
+/** True while a trailing "<!--ratings:" marker is still being streamed in. */
+function isPartialRatingsMarker(segment: string): boolean {
+  const text = segment.replace(/^\s+/, "").toLowerCase();
+  if (text.length === 0) return true;
+  if (text.startsWith("ratings")) return true;
+  return "ratings".startsWith(text);
+}
+
+/**
  * Extracts ratings from a raw assistant reply and strips the sentinel (including
  * a partially-streamed sentinel) so it is never shown to the user.
  */
@@ -642,35 +698,23 @@ function splitRatings(raw: string): {
   ratings: Record<string, number | null> | null;
 } {
   if (!raw) return { clean: "", ratings: null };
-  let ratings: Record<string, number | null> | null = null;
-  const blockRe = /<!--RATINGS:([\s\S]*?)-->/g;
+  const blockRe = /<!--\s*ratings\s*:\s*([\s\S]*?)-->/gi;
   const matches = [...raw.matchAll(blockRe)];
-  if (matches.length > 0) {
-    try {
-      const parsed = JSON.parse(matches[matches.length - 1][1].trim());
-      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
-        const normalized: Record<string, number | null> = {};
-        for (const [key, value] of Object.entries(parsed)) {
-          normalized[key] = normalizeRatingValue(value);
-        }
-        ratings = normalized;
-      }
-    } catch {
-      /* malformed ratings block: ignore and keep previous values */
+  let ratings: Record<string, number | null> | null = null;
+  for (let i = matches.length - 1; i >= 0; i--) {
+    const parsed = parseRatingsPayload(matches[i][1]);
+    if (parsed) {
+      ratings = parsed;
+      break;
     }
   }
   let clean = raw.replace(blockRe, "");
-  const openIdx = clean.lastIndexOf(RATINGS_MARK_OPEN);
-  if (openIdx !== -1) {
-    clean = clean.slice(0, openIdx);
-  } else {
-    // Hide a partially-streamed opening marker (e.g. "<!--RAT" mid-stream).
-    const maxLen = Math.min(RATINGS_MARK_OPEN.length, clean.length);
-    for (let len = maxLen; len >= 4; len--) {
-      if (clean.endsWith(RATINGS_MARK_OPEN.slice(0, len))) {
-        clean = clean.slice(0, clean.length - len);
-        break;
-      }
+  // Hide an unterminated ratings comment while it is still streaming in.
+  const lastOpen = clean.lastIndexOf("<!--");
+  if (lastOpen !== -1) {
+    const rest = clean.slice(lastOpen);
+    if (!rest.includes("-->") && isPartialRatingsMarker(rest.slice(4))) {
+      clean = clean.slice(0, lastOpen);
     }
   }
   return { clean: clean.replace(/\s+$/, ""), ratings };
@@ -1251,6 +1295,9 @@ const ChatMessage = React.memo(
   },
 );
 
+const RATING_RING_RADIUS = 20;
+const RATING_RING_CIRCUMFERENCE = 2 * Math.PI * RATING_RING_RADIUS;
+
 const RefineRatingsBar = ({
   metrics,
   ratings,
@@ -1291,15 +1338,51 @@ const RefineRatingsBar = ({
               </span>
             ))}
             <div
-              className="rating-gauge relative w-12 h-12 rounded-full bg-white/5 border border-white/15 overflow-hidden flex items-center justify-center"
+              className="rating-gauge relative w-12 h-12 rounded-full bg-white/5 flex items-center justify-center"
               title={`${label}: ${isNA ? "N/A" : pct}`}
             >
-              {!isNA && (
-                <div
-                  className="absolute bottom-0 left-0 w-full bg-gradient-to-t from-blue-600 to-blue-400/80 transition-[height] duration-700 ease-out"
-                  style={{ height: `${pct}%` }}
+              <svg
+                viewBox="0 0 48 48"
+                className="absolute inset-0 w-full h-full -rotate-90"
+                aria-hidden="true"
+              >
+                <defs>
+                  <linearGradient
+                    id={`rating-ring-${metric.key}`}
+                    x1="0"
+                    y1="0"
+                    x2="1"
+                    y2="1"
+                  >
+                    <stop offset="0%" stopColor="#60a5fa" />
+                    <stop offset="100%" stopColor="#2563eb" />
+                  </linearGradient>
+                </defs>
+                <circle
+                  cx="24"
+                  cy="24"
+                  r={RATING_RING_RADIUS}
+                  fill="none"
+                  stroke="rgba(255,255,255,0.12)"
+                  strokeWidth="4"
                 />
-              )}
+                {!isNA && (
+                  <circle
+                    cx="24"
+                    cy="24"
+                    r={RATING_RING_RADIUS}
+                    fill="none"
+                    stroke={`url(#rating-ring-${metric.key})`}
+                    strokeWidth="4"
+                    strokeLinecap="round"
+                    strokeDasharray={RATING_RING_CIRCUMFERENCE}
+                    strokeDashoffset={
+                      RATING_RING_CIRCUMFERENCE * (1 - pct / 100)
+                    }
+                    style={{ transition: "stroke-dashoffset 0.7s ease-out" }}
+                  />
+                )}
+              </svg>
               <span className="relative z-10 text-[11px] font-mono font-semibold text-white drop-shadow">
                 {isNA ? "N/A" : pct}
               </span>
@@ -2771,6 +2854,7 @@ export function ChatbotApp() {
         `Base your feedback only on the conversation history; never invent features the user did not mention.\n\n` +
         `At the end of EVERY reply, rate the current state of the idea from 0 to 100 based on the ENTIRE conversation so far:\n${metricLines}\n\n` +
         `Metric meanings: ${metricDescriptions}\n\n` +
+        `This line is REQUIRED on every reply, even if the scores did not change. ` +
         `Output the ratings ONLY as a single final line in this exact format, with nothing after it:\n` +
         `<!--RATINGS:{${ratingsTemplate}}}-->`;
     }
@@ -2821,13 +2905,32 @@ export function ChatbotApp() {
 
     const injectedSystemPrompt = getInjectedSystemPrompt();
     const getApiMessages = (baseMessages: Message[]): Message[] => {
-      if (!injectedSystemPrompt) return baseMessages;
+      // Re-attach the ratings sentinel to the model's own prior replies. The
+      // stored/displayed content has it stripped, so without this the model
+      // loses the format after the first turn and stops emitting ratings.
+      const messagesWithRatings = isRefineChatMode(selectedMode)
+        ? baseMessages.map((m) => {
+            const existing = m.ratings;
+            if (m.role !== "assistant" || !existing) return m;
+            const payload: Record<string, number | null> = {};
+            for (const metric of getRefineMetrics(selectedMode)) {
+              payload[metric.key] = existing[metric.key] ?? null;
+            }
+            const block = `<!--RATINGS:${JSON.stringify(payload)}-->`;
+            if ((m.content || "").includes(block)) return m;
+            return {
+              ...m,
+              content: `${m.content || ""}\n\n${block}`,
+            };
+          })
+        : baseMessages;
+      if (!injectedSystemPrompt) return messagesWithRatings;
       return [
         {
           role: "system",
           content: `[SYSTEM INSTRUCTIONS]\n${injectedSystemPrompt.trim()}\n[END SYSTEM INSTRUCTIONS]`,
         },
-        ...baseMessages,
+        ...messagesWithRatings,
       ];
     };
 
@@ -4648,39 +4751,7 @@ export function ChatbotApp() {
                                     <div className="text-sm font-medium text-white">
                                       {m.name || m.model_id}
                                     </div>
-                                    {usageInfo && m.provider !== "horde" && (
-                                      <span className="text-[10px] text-blue-300 font-mono">
-                                        {Number((freeUsage?.remainingPoints ?? usageInfo.remainingTokens).toFixed(1))} /{" "}
-                                        {freeUsage?.effectiveLimitPoints ?? usageInfo.effectiveLimit} pts
-                                      </span>
-                                    )}
                                   </div>
-                                  {usageInfo && m.provider !== "horde" && (
-                                    <div className="w-full bg-slate-800/80 h-1.5 rounded-full overflow-hidden my-1">
-                                      <div
-                                        className={cn(
-                                          "h-full rounded-full transition-all duration-300",
-                                          (freeUsage?.remainingPoints ?? usageInfo.remainingTokens) /
-                                            (freeUsage?.effectiveLimitPoints ?? usageInfo.effectiveLimit) > 0.25
-                                            ? "bg-blue-500"
-                                            : (freeUsage?.remainingPoints ?? usageInfo.remainingTokens) > 0
-                                              ? "bg-amber-500"
-                                              : "bg-rose-500",
-                                        )}
-                                        style={{
-                                          width: `${Math.min(
-                                            100,
-                                            Math.max(
-                                              0,
-                                              ((freeUsage?.remainingPoints ?? usageInfo.remainingTokens) /
-                                                (freeUsage?.effectiveLimitPoints ?? usageInfo.effectiveLimit)) *
-                                                100,
-                                            ),
-                                          )}%`,
-                                        }}
-                                      />
-                                    </div>
-                                  )}
                                   <div className="text-[11px] text-slate-400 truncate flex items-center justify-between w-full">
                                     <span>
                                       {m.model_id}
