@@ -27,6 +27,11 @@ export const ru = {
     webSearchExternal: "Искать во внешнем вебе",
     failedReader: "Не удалось извлечь режим чтения для этой страницы",
     failedSearch: "Не удалось получить результаты поиска",
+    aiOverview: "Обзор ИИ",
+    aiOverviewSources: "Похожие сайты",
+    aiOverviewLoading: "Создание обзора...",
+    aiOverviewDisclaimer: "Обзор создан ИИ. Проверяйте важную информацию.",
+    noIndexedResults: "В индексе Oxylow не найдено страниц по этому запросу.",
   },
   common: {
     save: "Ð¡Ð¾Ñ…Ñ€Ð°Ð½Ð¸Ñ‚ÑŒ",

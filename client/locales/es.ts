@@ -27,6 +27,11 @@ export const es = {
     webSearchExternal: "Buscar en la web externa",
     failedReader: "No se pudo extraer la vista de lectura de esta página",
     failedSearch: "No se pudieron obtener los resultados de búsqueda",
+    aiOverview: "Resumen de IA",
+    aiOverviewSources: "Sitios web relevantes",
+    aiOverviewLoading: "Generando un resumen...",
+    aiOverviewDisclaimer: "Resumen generado por IA. Verifica la información importante.",
+    noIndexedResults: "Ninguna página del índice de Oxylow coincide con esta búsqueda.",
   },
   common: {
     save: "Guardar",

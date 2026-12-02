@@ -27,6 +27,11 @@ export const ko = {
     webSearchExternal: "외부 웹에서 검색:",
     failedReader: "이 페이지의 리더 보기를 추출할 수 없습니다",
     failedSearch: "검색 결과를 가져오지 못했습니다",
+    aiOverview: "AI 개요",
+    aiOverviewSources: "관련 웹사이트",
+    aiOverviewLoading: "개요를 생성하는 중...",
+    aiOverviewDisclaimer: "AI가 생성한 개요입니다. 중요한 정보는 확인하세요.",
+    noIndexedResults: "Oxylow 색인에서 일치하는 페이지를 찾지 못했습니다.",
   },
   common: {
     save: "ì €ìž¥",

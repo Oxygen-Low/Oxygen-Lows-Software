@@ -27,6 +27,11 @@ export const zhCN = {
     webSearchExternal: "在外部网络中搜索",
     failedReader: "无法提取此页面的阅读视图",
     failedSearch: "获取搜索结果失败",
+    aiOverview: "AI 摘要",
+    aiOverviewSources: "相关网站",
+    aiOverviewLoading: "正在生成摘要...",
+    aiOverviewDisclaimer: "AI 生成的摘要。请核实重要信息。",
+    noIndexedResults: "Oxylow 索引中没有与此查询匹配的页面。",
   },
   common: {
     save: "ä¿å­˜",

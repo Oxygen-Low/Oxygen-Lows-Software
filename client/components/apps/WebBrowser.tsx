@@ -12,6 +12,7 @@ import {
   BookOpen,
   Clock,
   AlertCircle,
+  Sparkles,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -32,6 +33,8 @@ interface Tab {
   searchPage?: number;
   searchSuggestion?: string;
   searchError?: string;
+  searchOverview?: SearchOverview;
+  overviewLoading?: boolean;
   readerData?: {
     title: string;
     description: string;
@@ -54,6 +57,19 @@ interface SearchResultItem {
   favicon?: string;
   score: number;
   indexedAt?: string;
+}
+
+interface OverviewSource {
+  title: string;
+  url: string;
+  domain: string;
+  snippet?: string;
+  favicon?: string;
+}
+
+interface SearchOverview {
+  overview: string;
+  sources: OverviewSource[];
 }
 
 const SEARCH_PAGE_SIZE = 10;
@@ -130,6 +146,87 @@ function formatResultPath(value: string): string {
   } catch {
     return "";
   }
+}
+
+function getDomainFromUrl(value: string): string {
+  try {
+    return new URL(value).hostname.replace(/^www\./i, "");
+  } catch {
+    return value;
+  }
+}
+
+function OverviewSourceCard({
+  source,
+  onClick,
+}: {
+  source: OverviewSource;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="flex items-center gap-2 min-w-0 rounded-lg border border-border bg-background/60 px-2.5 py-2 text-left transition-colors hover:border-cyan-500/50 hover:bg-muted/60"
+    >
+      <ResultFavicon src={source.favicon} domain={source.domain} />
+      <span className="min-w-0">
+        <span className="block text-xs font-medium truncate">{source.title}</span>
+        <span className="block text-[11px] text-cyan-500 truncate font-mono">
+          {source.domain}
+        </span>
+      </span>
+    </button>
+  );
+}
+
+function SearchOverviewCard({
+  overview,
+  onOpen,
+  labels,
+}: {
+  overview: SearchOverview;
+  onOpen: (url: string) => void;
+  labels: { title: string; sources: string; disclaimer: string };
+}) {
+  const sources = overview.sources.slice(0, 3);
+  if (!overview.overview && sources.length === 0) return null;
+
+  return (
+    <section className="rounded-2xl border border-cyan-500/25 bg-gradient-to-br from-cyan-500/[0.07] via-card to-card p-4 md:p-5 shadow-sm">
+      <div className="flex items-center gap-2 text-sm font-semibold text-cyan-500">
+        <Sparkles className="w-4 h-4" />
+        {labels.title}
+      </div>
+
+      {sources.length > 0 && (
+        <div className="mt-3">
+          <div className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+            {labels.sources}
+          </div>
+          <div className="mt-2 grid gap-2 sm:grid-cols-3">
+            {sources.map((source) => (
+              <OverviewSourceCard
+                key={`${source.url}-${source.title}`}
+                source={source}
+                onClick={() => onOpen(source.url)}
+              />
+            ))}
+          </div>
+        </div>
+      )}
+
+      {overview.overview && (
+        <div className="mt-4 text-sm leading-relaxed text-foreground/90 whitespace-pre-wrap">
+          {overview.overview}
+        </div>
+      )}
+
+      {overview.overview && (
+        <p className="mt-3 text-[11px] text-muted-foreground">{labels.disclaimer}</p>
+      )}
+    </section>
+  );
 }
 
 const DEFAULT_HOME_TAB: Tab = {
@@ -301,6 +398,65 @@ export function WebBrowserApp() {
     });
   };
 
+  const loadOverview = async (query: string, tabId: string) => {
+    try {
+      const res = await fetch(
+        `/api/browser/overview?q=${encodeURIComponent(query)}`
+      );
+      if (!res.ok) {
+        throw new Error(`Overview request failed with status ${res.status}`);
+      }
+
+      const data = await res.json();
+      const summary =
+        typeof data?.overview === "string" ? data.overview.trim() : "";
+      const sources: OverviewSource[] = Array.isArray(data?.sources)
+        ? data.sources
+            .filter(
+              (source: any) =>
+                source &&
+                typeof source.url === "string" &&
+                /^https?:\/\//i.test(source.url)
+            )
+            .map((source: any) => ({
+              title:
+                typeof source.title === "string" && source.title.trim()
+                  ? source.title.trim()
+                  : getDomainFromUrl(source.url),
+              url: source.url,
+              domain:
+                typeof source.domain === "string" && source.domain.trim()
+                  ? source.domain.trim()
+                  : getDomainFromUrl(source.url),
+              snippet:
+                typeof source.snippet === "string" ? source.snippet : undefined,
+              favicon:
+                typeof source.favicon === "string" ? source.favicon : undefined,
+            }))
+            .slice(0, 3)
+        : [];
+
+      updateTabById(tabId, (tab) => {
+        // Ignore a stale response if the user already started another search.
+        if (tab.searchQuery !== query) return tab;
+        return {
+          ...tab,
+          overviewLoading: false,
+          searchOverview:
+            summary || sources.length > 0
+              ? { overview: summary, sources }
+              : undefined,
+        };
+      });
+    } catch {
+      // The overview is an enhancement: provider failures are intentionally
+      // silent so search results remain usable.
+      updateTabById(tabId, (tab) =>
+        tab.searchQuery === query ? { ...tab, overviewLoading: false } : tab
+      );
+    }
+  };
+
   const performSearch = async (query: string, page = 1, append = false) => {
     setShowSuggestions(false);
     setSelectedSuggestionIndex(-1);
@@ -317,8 +473,18 @@ export function WebBrowserApp() {
       mode: "search",
       isLoading: true,
       searchError: undefined,
-      ...(append ? {} : { searchSuggestion: undefined }),
+      ...(append
+        ? {}
+        : {
+            searchSuggestion: undefined,
+            searchOverview: undefined,
+            overviewLoading: page === 1,
+          }),
     }));
+
+    if (!append && page === 1) {
+      void loadOverview(trimmed, tabId);
+    }
 
     try {
       const res = await fetch(
@@ -330,23 +496,29 @@ export function WebBrowserApp() {
 
       const data = await res.json();
       const incoming: SearchResultItem[] = Array.isArray(data.results) ? data.results : [];
-      updateTabById(tabId, (tab) => ({
-        ...tab,
-        isLoading: false,
-        searchError: undefined,
-        searchResults: append ? [...(tab.searchResults || []), ...incoming] : incoming,
-        searchTotal: typeof data.total === "number" ? data.total : incoming.length,
-        searchPage: page,
-        searchSuggestion: data.suggestion || undefined,
-      }));
+      updateTabById(tabId, (tab) => {
+        if (tab.searchQuery !== trimmed) return tab;
+        return {
+          ...tab,
+          isLoading: false,
+          searchError: undefined,
+          searchResults: append ? [...(tab.searchResults || []), ...incoming] : incoming,
+          searchTotal: typeof data.total === "number" ? data.total : incoming.length,
+          searchPage: page,
+          searchSuggestion: data.suggestion || undefined,
+        };
+      });
     } catch {
       toast.error(t("browserApp.failedSearch") || "Failed to fetch search results");
-      updateTabById(tabId, (tab) => ({
-        ...tab,
-        isLoading: false,
-        searchError: t("browserApp.failedSearch") || "Failed to fetch search results",
-        ...(append ? {} : { searchResults: [] }),
-      }));
+      updateTabById(tabId, (tab) => {
+        if (tab.searchQuery !== trimmed) return tab;
+        return {
+          ...tab,
+          isLoading: false,
+          searchError: t("browserApp.failedSearch") || "Failed to fetch search results",
+          ...(append ? {} : { searchResults: [] }),
+        };
+      });
     }
   };
 
@@ -730,6 +902,41 @@ export function WebBrowserApp() {
               </div>
             )}
 
+            {activeTab.overviewLoading && !activeTab.searchOverview && (
+              <div
+                className="rounded-2xl border border-cyan-500/20 bg-cyan-500/[0.04] p-4 animate-pulse"
+                aria-busy="true"
+              >
+                <div className="flex items-center gap-2 text-sm font-semibold text-cyan-500">
+                  <Sparkles className="w-4 h-4" />
+                  {t("browserApp.aiOverview") || "AI Overview"}
+                </div>
+                <div className="mt-3 space-y-2">
+                  <div className="h-3 w-3/4 rounded bg-muted" />
+                  <div className="h-3 w-full rounded bg-muted" />
+                  <div className="h-3 w-5/6 rounded bg-muted" />
+                </div>
+                <p className="mt-3 text-[11px] text-muted-foreground">
+                  {t("browserApp.aiOverviewLoading") || "Generating an overview..."}
+                </p>
+              </div>
+            )}
+
+            {activeTab.searchOverview && (
+              <SearchOverviewCard
+                overview={activeTab.searchOverview}
+                onOpen={navigateTo}
+                labels={{
+                  title: t("browserApp.aiOverview") || "AI Overview",
+                  sources:
+                    t("browserApp.aiOverviewSources") || "Relevant websites",
+                  disclaimer:
+                    t("browserApp.aiOverviewDisclaimer") ||
+                    "AI-generated overview. Verify important information.",
+                }}
+              />
+            )}
+
             {activeTab.isLoading && searchResults.length === 0 ? (
               <div className="space-y-3" aria-busy="true">
                 {[0, 1, 2].map((index) => (
@@ -761,13 +968,24 @@ export function WebBrowserApp() {
                 </Button>
               </div>
             ) : searchResults.length === 0 ? (
-              <div className="text-center py-12 space-y-4 max-w-md mx-auto">
+              <div
+                className={`text-center space-y-4 max-w-md mx-auto ${
+                  activeTab.searchOverview ? "py-6" : "py-12"
+                }`}
+              >
                 <p className="text-muted-foreground font-medium">
-                  {t("browserApp.noResultsFound") || "No indexed pages found for this query."}
+                  {activeTab.searchOverview
+                    ? t("browserApp.noIndexedResults") ||
+                      "No pages from the Oxylow index matched this query."
+                    : t("browserApp.noResultsFound") ||
+                      "No indexed pages found for this query."}
                 </p>
-                <p className="text-xs text-muted-foreground">
-                  {t("browserApp.noResultsTip") || "Try another keyword, or enter a direct website address."}
-                </p>
+                {!activeTab.searchOverview && (
+                  <p className="text-xs text-muted-foreground">
+                    {t("browserApp.noResultsTip") ||
+                      "Try another keyword, or enter a direct website address."}
+                  </p>
+                )}
                 {activeTab.searchQuery && (
                   <div className="pt-2 flex flex-col sm:flex-row items-center justify-center gap-2">
                     <Button

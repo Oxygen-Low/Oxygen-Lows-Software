@@ -32,6 +32,13 @@ vi.mock("@/contexts/LanguageContext", () => ({
         "browserApp.webSearchExternal": "Search external web for",
         "browserApp.failedReader": "Unable to extract reader view for this page",
         "browserApp.failedSearch": "Failed to fetch search results",
+        "browserApp.aiOverview": "AI Overview",
+        "browserApp.aiOverviewSources": "Relevant websites",
+        "browserApp.aiOverviewLoading": "Generating an overview...",
+        "browserApp.aiOverviewDisclaimer":
+          "AI-generated overview. Verify important information.",
+        "browserApp.noIndexedResults":
+          "No pages from the Oxylow index matched this query.",
       };
       return translations[key] || defaultVal || key;
     },
@@ -197,5 +204,128 @@ describe("WebBrowserApp", () => {
 
     expect(await screen.findByRole("button", { name: /retry/i })).toBeDefined();
     expect(screen.getByText(/Failed to fetch search results/)).toBeDefined();
+  });
+
+  it("shows an AI overview with up to three relevant websites", async () => {
+    const jsonResponse = (data: unknown, ok = true, status = 200) =>
+      ({ ok, status, json: async () => data } as unknown as Response);
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.includes("/suggestions")) {
+          return jsonResponse({ suggestions: [] });
+        }
+        if (url.includes("/overview")) {
+          return jsonResponse({
+            overview:
+              "Tables are commonly made from wood, metal, glass, and engineered wood products.",
+            sources: [
+              {
+                title: "Table Materials Guide",
+                url: "https://example.com/materials",
+                domain: "example.com",
+              },
+              {
+                title: "Furniture Materials",
+                url: "https://example.org/furniture",
+                domain: "example.org",
+              },
+              {
+                title: "Wood vs Metal",
+                url: "https://example.net/compare",
+                domain: "example.net",
+              },
+              {
+                title: "Extra Source",
+                url: "https://example.edu/extra",
+                domain: "example.edu",
+              },
+            ],
+          });
+        }
+        if (url.includes("/search")) {
+          return jsonResponse({
+            results: [],
+            total: 0,
+            page: 1,
+            pageSize: 10,
+          });
+        }
+        return jsonResponse({});
+      })
+    );
+
+    render(<WebBrowserApp />);
+    const input = screen.getByPlaceholderText("Search or enter URL...");
+    fireEvent.change(input, {
+      target: { value: "what materials are tables made of" },
+    });
+    fireEvent.submit(input.closest("form")!);
+
+    expect(
+      await screen.findByText(/Tables are commonly made from wood/)
+    ).toBeDefined();
+    expect(screen.getByText("AI Overview")).toBeDefined();
+    expect(screen.getByText("Relevant websites")).toBeDefined();
+    expect(screen.getByText("Table Materials Guide")).toBeDefined();
+    expect(screen.getByText("Furniture Materials")).toBeDefined();
+    expect(screen.getByText("Wood vs Metal")).toBeDefined();
+    expect(screen.queryByText("Extra Source")).toBeNull();
+  });
+
+  it("keeps search results usable when the AI overview request fails", async () => {
+    const jsonResponse = (data: unknown, ok = true, status = 200) =>
+      ({ ok, status, json: async () => data } as unknown as Response);
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.includes("/suggestions")) {
+          return jsonResponse({ suggestions: [] });
+        }
+        if (url.includes("/overview")) {
+          return jsonResponse({ error: "unavailable" }, false, 503);
+        }
+        if (url.includes("/search")) {
+          return jsonResponse({
+            results: [
+              {
+                url: "https://example.com/overview-failure",
+                domain: "example.com",
+                title: "Overview Failure Result",
+                description: "",
+                bodyPreview: "",
+                snippet: "Search still works when the overview is unavailable.",
+                matchedTerms: ["overview"],
+                score: 1,
+                indexedAt: new Date().toISOString(),
+              },
+            ],
+            total: 1,
+            page: 1,
+            pageSize: 10,
+          });
+        }
+        return jsonResponse({});
+      })
+    );
+
+    render(<WebBrowserApp />);
+    const input = screen.getByPlaceholderText("Search or enter URL...");
+    fireEvent.change(input, { target: { value: "overview failure" } });
+    fireEvent.submit(input.closest("form")!);
+
+    expect(
+      await screen.findByText(
+        (_content, element) =>
+          element?.tagName === "H3" &&
+          element.textContent === "Overview Failure Result"
+      )
+    ).toBeDefined();
+    expect(screen.queryByText("AI Overview")).toBeNull();
+    expect(screen.queryByText(/Failed to fetch search results/)).toBeNull();
   });
 });

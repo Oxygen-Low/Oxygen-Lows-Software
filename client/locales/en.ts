@@ -3029,6 +3029,11 @@ export const en = {
     webSearchExternal: "Search external web for",
     failedReader: "Unable to extract reader view for this page",
     failedSearch: "Failed to fetch search results",
+    aiOverview: "AI Overview",
+    aiOverviewSources: "Relevant websites",
+    aiOverviewLoading: "Generating an overview...",
+    aiOverviewDisclaimer: "AI-generated overview. Verify important information.",
+    noIndexedResults: "No pages from the Oxylow index matched this query.",
   },
   chatbot: {
 

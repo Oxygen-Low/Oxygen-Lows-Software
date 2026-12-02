@@ -1,5 +1,8 @@
-import { describe, it, expect } from "vitest";
-import { browserRouter } from "./browser";
+import { describe, it, expect, vi } from "vitest";
+import {
+  browserRouter,
+  _resetBrowserOverviewCacheForTesting,
+} from "./browser";
 import {
   isPathAllowed,
   parseRobotsTxt,
@@ -528,5 +531,220 @@ Disallow: /fallback-blocked`;
     const body = await res.json();
     expect(body.page).toBe(1);
     expect(body.pageSize).toBe(50);
+  });
+
+  it("builds an AI overview with the Pollinations community model and up to three sources", async () => {
+    _resetBrowserOverviewCacheForTesting();
+    saveIndex([]);
+
+    let pollinationsBody: any = null;
+    const fetchSpy = vi
+      .spyOn(globalThis, "fetch")
+      .mockImplementation(async (input: any, init?: any) => {
+        const url = String(input);
+        if (url.includes("html.duckduckgo.com")) {
+          return new Response(
+            `<a class="result__a" href="https://example.com/table-materials">Table Materials Guide</a>` +
+              `<a class="result__snippet" href="https://example.com/table-materials">Tables are commonly made from wood, metal, glass, and engineered boards.</a>`,
+            { status: 200, headers: { "Content-Type": "text/html" } }
+          );
+        }
+        if (url.includes("en.wikipedia.org")) {
+          return new Response(JSON.stringify({ query: { search: [] } }), {
+            status: 200,
+            headers: { "Content-Type": "application/json" },
+          });
+        }
+        if (url.includes("gen.pollinations.ai")) {
+          pollinationsBody = JSON.parse(init?.body || "{}");
+          return new Response(
+            JSON.stringify({
+              choices: [
+                {
+                  message: {
+                    content:
+                      "Tables are commonly made from wood, metal, glass, and engineered wood products. Wood remains the most common material for dining and household tables.",
+                  },
+                },
+              ],
+            }),
+            { status: 200, headers: { "Content-Type": "application/json" } }
+          );
+        }
+        return new Response(JSON.stringify({ error: "unexpected" }), {
+          status: 500,
+        });
+      });
+
+    try {
+      const res = await browserRouter.fetch(
+        new Request(
+          "http://localhost/overview?q=what%20materials%20are%20tables%20made%20of%3F"
+        )
+      );
+      expect(res.status).toBe(200);
+      const body = await res.json();
+      expect(body.overview).toContain("wood");
+      expect(body.sources).toHaveLength(1);
+      expect(body.sources[0].domain).toBe("example.com");
+      expect(body.sources.length).toBeLessThanOrEqual(3);
+      expect(pollinationsBody?.model).toBe("community/Saauf/mistral-large-4");
+      expect(pollinationsBody?.messages?.[1]?.content).toContain(
+        "general knowledge question"
+      );
+    } finally {
+      fetchSpy.mockRestore();
+    }
+  });
+
+  it("falls back to AI Horde when the Pollinations community model fails", async () => {
+    _resetBrowserOverviewCacheForTesting();
+    saveIndex([]);
+
+    let hordeCalled = false;
+    let hordeBody: any = null;
+    const fetchSpy = vi
+      .spyOn(globalThis, "fetch")
+      .mockImplementation(async (input: any, init?: any) => {
+        const url = String(input);
+        if (url.includes("html.duckduckgo.com")) {
+          return new Response(
+            `<a class="result__a" href="https://example.org/table-guide">Table Guide</a>` +
+              `<a class="result__snippet">A short guide to table materials.</a>`,
+            { status: 200, headers: { "Content-Type": "text/html" } }
+          );
+        }
+        if (url.includes("en.wikipedia.org")) {
+          return new Response(JSON.stringify({ query: { search: [] } }), {
+            status: 200,
+          });
+        }
+        if (url.includes("gen.pollinations.ai")) {
+          return new Response(
+            JSON.stringify({ error: { message: "busy" } }),
+            { status: 429 }
+          );
+        }
+        if (url.includes("stablehorde.net")) {
+          hordeCalled = true;
+          hordeBody = JSON.parse(init?.body || "{}");
+          return new Response(
+            JSON.stringify({
+              choices: [
+                {
+                  message: {
+                    content: "Horde overview: tables are often wooden.",
+                  },
+                },
+              ],
+            }),
+            { status: 200, headers: { "Content-Type": "application/json" } }
+          );
+        }
+        return new Response(JSON.stringify({ error: "unexpected" }), {
+          status: 500,
+        });
+      });
+
+    try {
+      const res = await browserRouter.fetch(
+        new Request("http://localhost/overview?q=fallback-horde-test")
+      );
+      expect(res.status).toBe(200);
+      const body = await res.json();
+      expect(body.overview).toContain("Horde overview");
+      expect(hordeCalled).toBe(true);
+      expect(hordeBody?.model).toBe("Qwen/Qwen3.6-35B-A3B");
+    } finally {
+      fetchSpy.mockRestore();
+    }
+  });
+
+  it("returns sources without an error when both AI providers fail", async () => {
+    _resetBrowserOverviewCacheForTesting();
+    saveIndex([]);
+
+    const fetchSpy = vi
+      .spyOn(globalThis, "fetch")
+      .mockImplementation(async (input: any) => {
+        const url = String(input);
+        if (url.includes("html.duckduckgo.com")) {
+          return new Response(
+            `<a class="result__a" href="https://example.net/resource">Example Resource</a>` +
+              `<a class="result__snippet">Useful resource snippet.</a>`,
+            { status: 200, headers: { "Content-Type": "text/html" } }
+          );
+        }
+        if (url.includes("en.wikipedia.org")) {
+          return new Response(JSON.stringify({ query: { search: [] } }), {
+            status: 200,
+          });
+        }
+        if (
+          url.includes("gen.pollinations.ai") ||
+          url.includes("stablehorde.net")
+        ) {
+          return new Response(JSON.stringify({ error: "down" }), {
+            status: 503,
+          });
+        }
+        return new Response(JSON.stringify({ error: "unexpected" }), {
+          status: 500,
+        });
+      });
+
+    try {
+      const res = await browserRouter.fetch(
+        new Request("http://localhost/overview?q=both-providers-down-test")
+      );
+      expect(res.status).toBe(200);
+      const body = await res.json();
+      expect(body.overview).toBeNull();
+      expect(body.sources).toHaveLength(1);
+      expect(body.sources[0].url).toBe("https://example.net/resource");
+    } finally {
+      fetchSpy.mockRestore();
+    }
+  });
+
+  it("drops DuckDuckGo ad redirects from overview sources", async () => {
+    _resetBrowserOverviewCacheForTesting();
+    saveIndex([]);
+
+    const fetchSpy = vi
+      .spyOn(globalThis, "fetch")
+      .mockImplementation(async (input: any) => {
+        const url = String(input);
+        if (url.includes("html.duckduckgo.com")) {
+          return new Response(
+            `<a class="result__a" href="https://duckduckgo.com/y.js?ad_domain=ads.example">Sponsored Tables</a>` +
+              `<a class="result__a" href="//duckduckgo.com/l/?uddg=https%3A%2F%2Fexample.com%2Ftables">Table Guide</a>` +
+              `<a class="result__snippet" href="https://example.com/tables">A guide to choosing table materials.</a>`,
+            { status: 200, headers: { "Content-Type": "text/html" } }
+          );
+        }
+        if (url.includes("en.wikipedia.org")) {
+          return new Response(JSON.stringify({ query: { search: [] } }), {
+            status: 200,
+          });
+        }
+        return new Response(JSON.stringify({ error: "down" }), { status: 503 });
+      });
+
+    try {
+      const res = await browserRouter.fetch(
+        new Request("http://localhost/overview?q=table%20materials%20ad%20filter")
+      );
+      expect(res.status).toBe(200);
+      const body = await res.json();
+      expect(body.overview).toBeNull();
+      expect(body.sources).toHaveLength(1);
+      expect(body.sources[0].url).toBe("https://example.com/tables");
+      expect(
+        body.sources.some((source: any) => source.domain.includes("duckduckgo"))
+      ).toBe(false);
+    } finally {
+      fetchSpy.mockRestore();
+    }
   });
 });

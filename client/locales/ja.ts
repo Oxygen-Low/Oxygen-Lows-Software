@@ -27,6 +27,11 @@ export const ja = {
     webSearchExternal: "外部ウェブで検索:",
     failedReader: "このページのリーダービューを抽出できませんでした",
     failedSearch: "検索結果を取得できませんでした",
+    aiOverview: "AI概要",
+    aiOverviewSources: "関連ウェブサイト",
+    aiOverviewLoading: "概要を生成中...",
+    aiOverviewDisclaimer: "AIが生成した概要です。重要な情報は確認してください。",
+    noIndexedResults: "Oxylowインデックスに一致するページはありませんでした。",
   },
   common: {
     save: "ä¿å­˜",
