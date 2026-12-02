@@ -9,7 +9,12 @@ import {
   extractReaderArticle,
   decodeHtmlEntities,
 } from "../lib/oxylowCrawler.ts";
-import { searchWeb, type WebSearchSource } from "../lib/webSearch.ts";
+import {
+  searchWeb,
+  getQueryHeadTerm,
+  textMatchesQueryTerm,
+  type WebSearchSource,
+} from "../lib/webSearch.ts";
 import {
   fetchHordeNonStreamWithContinuation,
   resolveHordeModel,
@@ -31,9 +36,12 @@ const OVERVIEW_CACHE_TTL_MS = 15 * 60 * 1000;
 const OVERVIEW_CACHE_MAX_ENTRIES = 200;
 const POLLINATIONS_CHAT_URL = "https://gen.pollinations.ai/v1/chat/completions";
 const POLLINATIONS_COMMUNITY_MODEL = "community/Saauf/mistral-large-4";
+const POLLINATIONS_CLASSIC_URL = "https://text.pollinations.ai/openai";
+const POLLINATIONS_CLASSIC_MODEL = "openai-fast";
 const HORDE_CHAT_URL = "https://oai.stablehorde.net/v1/chat/completions";
 const HORDE_OVERVIEW_MODEL = "Qwen/Qwen3.6-35B-A3B";
 const POLLINATIONS_OVERVIEW_TIMEOUT_MS = 10_000;
+const POLLINATIONS_CLASSIC_TIMEOUT_MS = 20_000;
 const HORDE_OVERVIEW_TIMEOUT_MS = 30_000;
 
 interface OverviewSource {
@@ -131,11 +139,29 @@ function extractCompletionText(data: any): string {
   return typeof raw === "string" ? raw.trim() : "";
 }
 
+function stripOverviewMarkdown(value: string): string {
+  return value
+    .replace(/```[a-z0-9_-]*\s*([\s\S]*?)```/gi, "$1")
+    .replace(/`([^`]+)`/g, "$1")
+    .replace(/!\[([^\]]*)\]\([^)]*\)/g, "$1")
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
+    .replace(/^#{1,6}\s+/gm, "")
+    .replace(/\*\*([^*\n]+)\*\*/g, "$1")
+    .replace(/__([^_\n]+)__/g, "$1")
+    .replace(/(^|[\s(])\*([^*\n]+)\*(?=[\s).,!?:;]|$)/g, "$1$2")
+    .replace(/(^|[\s(])_([^_\n]+)_(?=[\s).,!?:;]|$)/g, "$1$2")
+    // Remove bracketed citation markers such as [1] or [2][3].
+    .replace(/\s*\[\d+\]/g, "")
+    // Normalize any bullet marker the model uses to a plain dash.
+    .replace(/^\s*[*+•]\s+/gm, "- ");
+}
+
 function normalizeOverviewText(text: string): string {
   let value = (text || "").trim();
   if (!value) return "";
   value = value.replace(/^```[a-z0-9_-]*\s*/i, "").replace(/```$/i, "").trim();
   value = value.replace(/^(?:AI\s+)?Overview\s*:\s*/i, "").trim();
+  value = stripOverviewMarkdown(value);
   value = value.replace(/\r\n/g, "\n").replace(/\n{3,}/g, "\n\n");
   return value.slice(0, 3000).trim();
 }
@@ -146,7 +172,6 @@ function mergeOverviewSources(
 ): OverviewSource[] {
   const merged: OverviewSource[] = [];
   const seenUrls = new Set<string>();
-  const seenDomains = new Set<string>();
 
   const push = (source: OverviewSource) => {
     if (merged.length >= limit) return;
@@ -161,10 +186,8 @@ function mergeOverviewSources(
       }
     }
     const urlKey = url.toLowerCase().replace(/\/$/, "");
-    const domainKey = domain.toLowerCase();
-    if (seenUrls.has(urlKey) || seenDomains.has(domainKey)) return;
+    if (seenUrls.has(urlKey)) return;
     seenUrls.add(urlKey);
-    seenDomains.add(domainKey);
     merged.push({
       title: (source.title || domain).trim(),
       url,
@@ -274,10 +297,60 @@ async function requestPollinationsOverview(
   }
 }
 
-async function requestHordeOverview(
-  messages: Array<{ role: "system" | "user"; content: string }>
+async function requestPollinationsClassicOverview(
+  messages: Array<{ role: "system" | "user"; content: string }>,
+  externalSignal?: AbortSignal
 ): Promise<string> {
   const controller = new AbortController();
+  const abortFromExternal = () => controller.abort();
+  externalSignal?.addEventListener("abort", abortFromExternal, { once: true });
+  if (externalSignal?.aborted) controller.abort();
+  const timeout = setTimeout(
+    () => controller.abort(),
+    POLLINATIONS_CLASSIC_TIMEOUT_MS
+  );
+
+  try {
+    // The classic endpoint still serves an anonymous free model. It is a last
+    // resort for deployments without a POLLINATIONS_API_KEY, since the newer
+    // gen.pollinations.ai gateway rejects anonymous requests.
+    const res = await fetch(POLLINATIONS_CLASSIC_URL, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Accept: "application/json",
+      },
+      body: JSON.stringify({
+        model: POLLINATIONS_CLASSIC_MODEL,
+        messages,
+        stream: false,
+        temperature: 0.3,
+        max_tokens: 600,
+      }),
+      signal: controller.signal,
+    });
+
+    if (!res.ok) {
+      throw new Error(
+        `Pollinations classic overview request failed with status ${res.status}`
+      );
+    }
+
+    return extractCompletionText(await res.json());
+  } finally {
+    clearTimeout(timeout);
+    externalSignal?.removeEventListener("abort", abortFromExternal);
+  }
+}
+
+async function requestHordeOverview(
+  messages: Array<{ role: "system" | "user"; content: string }>,
+  externalSignal?: AbortSignal
+): Promise<string> {
+  const controller = new AbortController();
+  const abortFromExternal = () => controller.abort();
+  externalSignal?.addEventListener("abort", abortFromExternal, { once: true });
+  if (externalSignal?.aborted) controller.abort();
   const timeout = setTimeout(
     () => controller.abort(),
     HORDE_OVERVIEW_TIMEOUT_MS
@@ -294,6 +367,9 @@ async function requestHordeOverview(
         messages,
         temperature: 0.3,
         max_tokens: 600,
+        // Qwen3.6 is a reasoning model. Without this it can spend the whole
+        // token budget on hidden reasoning and return empty visible content.
+        reasoning_effort: "low",
       },
       signal: controller.signal,
     });
@@ -305,6 +381,7 @@ async function requestHordeOverview(
     return extractCompletionText(await res.json());
   } finally {
     clearTimeout(timeout);
+    externalSignal?.removeEventListener("abort", abortFromExternal);
   }
 }
 
@@ -327,17 +404,59 @@ async function generateOverview(
     );
   }
 
-  try {
-    const hordeText = normalizeOverviewText(await requestHordeOverview(messages));
-    if (hordeText) return hordeText;
-  } catch (err) {
-    console.warn(
-      "[browser-overview] AI Horde fallback failed; hiding the overview.",
-      err instanceof Error ? err.message : "unknown error"
-    );
-  }
+  // Both fallbacks are attempted concurrently so a queued Horde job cannot
+  // leave the user staring at a loading skeleton. The first usable answer
+  // wins and the losing request is aborted.
+  const fallbackController = new AbortController();
+  const fallbackText = await new Promise<string>((resolve) => {
+    let pending = 2;
+    let settled = false;
 
-  return null;
+    const finish = (text: string) => {
+      if (settled) return;
+      settled = true;
+      fallbackController.abort();
+      resolve(text);
+    };
+
+    const run = (
+      label: string,
+      task: Promise<string>
+    ) => {
+      task
+        .then((text) => {
+          if (settled) return;
+          const normalized = normalizeOverviewText(text);
+          if (normalized) {
+            finish(normalized);
+            return;
+          }
+          console.warn(
+            `[browser-overview] ${label} returned no visible text; waiting for the other fallback.`
+          );
+          if (--pending === 0) finish("");
+        })
+        .catch((err) => {
+          if (settled) return;
+          console.warn(
+            `[browser-overview] ${label} failed; waiting for the other fallback.`,
+            err instanceof Error ? err.message : "unknown error"
+          );
+          if (--pending === 0) finish("");
+        });
+    };
+
+    run(
+      "AI Horde",
+      requestHordeOverview(messages, fallbackController.signal)
+    );
+    run(
+      "Pollinations classic",
+      requestPollinationsClassicOverview(messages, fallbackController.signal)
+    );
+  });
+
+  return fallbackText || null;
 }
 
 async function buildOverviewPayload(query: string): Promise<OverviewPayload> {
@@ -360,21 +479,31 @@ async function buildOverviewPayload(query: string): Promise<OverviewPayload> {
   const webSources = await searchWeb(query, OVERVIEW_CONTEXT_SOURCES).catch(
     () => [] as WebSearchSource[]
   );
+  const mappedWebSources = webSources.map((source) => ({
+    title: source.title,
+    url: source.url,
+    domain: source.domain,
+    snippet: source.snippet,
+  }));
+
   // Web results come first because the overview should stay grounded in the
   // broader web; indexed Oxylow pages fill any remaining context slots.
   const contextSources = mergeOverviewSources(
-    [
-      ...webSources.map((source) => ({
-        title: source.title,
-        url: source.url,
-        domain: source.domain,
-        snippet: source.snippet,
-      })),
-      ...localSources,
-    ],
+    [...mappedWebSources, ...localSources],
     OVERVIEW_CONTEXT_SOURCES
   );
-  const sources = contextSources.slice(0, OVERVIEW_DISPLAY_SOURCES);
+
+  // Local index hits can be loosely matched (e.g. an article about software
+  // "materials" for a question about table materials). Only display local
+  // sources that actually mention the query's head noun.
+  const headTerm = getQueryHeadTerm(query);
+  const relevantLocalSources = localSources.filter((source) =>
+    textMatchesQueryTerm(`${source.title} ${source.snippet || ""}`, headTerm)
+  );
+  const sources = mergeOverviewSources(
+    [...mappedWebSources, ...relevantLocalSources],
+    OVERVIEW_DISPLAY_SOURCES
+  );
   const overview = await generateOverview(
     query,
     contextSources,

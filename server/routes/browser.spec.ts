@@ -655,12 +655,13 @@ Disallow: /fallback-blocked`;
       expect(body.overview).toContain("Horde overview");
       expect(hordeCalled).toBe(true);
       expect(hordeBody?.model).toBe("Qwen/Qwen3.6-35B-A3B");
+      expect(hordeBody?.reasoning_effort).toBe("low");
     } finally {
       fetchSpy.mockRestore();
     }
   });
 
-  it("returns sources without an error when both AI providers fail", async () => {
+  it("returns sources without an error when every AI provider fails", async () => {
     _resetBrowserOverviewCacheForTesting();
     saveIndex([]);
 
@@ -682,6 +683,7 @@ Disallow: /fallback-blocked`;
         }
         if (
           url.includes("gen.pollinations.ai") ||
+          url.includes("text.pollinations.ai") ||
           url.includes("stablehorde.net")
         ) {
           return new Response(JSON.stringify({ error: "down" }), {
@@ -702,6 +704,81 @@ Disallow: /fallback-blocked`;
       expect(body.overview).toBeNull();
       expect(body.sources).toHaveLength(1);
       expect(body.sources[0].url).toBe("https://example.net/resource");
+    } finally {
+      fetchSpy.mockRestore();
+    }
+  });
+
+  it("falls back to the Pollinations classic model when Horde returns empty content", async () => {
+    _resetBrowserOverviewCacheForTesting();
+    saveIndex([]);
+
+    let classicBody: any = null;
+    const fetchSpy = vi
+      .spyOn(globalThis, "fetch")
+      .mockImplementation(async (input: any, init?: any) => {
+        const url = String(input);
+        if (url.includes("html.duckduckgo.com")) {
+          return new Response(
+            `<a class="result__a" href="https://example.com/tables">Table Guide</a>` +
+              `<a class="result__snippet">A guide to table materials.</a>`,
+            { status: 200, headers: { "Content-Type": "text/html" } }
+          );
+        }
+        if (url.includes("en.wikipedia.org")) {
+          return new Response(JSON.stringify({ query: { search: [] } }), {
+            status: 200,
+          });
+        }
+        if (url.includes("gen.pollinations.ai")) {
+          return new Response(JSON.stringify({ error: "unauthorized" }), {
+            status: 401,
+          });
+        }
+        if (url.includes("stablehorde.net")) {
+          return new Response(
+            JSON.stringify({
+              choices: [
+                {
+                  message: { content: "" },
+                  finish_reason: "length",
+                },
+              ],
+            }),
+            { status: 200, headers: { "Content-Type": "application/json" } }
+          );
+        }
+        if (url.includes("text.pollinations.ai")) {
+          classicBody = JSON.parse(init?.body || "{}");
+          return new Response(
+            JSON.stringify({
+              choices: [
+                {
+                  message: {
+                    content:
+                      "Tables are usually made of **wood**, *metal*, or glass [1].",
+                  },
+                },
+              ],
+            }),
+            { status: 200, headers: { "Content-Type": "application/json" } }
+          );
+        }
+        return new Response(JSON.stringify({ error: "unexpected" }), {
+          status: 500,
+        });
+      });
+
+    try {
+      const res = await browserRouter.fetch(
+        new Request("http://localhost/overview?q=classic-fallback-test")
+      );
+      expect(res.status).toBe(200);
+      const body = await res.json();
+      expect(body.overview).toBe(
+        "Tables are usually made of wood, metal, or glass."
+      );
+      expect(classicBody?.model).toBe("openai-fast");
     } finally {
       fetchSpy.mockRestore();
     }
