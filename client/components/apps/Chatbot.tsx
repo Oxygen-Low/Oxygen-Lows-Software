@@ -519,6 +519,20 @@ interface Message {
   ratings?: Record<string, number | null> | null;
 }
 
+/** Get the exact, human-readable text from a thrown value. */
+function getErrorMessage(error: unknown): string {
+  if (error instanceof Error) return error.message || error.name;
+  if (typeof error === "string") return error;
+  if (error && typeof error === "object" && "message" in error) {
+    const message = (error as { message?: unknown }).message;
+    if (typeof message === "string" && message) return message;
+  }
+  const fallback = String(error);
+  return fallback && fallback !== "[object Object]"
+    ? fallback
+    : "Failed to generate response";
+}
+
 type ChatMode = "chatbot" | "refine_app" | "refine_game";
 
 interface Chat {
@@ -2230,9 +2244,12 @@ export function ChatbotApp() {
         const dataStr = line.replace("data: ", "");
         if (dataStr === "[DONE]") return;
 
+        let data: any;
         try {
-          const data = JSON.parse(dataStr);
-          if (data.error) throw new Error(data.error);
+          data = JSON.parse(dataStr);
+          if (data.error) {
+            throw new Error(getErrorMessage(data.error));
+          }
           if (data.queue_info) setQueueStatus(data.queue_info);
 
           let delta = "";
@@ -2259,6 +2276,9 @@ export function ChatbotApp() {
             streamCallback(fullContent);
           }
         } catch (e: any) {
+          // Real SSE error events must reach the caller so the exact error can
+          // be saved as the assistant response. Ignore malformed JSON chunks.
+          if (data?.error) throw e;
           if (
             e.message &&
             e.message !== "Unexpected end of JSON input" &&
@@ -3256,6 +3276,62 @@ export function ChatbotApp() {
   }
   };
 
+  /**
+   * Save a failed turn as an ordinary assistant message containing the exact
+   * error text. This keeps the error in the chat so it can be copied and the
+   * turn can be regenerated, instead of losing it in a toast. Falls back to a
+   * local-only message for guests or if persistence itself fails.
+   */
+  const createErrorAssistantMessage = useCallback(
+    async (
+      guest: boolean,
+      chatId: string,
+      parentId: string | null,
+      errorText: string,
+    ): Promise<Message> => {
+      const message: Message = {
+        id: "msg-" + Math.random().toString(36).substring(2),
+        parent_id: parentId,
+        role: "assistant",
+        content: errorText,
+      };
+
+      if (guest) return message;
+
+      try {
+        let payload: any = {
+          parent_id: parentId,
+          chat_id: chatId,
+          role: "assistant",
+          content: errorText,
+        };
+        if (isCategoryEncryptionEnabled("chatbot")) {
+          const key = getActiveMasterKey();
+          if (key) {
+            payload = await encryptChatMessageData(payload, key);
+          }
+        }
+
+        const { data, error } = await supabase
+          .from("chatbot_messages")
+          .insert(payload)
+          .select()
+          .single();
+        if (error) throw error;
+        if (data?.id) message.id = data.id;
+
+        await supabase
+          .from("chats")
+          .update({ updated_at: new Date().toISOString() })
+          .eq("id", chatId);
+      } catch (insertError) {
+        console.error("[Chatbot] Failed to save error response:", insertError);
+      }
+      return message;
+    },
+    [],
+  );
+
   const handleSendMessage = async (textOverride?: string, fromVoice: boolean = false) => {
     if (fromVoice) {
       isVoiceInputRef.current = true;
@@ -3358,6 +3434,12 @@ export function ChatbotApp() {
     isTypingRef.current = true;
     setQueueStatus(null);
 
+    // Hoisted so the error path can attach the error response to the user's
+    // message even if saving that message failed.
+    let userMsgData = {
+      id: "msg-" + Math.random().toString(36).substring(2),
+    };
+
     try {
       // 1. Title generation on first message
       if (isFirstMessage) {
@@ -3365,9 +3447,6 @@ export function ChatbotApp() {
       }
 
       // 2. Save User Message
-      let userMsgData = {
-        id: "msg-" + Math.random().toString(36).substring(2),
-      };
       if (!isGuest) {
         let userInsertPayload: any = {
           parent_id: lastMessageId,
@@ -3692,17 +3771,47 @@ export function ChatbotApp() {
       }
     } catch (e: any) {
       console.error("[Chatbot] Message turn error:", e);
-      toast.error(e.message);
+      const errorText = getErrorMessage(e);
+      toast.error(errorText);
       if (input === "") setInput(originalInput);
       if (fromVoice || isVoiceInputRef.current) {
         isVoiceInputRef.current = false;
-        liveVoice.speakText(
-          `Sorry, an error occurred: ${e?.message || "Failed to generate response"}`,
-        );
+        liveVoice.speakText(`Sorry, an error occurred: ${errorText}`);
       }
-      setAllMessages((prev) =>
-        prev.filter((m) => m.id !== "temp-streaming" && m.id !== "temp-user"),
-      );
+
+      if (controller.signal.aborted) {
+        // The user stopped generation deliberately; there is no error to retry.
+        setAllMessages((prev) =>
+          prev.filter(
+            (m) => m.id !== "temp-streaming" && m.id !== "temp-user",
+          ),
+        );
+      } else {
+        // Keep the exact error as an assistant response so it stays in the
+        // chat, can be copied, and this turn can be regenerated later.
+        const errorMsg = await createErrorAssistantMessage(
+          isGuest,
+          activeChatId,
+          userMsgData.id,
+          errorText,
+        );
+        setAllMessages((prev) => {
+          const next = prev
+            .filter((m) => m.id !== "temp-streaming")
+            .map((m) =>
+              m.id === "temp-user" ? { ...m, id: userMsgData.id } : m,
+            );
+          if (!next.some((m) => m.id === errorMsg.id)) next.push(errorMsg);
+          return next;
+        });
+        activeChildrenRef.current = {
+          ...activeChildrenRef.current,
+          [lastMessageId || "root"]: userMsgData.id,
+          [userMsgData.id]: errorMsg.id,
+        };
+        delete activeChildrenRef.current["temp-user"];
+        setActiveChildren(activeChildrenRef.current);
+      }
     } finally {
       setIsTyping(false);
       isTypingRef.current = false;
@@ -3871,13 +3980,43 @@ export function ChatbotApp() {
       setActiveChildren(activeChildrenRef.current);
     } catch (e: any) {
       console.error("[Chatbot] Message regeneration error:", e);
-      toast.error(e.message);
-      activeChildrenRef.current = {
-        ...activeChildrenRef.current,
-        [lastUserMessage.id]: previousActiveChild,
-      };
+      const errorText = getErrorMessage(e);
+      toast.error(errorText);
+
+      if (controller.signal.aborted) {
+        activeChildrenRef.current = {
+          ...activeChildrenRef.current,
+          [lastUserMessage.id]: previousActiveChild,
+        };
+        setAllMessages((prev) => prev.filter((m) => m.id !== "temp-streaming"));
+      } else {
+        // Persist the exact error as this turn's assistant response so the
+        // user can copy it and retry the turn from the same chat.
+        const errorMsg = await createErrorAssistantMessage(
+          isGuest,
+          currentChatId,
+          lastUserMessage.id,
+          errorText,
+        );
+        setAllMessages((prev) =>
+          prev.map((m) =>
+            m.id === "temp-streaming"
+              ? {
+                  ...m,
+                  id: errorMsg.id,
+                  parent_id: lastUserMessage.id,
+                  content: errorText,
+                  web_search_status: undefined,
+                }
+              : m,
+          ),
+        );
+        activeChildrenRef.current = {
+          ...activeChildrenRef.current,
+          [lastUserMessage.id]: errorMsg.id,
+        };
+      }
       setActiveChildren(activeChildrenRef.current);
-      setAllMessages((prev) => prev.filter((m) => m.id !== "temp-streaming"));
     } finally {
       setIsTyping(false);
       isTypingRef.current = false;

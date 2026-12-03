@@ -44,6 +44,7 @@ Object.assign(navigator, {
 // Mock chats list
 let mockChats: any[] = [];
 let mockCharacters: any[] = [];
+let insertedMessages: any[] = [];
 let msgIdCounter = 0;
 let mockUserModels: any[] = [{ provider: "openai", model_id: "gpt-4" }];
 let mockUserPreferences: any = {
@@ -171,7 +172,10 @@ vi.mock("@/lib/db", () => {
       if (table === "user_models") return mockSupabaseChain(mockUserModels);
       if (table === "chatbot_messages") {
         const builder: any = {
-          insert: vi.fn(() => builder),
+          insert: vi.fn((payload: any) => {
+            insertedMessages.push(payload);
+            return builder;
+          }),
           update: vi.fn(() => builder),
           delete: vi.fn(() => builder),
           select: vi.fn(() => builder),
@@ -333,6 +337,7 @@ describe("ChatbotApp", () => {
       user: { id: "test-user", email: "test@test.com", username: "testuser" },
     });
     msgIdCounter = 0;
+    insertedMessages = [];
     mockChats = [
       {
         id: "chat-1",
@@ -1327,6 +1332,19 @@ describe("ChatbotApp", () => {
       await waitFor(() => {
         expect(toastSpy).toHaveBeenCalledWith("Provider not configured");
       });
+
+      // The failed turn is kept as an assistant message containing the exact
+      // error, so it can be copied/retried without starting a new chat.
+      await waitFor(() => {
+        expect(
+          insertedMessages.some(
+            (m) =>
+              m.role === "assistant" && m.content === "Provider not configured",
+          ),
+        ).toBe(true);
+      });
+      const assistantContent = document.querySelector(".ai-message-content");
+      expect(assistantContent?.textContent).toContain("Provider not configured");
     } finally {
       global.fetch = originalFetch;
       toastSpy.mockRestore();
