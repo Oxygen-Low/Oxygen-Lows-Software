@@ -110,13 +110,13 @@ jobs:
           APP_VERSION: ${{ needs.version.outputs.app_version }}
         run: |
           cd Desktop/DesktopApp
-          dotnet publish -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:Version="$APP_VERSION" -o ../DesktopAppOut
+          dotnet publish -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:Version="$env:APP_VERSION" -o ../DesktopAppOut
 
       - name: Compile Inno Setup Installer
         env:
           APP_VERSION: ${{ needs.version.outputs.app_version }}
         run: |
-          & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" "Desktop\installer.iss" /DAppVersion="$APP_VERSION" /DAppSource="DesktopAppOut\*"
+          & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" "Desktop\installer.iss" /DAppVersion="$env:APP_VERSION" /DAppSource="DesktopAppOut\*"
 
       - name: Upload Desktop Installer to Release
         shell: bash
