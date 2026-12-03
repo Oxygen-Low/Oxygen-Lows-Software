@@ -94,8 +94,6 @@ export const ALLOWED_RETURN_PREFIXES = [
   "/security",
   "/passwords",
   "/games",
-  "/friends",
-  "/chat",
   "/account",
   "/storage",
   "/customize",

@@ -80,8 +80,6 @@ export const es = {
     storage: "Almacenamiento",
     account: "Cuenta",
     security: "Seguridad",
-    friends: "Amigos",
-    chat: "Chat",
     customize: "Personalizar",
     threeDBackground: "Fondo 3D",
     characters: "Personajes",
@@ -365,20 +363,14 @@ export const es = {
   },
   userProfile: {
     userNotFound: "Usuario no encontrado",
-    friends: "Amigos",
     followers: "Seguidores",
     following: "Siguiendo",
     language: "Idioma",
     follow: "Seguir",
     unfollow: "Dejar de seguir",
-    addFriend: "AÃ±adir amigo",
-    unfriend: "Eliminar amigo",
-    cancelRequest: "Cancelar solicitud",
-    acceptRequest: "Aceptar solicitud",
     block: "Bloquear usuario",
     unblock: "Desbloquear usuario",
     blocked: "Bloqueado",
-    pending: "Solicitud pendiente",
     noBio: "No se proporcionÃ³ biografÃ­a.",
     memberSince: "Miembro desde",
     viewStorage: "Ver archivos compartidos",
@@ -426,9 +418,6 @@ export const es = {
     backToApps: "Volver a la lista de aplicaciones",
     adminRequired:
       "Se requieren permisos de administrador para usar esta aplicaciÃ³n.",
-    chatTitle: "Chat",
-    chatDesc:
-      "ConÃ©ctate con amigos y comunidades en espacios de chat encriptados con llamadas directas de voz y video P2P.",
     base64Title: "Codificador/Decodificador Base64",
     base64Desc: "Codifica o decodifica fÃ¡cilmente texto y datos usando Base64.",
     jsonFormatterTitle: "Formateador JSON",
@@ -875,13 +864,6 @@ export const es = {
     installLocation: "UbicaciÃ³n de instalaciÃ³n",
     executable: "Ejecutable",
     platform: "Plataforma",
-    friendsWithThisGame: "Amigos con este juego",
-    friendsWithGame: "Amigos con este juego",
-    friendsPlaying: "Amigos jugando",
-    noFriendsWithGame: "Ninguno de tus amigos tiene este juego todavÃ­a.",
-    noFriendsOwnThisGame:
-      "Ninguno de tus amigos tiene o ha jugado a este juego todavÃ­a.",
-    noFriendsPlaying: "NingÃºn amigo estÃ¡ jugando a este juego ahora.",
     playingNow: "Jugando ahora",
     offline: "Desconectado",
     hours: "h",
@@ -901,10 +883,6 @@ export const es = {
     desktopOnlyBadge: "Solo escritorio",
 
     // Privacy & Preferences
-    privacyNotice:
-      "Tu actividad de juego y tiempo de juego se comparten con tus amigos segÃºn tu configuraciÃ³n de privacidad.",
-    shareActivityEnabled: "Compartir actividad de juego activado",
-    shareActivityDisabled: "Compartir actividad de juego desactivado",
 
     // ========================================================================
     // Milestone 4: Supported Games, Saves & Mods, Conflict Resolver, Cloud Sync
@@ -1663,10 +1641,6 @@ export const es = {
     approve: "Aprobar",
     deny: "Denegar",
     allow: "Permitir",
-  },
-  friends: {
-    title: "Amigos",
-    subtitle: "Â¡ConÃ©ctate con tus amigos aquÃ­!",
   },
   security: {
     title: "Seguridad y Cifrado de Datos",
@@ -2541,8 +2515,6 @@ export const es = {
     apps: "Aplicaciones",
     games: "Juegos",
     storage: "Almacenamiento",
-    friends: "Amigos",
-    chat: "Chat",
     account: "Cuenta",
     security: "Seguridad",
     customize: "Personalizar",
@@ -2811,16 +2783,6 @@ export const es = {
     importError: "Error al analizar el archivo",
     imageImported: "Â¡Imagen importada y pixelada!",
   },
-  chat: {
-    title: "Chat",
-    subtitle:
-      "Chatea con amigos, pasa el rato en servidores y realiza llamadas directas de voz y video.",
-    noFriendChats:
-      "AÃºn no hay chats de amigos. Agrega amigos para comenzar a chatear automÃ¡ticamente.",
-    findFriends: "Buscar amigos",
-    messageFriend: "Mensaje",
-    selectFriend: "Selecciona un amigo para enviar un mensaje",
-  },
   developerAuth: {
     title: "AutenticaciÃ³n para Desarrolladores",
     subtitle:
@@ -2938,7 +2900,6 @@ export const es = {
     searchPlaceholder: "Buscar modelos, anfitriones o proveedores...",
     filterAll: "Todos",
     filterMyDevices: "Mis Dispositivos",
-    filterFriends: "Solo Amigos",
     filterPublic: "PÃºblico",
     filterPinned: "Fijados",
     modalityAll: "Todas las Modalidades",
@@ -2980,7 +2941,6 @@ export const es = {
     sharingDisabled: "Uso Compartido Desactivado",
     accessMode: "Modo de Acceso",
     accessModePublic: "PÃºblico (Todos)",
-    accessModeFriends: "Solo Amigos",
     accessModePrivate: "Solo Mis Dispositivos",
     accessModePassword: "Protegido por ContraseÃ±a",
     modelPassword: "ContraseÃ±a del Modelo",

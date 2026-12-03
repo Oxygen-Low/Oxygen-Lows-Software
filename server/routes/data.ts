@@ -17,7 +17,7 @@ const PUBLIC_TABLES = new Set(["profiles", "profile_pictures", "public_assets", 
 const USER_TABLES = new Set([
   ...PUBLIC_TABLES, "user_preferences", "data_saves", "data_save_categories", "chats", "chatbot_messages",
   "characters", "universes", "races", "user_passwords", "vpn_configs", "support_tickets", "support_messages",
-  "friendships", "friends", "blocks", "asset_verifications", "user_models", "user_api_keys",
+  "blocks", "asset_verifications", "user_models", "user_api_keys",
   "user_games", "games", "game_library", "installed_games", "custom_games", "user_playtime", "game_playtime",
   "playtime", "playtimes", "user_presence", "game_presence", "presence", "presences", "game_conflicts",
 ]);
@@ -52,13 +52,6 @@ dataRouter.use("*", async (c, next) => {
       }
       if (["characters", "universes", "races"].includes(body.table)) {
         if (item.is_public === true || item.is_verified_public === true) return c.json({ error: "Unauthorized" }, 403);
-      }
-      if (["friendships", "friends"].includes(body.table) && (c.req.path.endsWith("/insert") || c.req.path.endsWith("/upsert"))) {
-        // SECURITY: new friendships always start "pending". Without this, any
-        // user could insert status:"accepted" and instantly become a victim's
-        // friend (granted DM + shared-model access) without victim consent.
-        // Only the recipient may flip to "accepted" via /update (see below).
-        item.status = "pending";
       }
       if (body.table === "blocks") {
         // SECURITY: only the caller can block as themselves; ignore any
@@ -175,32 +168,6 @@ dataRouter.post("/update", localAuthMiddleware, async (c) => {
 
     if (!table || data === undefined) {
       return c.json({ data: null, error: "Table and data are required" }, 400);
-    }
-
-    // SECURITY: only the recipient (friend_id) may mark a friendship
-    // "accepted". A sender must not self-accept (insertTable mirrors the
-    // accepted row to the victim, silently granting DMs).
-    if (
-      ["friendships", "friends"].includes(String(table).toLowerCase()) &&
-      data &&
-      typeof data === "object" &&
-      !Array.isArray(data) &&
-      data.status === "accepted"
-    ) {
-      const matched = queryTable({
-        table,
-        filters: Array.isArray(filters) ? filters : [],
-        orFilters: Array.isArray(orFilters) ? orFilters : [],
-        userId: String(userId),
-      }) as any[];
-      const allRecipient = Array.isArray(matched) && matched.length > 0 &&
-        matched.every((r: any) => String(r.friend_id) === String(userId));
-      if (!allRecipient) {
-        return c.json(
-          { data: null, error: "Only the recipient can accept a friend request" },
-          403,
-        );
-      }
     }
 
     const encrypted = transformRecordPayload(userId, table, data, "encrypt");

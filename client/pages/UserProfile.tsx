@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { useParams, useNavigate, Navigate, Link } from "react-router-dom";
+import { useParams, useNavigate, Navigate } from "react-router-dom";
 import { db, supabase } from "@/lib/db";
 import { storage } from "@/lib/storage";
 import Layout from "@/components/Layout";
@@ -10,14 +10,9 @@ import { usePageTitle } from "@/hooks/usePageTitle";
 import {
   Users,
   Loader2,
-  UserPlus,
-  UserMinus,
-  UserX,
-  UserCheck,
   ShieldAlert,
   ShieldCheck,
   Globe,
-  MessageSquare,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
@@ -50,14 +45,12 @@ export default function UserProfile() {
     },
   );
   const [profilePicture, setProfilePicture] = useState<string | null>(null);
-  const [friendship, setFriendship] = useState<any>(null);
   const [isFollowing, setIsFollowing] = useState(false);
   const [isBlocked, setIsBlocked] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [actionLoading, setActionLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [stats, setStats] = useState({
-    friends: 0,
     followers: 0,
     following: 0,
   });
@@ -115,14 +108,7 @@ export default function UserProfile() {
       }
 
       // Fetch stats
-      const [friendsRes, followersRes, followingRes] = await Promise.all([
-        supabase
-          .from("friendships")
-          .select("*", { count: "exact", head: true })
-          .eq("status", "accepted")
-          .or(
-            `user_id.eq.${profileData.user_id},friend_id.eq.${profileData.user_id}`,
-          ),
+      const [followersRes, followingRes] = await Promise.all([
         supabase
           .from("follows")
           .select("*", { count: "exact", head: true })
@@ -134,38 +120,27 @@ export default function UserProfile() {
       ]);
 
       setStats({
-        friends: friendsRes.count || 0,
         followers: followersRes.count || 0,
         following: followingRes.count || 0,
       });
 
       if (currentUser && currentUser.id !== profileData.user_id) {
         // Fetch relations
-        const [friendshipRes, followingStatus, blockStatus] = await Promise.all(
-          [
-            supabase
-              .from("friendships")
-              .select("*")
-              .or(
-                `and(user_id.eq.${currentUser.id},friend_id.eq.${profileData.user_id}),and(user_id.eq.${profileData.user_id},friend_id.eq.${currentUser.id})`,
-              )
-              .maybeSingle(),
-            supabase
-              .from("follows")
-              .select("*")
-              .eq("follower_id", currentUser.id)
-              .eq("following_id", profileData.user_id)
-              .maybeSingle(),
-            supabase
-              .from("blocks")
-              .select("*")
-              .eq("blocker_id", currentUser.id)
-              .eq("blocked_id", profileData.user_id)
-              .maybeSingle(),
-          ],
-        );
+        const [followingStatus, blockStatus] = await Promise.all([
+          supabase
+            .from("follows")
+            .select("*")
+            .eq("follower_id", currentUser.id)
+            .eq("following_id", profileData.user_id)
+            .maybeSingle(),
+          supabase
+            .from("blocks")
+            .select("*")
+            .eq("blocker_id", currentUser.id)
+            .eq("blocked_id", profileData.user_id)
+            .maybeSingle(),
+        ]);
 
-        setFriendship(friendshipRes.data);
         setIsFollowing(!!followingStatus.data);
         setIsBlocked(!!blockStatus.data);
       }
@@ -173,78 +148,6 @@ export default function UserProfile() {
       setError(e.message);
     } finally {
       setIsLoading(false);
-    }
-  };
-
-  const handleFriendAction = async () => {
-    if (!currentUser || !profile) return;
-    setActionLoading(true);
-
-    try {
-      if (!friendship) {
-        const { error } = await supabase.from("friendships").insert({
-          user_id: currentUser.id,
-          friend_id: profile.user_id,
-          status: "pending",
-        });
-        if (error) {
-          toast.error("Failed to send friend request: " + error.message);
-          return;
-        }
-        setFriendship({
-          user_id: currentUser.id,
-          friend_id: profile.user_id,
-          status: "pending",
-        });
-        toast.success("Friend request sent");
-      } else if (friendship.status === "pending") {
-        if (friendship.user_id === currentUser.id) {
-          const { error } = await supabase
-            .from("friendships")
-            .delete()
-            .eq("user_id", currentUser.id)
-            .eq("friend_id", profile.user_id);
-          if (error) {
-            toast.error("Failed to cancel request: " + error.message);
-            return;
-          }
-          setFriendship(null);
-          toast.success("Friend request cancelled");
-        } else {
-          const { error } = await supabase
-            .from("friendships")
-            .update({ status: "accepted" })
-            .eq("user_id", profile.user_id)
-            .eq("friend_id", currentUser.id);
-          if (error) {
-            toast.error("Failed to accept request: " + error.message);
-            return;
-          }
-          setFriendship((f: any) => ({ ...f, status: "accepted" }));
-          setStats((s) => ({ ...s, friends: s.friends + 1 }));
-          toast.success("Friend request accepted");
-        }
-      } else if (friendship.status === "accepted") {
-        const { error } = await supabase
-          .from("friendships")
-          .delete()
-          .or(
-            `and(user_id.eq.${currentUser.id},friend_id.eq.${profile.user_id}),and(user_id.eq.${profile.user_id},friend_id.eq.${currentUser.id})`,
-          );
-        if (error) {
-          toast.error("Failed to unfriend: " + error.message);
-          return;
-        }
-        const wasAccepted = friendship.status === "accepted";
-        setFriendship(null);
-        toast.success(wasAccepted ? "Unfriended user" : "Cancel Request");
-        if (wasAccepted)
-          setStats((s) => ({ ...s, friends: Math.max(0, s.friends - 1) }));
-      }
-    } catch (e: any) {
-      toast.error("An unexpected error occurred: " + e.message);
-    } finally {
-      setActionLoading(false);
     }
   };
 
@@ -314,7 +217,6 @@ export default function UserProfile() {
         }
         setIsBlocked(true);
         setIsFollowing(false);
-        setFriendship(null);
         toast.success("User blocked");
       }
     } catch (e: any) {
@@ -428,14 +330,6 @@ export default function UserProfile() {
                   <div className="flex flex-wrap justify-center md:justify-start gap-6 py-2">
                     <div className="text-center md:text-left">
                       <p className="text-white font-bold text-lg">
-                        {stats.friends}
-                      </p>
-                      <p className="text-slate-500 text-xs uppercase tracking-wider">
-                        {t("userProfile.friends", undefined, "Friends")}
-                      </p>
-                    </div>
-                    <div className="text-center md:text-left">
-                      <p className="text-white font-bold text-lg">
                         {stats.followers}
                       </p>
                       <p className="text-slate-500 text-xs uppercase tracking-wider">
@@ -454,67 +348,6 @@ export default function UserProfile() {
 
                   {currentUser && currentUser.id !== profile.user_id && (
                     <div className="flex flex-wrap justify-center md:justify-start gap-3 pt-2">
-                      <Button
-                        onClick={handleFriendAction}
-                        disabled={actionLoading}
-                        className={cn(
-                          "min-w-[120px]",
-                          friendship?.status === "accepted"
-                            ? "bg-slate-800 hover:bg-red-500/20 hover:text-red-400 text-slate-200"
-                            : "bg-cyan-600 hover:bg-cyan-700 text-white",
-                        )}
-                      >
-                        {actionLoading ? (
-                          <Loader2 className="w-4 h-4 animate-spin" />
-                        ) : !friendship ? (
-                          <>
-                            <UserPlus className="w-4 h-4 mr-2" />
-                            {t(
-                              "userProfile.addFriend",
-                              undefined,
-                              "Add Friend",
-                            )}
-                          </>
-                        ) : friendship.status === "pending" ? (
-                          friendship.user_id === currentUser.id ? (
-                            <>
-                              <UserX className="w-4 h-4 mr-2" />
-                              {t(
-                                "userProfile.cancelRequest",
-                                undefined,
-                                "Cancel Request",
-                              )}
-                            </>
-                          ) : (
-                            <>
-                              <UserCheck className="w-4 h-4 mr-2" />
-                              {t(
-                                "userProfile.acceptRequest",
-                                undefined,
-                                "Accept Request",
-                              )}
-                            </>
-                          )
-                        ) : (
-                          <>
-                            <UserMinus className="w-4 h-4 mr-2" />
-                            {t("userProfile.unfriend", undefined, "Unfriend")}
-                          </>
-                        )}
-                      </Button>
-
-                      {friendship?.status === "accepted" && !isBlocked && (
-                        <Button
-                          asChild
-                          className="bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 text-white font-medium"
-                        >
-                          <Link to="/chat">
-                            <MessageSquare className="w-4 h-4 mr-2" />
-                            {t("chat.messageFriend", undefined, "Message")}
-                          </Link>
-                        </Button>
-                      )}
-
                       <Button
                         variant="outline"
                         onClick={handleFollowAction}

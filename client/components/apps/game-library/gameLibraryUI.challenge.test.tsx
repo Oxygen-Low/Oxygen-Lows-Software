@@ -872,7 +872,7 @@ describe("Adversarial UI Component Challenge Tests", () => {
       fireEvent.click(overviewBtn);
 
       await waitFor(() => {
-        expect(screen.getByText("Friends with this Game")).toBeDefined();
+        expect(screen.getByText("Total Playtime")).toBeDefined();
       });
     });
 
@@ -916,7 +916,7 @@ describe("Adversarial UI Component Challenge Tests", () => {
       // 5. Must strictly default to Overview tab!
       await waitFor(() => {
         expect(screen.getByTestId("game-details-tab-bar")).toBeDefined();
-        expect(screen.getByText("Friends with this Game")).toBeDefined();
+        expect(screen.getByText("Total Playtime")).toBeDefined();
         expect(screen.queryByTestId("game-saves-mods-tab")).toBeNull();
         expect(screen.queryByTestId("unsupported-game-view")).toBeNull();
       });
@@ -957,7 +957,7 @@ describe("Adversarial UI Component Challenge Tests", () => {
       // Game Details dialog should open with requested "saves_mods" tab preserved
       await waitFor(() => {
         expect(screen.getByTestId("game-saves-mods-tab")).toBeDefined();
-        expect(screen.queryByText("Friends with this Game")).toBeNull();
+        expect(screen.queryByText("Total Playtime")).toBeNull();
       });
     });
   });

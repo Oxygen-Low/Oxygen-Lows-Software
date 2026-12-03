@@ -73,29 +73,6 @@ const mockScannedGames: desktopBridge.InstalledGame[] = [
   },
 ];
 
-const mockFriendsData = [
-  {
-    user_id: "user_friend_1",
-    friend_id: "user_friend_1",
-    username: "gamer_pro",
-    display_name: "Gamer Pro",
-    avatar_url: null,
-    playtime_seconds: 14400,
-    is_playing: true,
-    last_played_at: "2026-08-31T12:00:00Z",
-  },
-  {
-    user_id: "user_friend_2",
-    friend_id: "user_friend_2",
-    username: "retro_player",
-    display_name: "Retro Player",
-    avatar_url: null,
-    playtime_seconds: 3600,
-    is_playing: false,
-    last_played_at: "2026-08-20T10:00:00Z",
-  },
-];
-
 vi.mock("@/lib/desktopBridge", async (importOriginal) => {
   const actual = await importOriginal<typeof desktopBridge>();
   return {
@@ -154,12 +131,6 @@ vi.mock("@/lib/db", () => {
             ea_ApexLegends: 1800,
             custom_indie_game: 600,
           },
-          error: null,
-        });
-      }
-      if (name === "get_game_friends") {
-        return Promise.resolve({
-          data: mockFriendsData,
           error: null,
         });
       }
@@ -580,82 +551,6 @@ describe("GameLibrary Component", () => {
     });
   });
 
-  describe("Game Details Modal & Friends Section", () => {
-    it("opens details modal, displays playtime and loads friends who own the game with live status", async () => {
-      render(
-        <MemoryRouter>
-          <GameLibrary />
-        </MemoryRouter>,
-      );
-
-      await waitFor(() => {
-        expect(screen.getByText("Cyberpunk 2077")).toBeDefined();
-      });
-
-      // Click the Cyberpunk card
-      const cyberpunkCard = screen.getByText("Cyberpunk 2077");
-      fireEvent.click(cyberpunkCard);
-
-      // Verify Details modal contents
-      await waitFor(() => {
-        expect(screen.getByText("Friends with this Game")).toBeDefined();
-        expect(supabase.rpc).toHaveBeenCalledWith("get_game_friends", {
-          game_id: "steam_1091500",
-          game_title: "Cyberpunk 2077",
-        });
-      });
-
-      // Check friend entries
-      await waitFor(() => {
-        expect(screen.getByText("Gamer Pro")).toBeDefined();
-        expect(screen.getByText("@gamer_pro")).toBeDefined();
-        expect(screen.getByText("Retro Player")).toBeDefined();
-        expect(screen.getByText("@retro_player")).toBeDefined();
-        expect(screen.getByText("Playing Now")).toBeDefined();
-      });
-
-      // Close modal
-      const closeBtn = screen.getAllByRole("button", { name: /Close/i })[0];
-      fireEvent.click(closeBtn);
-    });
-
-    it("displays empty state when no friends own the game", async () => {
-      (supabase.rpc as any).mockImplementation((name: string) => {
-        if (name === "get_game_friends") {
-          return Promise.resolve({ data: [], error: null });
-        }
-        if (name === "get_user_playtime") {
-          return Promise.resolve({ data: {}, error: null });
-        }
-        if (name === "sync_user_games") {
-          return Promise.resolve({
-            data: { games: mockScannedGames },
-            error: null,
-          });
-        }
-        return Promise.resolve({ data: null, error: null });
-      });
-
-      render(
-        <MemoryRouter>
-          <GameLibrary />
-        </MemoryRouter>,
-      );
-
-      await waitFor(() => {
-        expect(screen.getByText("Cyberpunk 2077")).toBeDefined();
-      });
-
-      fireEvent.click(screen.getByText("Cyberpunk 2077"));
-
-      await waitFor(() => {
-        expect(
-          screen.getByText("None of your friends own this game yet."),
-        ).toBeDefined();
-      });
-    });
-  });
-
   describe("Push Event Listeners", () => {
     it("subscribes to bridge listeners on mount and unregisters on unmount", () => {
       const mockUnsubscribe = vi.fn();
@@ -767,7 +662,7 @@ describe("GameLibrary Component", () => {
       fireEvent.click(screen.getByTestId("tab-btn-overview"));
 
       await waitFor(() => {
-        expect(screen.getByText("Friends with this Game")).toBeDefined();
+        expect(screen.getByText("Total Playtime")).toBeDefined();
       });
     });
   });

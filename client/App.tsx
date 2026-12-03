@@ -78,8 +78,6 @@ const AppShellSkeleton = () => (
 const Auth = lazyWithRetry(() => import("./pages/Auth"));
 const Apps = lazyWithRetry(() => import("./pages/Apps"));
 const Games = lazyWithRetry(() => import("./pages/Games"));
-const Friends = lazyWithRetry(() => import("./pages/Friends"));
-const Chat = lazyWithRetry(() => import("./pages/Chat"));
 const Account = lazyWithRetry(() => import("./pages/Account"));
 const Security = lazyWithRetry(() => import("./pages/Security"));
 const Storage = lazyWithRetry(() => import("./pages/Storage"));
@@ -147,7 +145,6 @@ const App = () => (
                       <Route path="/apps/3d-background" element={<Apps />} />
                       <Route path="/agents" element={<AgentsPortal />} />
                       <Route path="/agents/*" element={<AgentsPortal />} />
-                      <Route path="/chat" element={<Chat />} />
                       <Route path="/oauth/authorize" element={<OAuthAuthorize />} />
                       <Route
                         path="/oauth/pollinations/callback"
@@ -162,14 +159,6 @@ const App = () => (
                       element={
                         <ProtectedRoute>
                           <Storage />
-                        </ProtectedRoute>
-                      }
-                    />
-                    <Route
-                      path="/friends"
-                      element={
-                        <ProtectedRoute>
-                          <Friends />
                         </ProtectedRoute>
                       }
                     />

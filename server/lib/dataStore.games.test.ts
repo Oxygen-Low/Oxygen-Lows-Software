@@ -12,7 +12,6 @@ import {
   upsertTable,
   deleteTable,
   callRpc,
-  getAcceptedFriendIds,
   pruneExpiredGameSnapshots,
   UserGameRecord,
   UserPlaytimeRecord,
@@ -62,7 +61,6 @@ describe("dataStore - Game Tables & Social RPCs", () => {
       const gamesFile = path.join(gamesDir, "games.json");
       const playtimeFile = path.join(gamesDir, "playtime.json");
       const presenceFile = path.join(gamesDir, "presence.json");
-      const prefsFile = path.join(userDir, "preferences.json");
 
       expect(fs.existsSync(gamesFile)).toBe(true);
       expect(fs.existsSync(playtimeFile)).toBe(true);
@@ -71,9 +69,6 @@ describe("dataStore - Game Tables & Social RPCs", () => {
       expect(JSON.parse(fs.readFileSync(gamesFile, "utf-8"))).toEqual([]);
       expect(JSON.parse(fs.readFileSync(playtimeFile, "utf-8"))).toEqual([]);
       expect(JSON.parse(fs.readFileSync(presenceFile, "utf-8"))).toEqual([]);
-
-      const prefs = JSON.parse(fs.readFileSync(prefsFile, "utf-8"));
-      expect(prefs.share_game_activity).toBe(true);
     });
 
     it("should resolve getTableFilePath for user_games, user_playtime, user_presence and aliases", () => {
@@ -411,220 +406,6 @@ describe("dataStore - Game Tables & Social RPCs", () => {
         );
         expect(stopped.is_playing).toBe(false);
         expect(stopped.game_id).toBeNull();
-      });
-    });
-
-    describe("get_game_friends & get_friends_game_activity with Friendship and Privacy", () => {
-      beforeEach(() => {
-        // Setup friendships:
-        // user1 <-> user2 (accepted, user1 is sender)
-        insertTable(
-          "friendships",
-          {
-            id: "f1-2",
-            user_id: user1,
-            friend_id: user2,
-            status: "accepted",
-          },
-          user1,
-        );
-
-        // user1 <-> user3 (accepted, user3 is sender in user3 folder)
-        insertTable(
-          "friendships",
-          {
-            id: "f3-1",
-            user_id: user3,
-            friend_id: user1,
-            status: "accepted",
-          },
-          user3,
-        );
-
-        // user1 <-> user4 (pending request - should NOT be included)
-        insertTable(
-          "friendships",
-          {
-            id: "f1-4",
-            user_id: user1,
-            friend_id: user4,
-            status: "pending",
-          },
-          user1,
-        );
-
-        // User2 owns Cyberpunk 2077 and is currently playing it
-        callRpc(
-          "sync_user_games",
-          {
-            games: [
-              {
-                game_id: "steam_1091500",
-                title: "Cyberpunk 2077",
-                platform: "steam",
-                playtime_seconds: 7200,
-              },
-            ],
-          },
-          user2,
-        );
-        callRpc(
-          "set_game_presence",
-          {
-            is_playing: true,
-            game_id: "steam_1091500",
-            game_title: "Cyberpunk 2077",
-            platform: "steam",
-          },
-          user2,
-        );
-
-        // User3 owns Cyberpunk 2077, played 1500s, but is NOT currently playing
-        callRpc(
-          "sync_user_games",
-          {
-            games: [
-              {
-                game_id: "steam_1091500",
-                title: "Cyberpunk 2077",
-                platform: "steam",
-                playtime_seconds: 1500,
-              },
-            ],
-          },
-          user3,
-        );
-
-        // User4 owns Cyberpunk 2077 (pending friend)
-        callRpc(
-          "sync_user_games",
-          {
-            games: [
-              {
-                game_id: "steam_1091500",
-                title: "Cyberpunk 2077",
-                platform: "steam",
-                playtime_seconds: 9000,
-              },
-            ],
-          },
-          user4,
-        );
-      });
-
-      it("should resolve accepted bidirectional friends via getAcceptedFriendIds", () => {
-        const friendIds = getAcceptedFriendIds(user1);
-        expect(friendIds).toContain(user2);
-        expect(friendIds).toContain(user3);
-        expect(friendIds).not.toContain(user4);
-      });
-
-      it("should return friends who own the specified game with playtime and live playing presence", () => {
-        const gameFriends = callRpc(
-          "get_game_friends",
-          { game_id: "steam_1091500" },
-          user1,
-        );
-
-        expect(gameFriends).toHaveLength(2); // user2 and user3
-
-        const friend2 = gameFriends.find((f: any) => f.user_id === user2);
-        expect(friend2).toBeDefined();
-        expect(friend2.username).toBe("player2");
-        expect(friend2.playtime_seconds).toBe(7200);
-        expect(friend2.is_playing).toBe(true);
-
-        const friend3 = gameFriends.find((f: any) => f.user_id === user3);
-        expect(friend3).toBeDefined();
-        expect(friend3.username).toBe("player3");
-        expect(friend3.playtime_seconds).toBe(1500);
-        expect(friend3.is_playing).toBe(false);
-      });
-
-      it("should respect privacy settings when friend sets share_game_activity: false", () => {
-        // User2 turns off game activity sharing
-        callRpc(
-          "upsert_user_preferences",
-          { share_game_activity: false },
-          user2,
-        );
-
-        const gameFriends = callRpc(
-          "get_game_friends",
-          { game_id: "steam_1091500" },
-          user1,
-        );
-
-        // User2 should now be excluded
-        expect(gameFriends).toHaveLength(1);
-        expect(gameFriends[0].user_id).toBe(user3);
-
-        // Check get_friends_game_activity
-        const activity = callRpc("get_friends_game_activity", {}, user1);
-        expect(activity.some((a: any) => a.user_id === user2)).toBe(false);
-        expect(activity.some((a: any) => a.user_id === user3)).toBe(true);
-      });
-
-      it("should handle heartbeat expiration (>3 minutes) as not currently playing", () => {
-        // Set presence updated_at to 5 minutes ago for user2
-        const fiveMinutesAgo = new Date(
-          Date.now() - 5 * 60 * 1000,
-        ).toISOString();
-        const presenceRecord = {
-          id: user2,
-          user_id: user2,
-          game_id: "steam_1091500",
-          game_title: "Cyberpunk 2077",
-          platform: "steam",
-          is_playing: true,
-          started_at: fiveMinutesAgo,
-          updated_at: fiveMinutesAgo,
-        };
-        fs.writeFileSync(
-          path.join(DATA_DIR, user2, "games", "presence.json"),
-          JSON.stringify([presenceRecord], null, 2),
-        );
-
-        const gameFriends = callRpc(
-          "get_game_friends",
-          { game_id: "steam_1091500" },
-          user1,
-        );
-
-        const friend2 = gameFriends.find((f: any) => f.user_id === user2);
-        expect(friend2?.is_playing).toBe(false);
-      });
-
-      it("should exclude blocked users from get_game_friends and get_friends_game_activity", () => {
-        // User1 blocks User3
-        insertTable(
-          "blocks",
-          {
-            id: "b1-3",
-            user_id: user1,
-            blocked_id: user3,
-          },
-          user1,
-        );
-
-        const gameFriends = callRpc(
-          "get_game_friends",
-          { game_id: "steam_1091500" },
-          user1,
-        );
-
-        expect(gameFriends).toHaveLength(1);
-        expect(gameFriends[0].user_id).toBe(user2);
-      });
-
-      it("should return overall friend game activity via get_friends_game_activity", () => {
-        const activities = callRpc("get_friends_game_activity", {}, user1);
-        expect(activities.length).toBeGreaterThanOrEqual(2);
-
-        const act2 = activities.find((a: any) => a.user_id === user2);
-        expect(act2.is_playing).toBe(true);
-        expect(act2.current_game.game_title).toBe("Cyberpunk 2077");
-        expect(act2.total_games_count).toBe(1);
       });
     });
   });

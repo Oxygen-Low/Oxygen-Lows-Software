@@ -3,14 +3,12 @@ import { Hono } from "hono";
 import {
   modelsRouter,
   _resetModelsState,
-  checkIsFriend,
   getHostConfig,
   saveHostConfig,
   getPinnedModels,
   savePinnedModels,
 } from "./models";
 import * as auth from "../lib/auth";
-import * as dataStore from "../lib/dataStore";
 
 describe("Models Server Relay Routes", () => {
   let app: Hono;
@@ -158,7 +156,7 @@ describe("Models Server Relay Routes", () => {
     expect(otherData.models.some((m: any) => m.id === "100_private")).toBe(false);
   });
 
-  it("should enforce friends-only sharing", async () => {
+  it("treats legacy friends-only shared models as private", async () => {
     vi.spyOn(auth, "resolveUserFromToken").mockResolvedValue({
       id: "100",
       username: "AlphaHost",
@@ -175,8 +173,8 @@ describe("Models Server Relay Routes", () => {
       body: JSON.stringify({
         models: [
           {
-            id: "100_friend_model",
-            name: "Friend LLM",
+            id: "100_legacy_friend_model",
+            name: "Legacy Friend LLM",
             model_id: "mistral:latest",
             provider: "ollama",
             sharing_mode: "friends",
@@ -185,37 +183,18 @@ describe("Models Server Relay Routes", () => {
       }),
     });
 
-    // Mock friendships: user 200 is a friend, user 300 is not
-    vi.spyOn(dataStore, "getTableRows").mockImplementation((table, userId) => {
-      if (table === "friendships" && String(userId) === "100") {
-        return [
-          { user_id: "100", friend_id: "200", status: "accepted" },
-        ] as any;
-      }
-      return [];
-    });
-
-    // Friend (200) requests directory
+    // Any other user must not see a legacy "friends" model.
     vi.spyOn(auth, "resolveUserFromToken").mockResolvedValue({
       id: "200",
-      username: "FriendUser",
+      username: "OtherUser",
     } as any);
-    const friendRes = await app.request("/api/models/shared", {
+    const otherRes = await app.request("/api/models/shared", {
       headers: { Authorization: "Bearer token-200" },
     });
-    const friendData = await friendRes.json();
-    expect(friendData.models.some((m: any) => m.id === "100_friend_model")).toBe(true);
-
-    // Non-friend (300) requests directory
-    vi.spyOn(auth, "resolveUserFromToken").mockResolvedValue({
-      id: "300",
-      username: "Stranger",
-    } as any);
-    const strangerRes = await app.request("/api/models/shared", {
-      headers: { Authorization: "Bearer token-300" },
-    });
-    const strangerData = await strangerRes.json();
-    expect(strangerData.models.some((m: any) => m.id === "100_friend_model")).toBe(false);
+    const otherData = await otherRes.json();
+    expect(
+      otherData.models.some((m: any) => m.id === "100_legacy_friend_model"),
+    ).toBe(false);
   });
 
   it("should handle pin/unpin toggling correctly", async () => {

@@ -46,8 +46,6 @@ export const en = {
     storage: "Storage",
     account: "Account",
     security: "Security",
-    friends: "Friends",
-    chat: "Chat",
     customize: "Customize",
     threeDBackground: "3D Background",
     characters: "Characters",
@@ -323,7 +321,6 @@ export const en = {
   },
   userProfile: {
     userNotFound: "User not found",
-    friends: "Friends",
     followers: "Followers",
     following: "Following",
     language: "Language",
@@ -331,14 +328,9 @@ export const en = {
     primary: "Primary",
     follow: "Follow",
     unfollow: "Unfollow",
-    addFriend: "Add Friend",
-    unfriend: "Unfriend",
-    cancelRequest: "Cancel Request",
-    acceptRequest: "Accept Request",
     block: "Block User",
     unblock: "Unblock User",
     blocked: "Blocked",
-    pending: "Pending Request",
     noBio: "No bio provided.",
     memberSince: "Member since",
     viewStorage: "View Shared Files",
@@ -384,9 +376,6 @@ export const en = {
     signInToContinue: "Sign In to Continue",
     backToApps: "Back to apps list",
     adminRequired: "Administrator permissions are required to use this app.",
-    chatTitle: "Chat",
-    chatDesc:
-      "Connect with friends and communities in encrypted chat spaces with direct P2P voice & video calling.",
     base64Title: "Base64 Encoder/Decoder",
     base64Desc: "Easily encode or decode text and data using Base64.",
     jsonFormatterTitle: "JSON Formatter",
@@ -834,13 +823,6 @@ export const en = {
     installLocation: "Install Location",
     executable: "Executable",
     platform: "Platform",
-    friendsWithThisGame: "Friends with this Game",
-    friendsWithGame: "Friends with this Game",
-    friendsPlaying: "Friends Playing",
-    noFriendsWithGame: "None of your friends own this game yet.",
-    noFriendsOwnThisGame:
-      "None of your friends have played or own this game yet.",
-    noFriendsPlaying: "No friends are currently playing this game.",
     playingNow: "Playing Now",
     offline: "Offline",
     hours: "hrs",
@@ -858,12 +840,6 @@ export const en = {
     downloadDesktopApp: "Download Desktop App",
     backToApps: "Back to Apps",
     desktopOnlyBadge: "Desktop Only",
-
-    // Privacy & Preferences
-    privacyNotice:
-      "Your game activity and playtime are shared with your friends according to your privacy settings.",
-    shareActivityEnabled: "Game activity sharing enabled",
-    shareActivityDisabled: "Game activity sharing disabled",
 
     // ========================================================================
     // Milestone 4: Supported Games, Saves & Mods, Conflict Resolver, Cloud Sync
@@ -1609,10 +1585,6 @@ export const en = {
     approve: "Approve",
     deny: "Deny",
     allow: "Allow",
-  },
-  friends: {
-    title: "Friends",
-    subtitle: "Connect with your friends here!",
   },
   security: {
     title: "Security & Data Encryption",
@@ -2490,8 +2462,6 @@ export const en = {
     apps: "Apps",
     games: "Games",
     storage: "Storage",
-    friends: "Friends",
-    chat: "Chat",
     account: "Account",
     security: "Security",
     customize: "Customize",
@@ -2759,16 +2729,6 @@ export const en = {
     importError: "Failed to parse file",
     imageImported: "Image imported and pixelated!",
   },
-  chat: {
-    title: "Chat",
-    subtitle:
-      "Chat with friends, hang out in servers, and make direct voice & video calls.",
-    noFriendChats:
-      "No friend chats yet. Add friends to start chatting automatically.",
-    findFriends: "Find Friends",
-    messageFriend: "Message",
-    selectFriend: "Select a friend to message",
-  },
   developerAuth: {
     title: "Developer Auth",
     subtitle:
@@ -2886,7 +2846,6 @@ export const en = {
     searchPlaceholder: "Search models, hosts, or providers...",
     filterAll: "All",
     filterMyDevices: "My Devices",
-    filterFriends: "Friends Only",
     filterPublic: "Public",
     filterPinned: "Pinned",
     modalityAll: "All Modalities",
@@ -2928,7 +2887,6 @@ export const en = {
     sharingDisabled: "Sharing Disabled",
     accessMode: "Access Mode",
     accessModePublic: "Public (Everyone)",
-    accessModeFriends: "Friends Only",
     accessModePrivate: "My Devices Only",
     accessModePassword: "Password Protected",
     modelPassword: "Model Password",

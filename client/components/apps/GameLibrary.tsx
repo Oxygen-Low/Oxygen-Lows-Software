@@ -9,7 +9,6 @@ import {
   LayoutGrid,
   List,
   Clock,
-  Users,
   FolderOpen,
   Download,
   Check,
@@ -48,7 +47,6 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
@@ -84,17 +82,6 @@ export type PlatformFilter =
 
 export type SortOption =
   "recent" | "playtime" | "alphabetical_az" | "alphabetical_za";
-
-export interface FriendGameOwnership {
-  user_id: string;
-  friend_id?: string;
-  username: string;
-  display_name: string | null;
-  avatar_url: string | null;
-  playtime_seconds: number;
-  is_playing: boolean;
-  last_played_at?: string | null;
-}
 
 export function formatPlaytime(totalSeconds: number): string {
   if (!totalSeconds || totalSeconds < 60) {
@@ -212,10 +199,6 @@ export function GameLibrary() {
 
   // Selected game for details modal / drawer
   const [selectedGame, setSelectedGame] = useState<InstalledGame | null>(null);
-  const [friendsWithGame, setFriendsWithGame] = useState<FriendGameOwnership[]>(
-    [],
-  );
-  const [loadingFriends, setLoadingFriends] = useState(false);
   const [launchingGameId, setLaunchingGameId] = useState<string | null>(null);
 
   // Custom game modal
@@ -496,35 +479,7 @@ export function GameLibrary() {
     };
   }, [desktopAvailable, loadServerGamesAndPlaytimes]);
 
-  // 4. Fetch Friends with this Game when Selected Game changes
-  useEffect(() => {
-    if (!selectedGame) {
-      setFriendsWithGame([]);
-      return;
-    }
-
-    setLoadingFriends(true);
-    supabase
-      .rpc("get_game_friends", {
-        game_id: selectedGame.id,
-        game_title: selectedGame.title,
-      })
-      .then(({ data, error }) => {
-        if (!error && Array.isArray(data)) {
-          setFriendsWithGame(data);
-        } else {
-          setFriendsWithGame([]);
-        }
-      })
-      .catch(() => {
-        setFriendsWithGame([]);
-      })
-      .finally(() => {
-        setLoadingFriends(false);
-      });
-  }, [selectedGame]);
-
-  // 5. Game Launch Handler
+  // 4. Game Launch Handler
   const handleLaunchGame = async (game: InstalledGame) => {
     if (!desktopAvailable) {
       toast.error(
@@ -1543,7 +1498,7 @@ export function GameLibrary() {
               </div>
 
               {activeDetailsTab === "overview" ? (
-                /* Modal Body Info & Friends */
+                /* Modal Body Info */
                 <div className="p-5 space-y-6 max-h-[60vh] overflow-y-auto">
                 {/* Stats Grid */}
                 <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
@@ -1603,103 +1558,6 @@ export function GameLibrary() {
                     </code>
                   </div>
                 )}
-
-                {/* Friends with this Game Section */}
-                <div className="space-y-3 pt-2">
-                  <div className="flex items-center justify-between border-b border-slate-800 pb-2">
-                    <h4 className="text-sm font-semibold text-white flex items-center gap-2">
-                      <Users className="w-4 h-4 text-cyan-400" />
-                      {t(
-                        "gameLibrary.friendsWithGame",
-                        undefined,
-                        "Friends with this Game",
-                      )}
-                    </h4>
-                    <span className="text-xs text-slate-500">
-                      {friendsWithGame.length}{" "}
-                      {friendsWithGame.length === 1 ? "friend" : "friends"}
-                    </span>
-                  </div>
-
-                  {loadingFriends ? (
-                    <div className="py-6 text-center text-xs text-slate-500">
-                      <RefreshCw className="w-4 h-4 animate-spin mx-auto mb-2 text-cyan-400" />
-                      {t("common.loading", undefined, "Loading...")}
-                    </div>
-                  ) : friendsWithGame.length === 0 ? (
-                    <div className="py-6 text-center text-xs text-slate-500 bg-slate-950/30 rounded-lg border border-slate-800/40">
-                      <Users className="w-6 h-6 mx-auto mb-2 opacity-30" />
-                      <p>
-                        {t(
-                          "gameLibrary.noFriendsWithGame",
-                          undefined,
-                          "None of your friends own this game yet.",
-                        )}
-                      </p>
-                    </div>
-                  ) : (
-                    <div className="divide-y divide-slate-800/50 bg-slate-950/40 rounded-lg border border-slate-800/60 overflow-hidden">
-                      {friendsWithGame.map((friend) => {
-                        const initials = (
-                          friend.display_name ||
-                          friend.username ||
-                          "U"
-                        )
-                          .slice(0, 2)
-                          .toUpperCase();
-
-                        return (
-                          <div
-                            key={friend.user_id || friend.username}
-                            className="flex items-center justify-between p-2.5 sm:px-3 text-xs"
-                          >
-                            <div className="flex items-center gap-2.5 min-w-0">
-                              <Avatar className="w-8 h-8 rounded-full border border-slate-700">
-                                {friend.avatar_url && (
-                                  <AvatarImage
-                                    src={friend.avatar_url}
-                                    alt={friend.username}
-                                  />
-                                )}
-                                <AvatarFallback className="bg-slate-800 text-[10px] text-cyan-400 font-bold">
-                                  {initials}
-                                </AvatarFallback>
-                              </Avatar>
-
-                              <div className="min-w-0">
-                                <div className="flex items-center gap-1.5">
-                                  <span className="font-semibold text-slate-200 truncate">
-                                    {friend.display_name || friend.username}
-                                  </span>
-                                  {friend.is_playing && (
-                                    <span className="flex items-center gap-1 text-[10px] text-emerald-400 bg-emerald-950/80 px-1.5 py-0.2 rounded-full border border-emerald-600/40 font-medium">
-                                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
-                                      {t(
-                                        "gameLibrary.playingNow",
-                                        undefined,
-                                        "Playing Now",
-                                      )}
-                                    </span>
-                                  )}
-                                </div>
-                                <span className="text-[11px] text-slate-500">
-                                  @{friend.username}
-                                </span>
-                              </div>
-                            </div>
-
-                            <div className="text-right shrink-0">
-                              <span className="text-slate-400 font-medium flex items-center gap-1">
-                                <Clock className="w-3 h-3 text-slate-500" />
-                                {formatPlaytime(friend.playtime_seconds)}
-                              </span>
-                            </div>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  )}
-                </div>
               </div>
               ) : (
                 <GameSavesAndModsTab

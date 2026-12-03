@@ -193,25 +193,25 @@ describe("dataStore", () => {
     });
 
     insertTable(
-      "friendships",
+      "data_saves",
       [
         {
-          id: "f-1",
+          id: "s-1",
           user_id: testUserId,
-          friend_id: "user-2",
-          status: "accepted",
+          category_id: "cat-2",
+          name: "Save 1",
         },
         {
-          id: "f-2",
+          id: "s-2",
           user_id: "user-3",
-          friend_id: testUserId,
-          status: "pending",
+          category_id: testUserId,
+          name: "Save 2",
         },
         {
-          id: "f-3",
+          id: "s-3",
           user_id: "user-4",
-          friend_id: "user-5",
-          status: "accepted",
+          category_id: "cat-5",
+          name: "Save 3",
         },
       ],
       testUserId,
@@ -219,40 +219,40 @@ describe("dataStore", () => {
 
     // Test orFilters with simple OR
     const orResult = queryTable({
-      table: "friendships",
-      orFilters: [`user_id.eq.${testUserId},friend_id.eq.${testUserId}`],
+      table: "data_saves",
+      orFilters: [`user_id.eq.${testUserId},category_id.eq.${testUserId}`],
       userId: testUserId,
     });
     expect(orResult).toHaveLength(2);
 
     // Test orFilters with nested and(...)
     const andOrResult = queryTable({
-      table: "friendships",
+      table: "data_saves",
       orFilters: [
-        `and(user_id.eq.${testUserId},friend_id.eq.user-2),and(user_id.eq.user-2,friend_id.eq.${testUserId})`,
+        `and(user_id.eq.${testUserId},category_id.eq.cat-2),and(user_id.eq.user-2,category_id.eq.${testUserId})`,
       ],
       userId: testUserId,
     });
     expect(andOrResult).toHaveLength(1);
-    expect(andOrResult[0].id).toBe("f-1");
+    expect(andOrResult[0].id).toBe("s-1");
 
     // Test head query option
     const headResult = queryTable({
-      table: "friendships",
+      table: "data_saves",
       userId: testUserId,
       head: true,
     });
     expect(headResult).toEqual({ data: [], count: 3 });
 
     // Test deleteTable with orFilters
-    const deleted = deleteTable("friendships", [], testUserId, [
-      `and(user_id.eq.${testUserId},friend_id.eq.user-2),and(user_id.eq.user-2,friend_id.eq.${testUserId})`,
+    const deleted = deleteTable("data_saves", [], testUserId, [
+      `and(user_id.eq.${testUserId},category_id.eq.cat-2),and(user_id.eq.user-2,category_id.eq.${testUserId})`,
     ]);
     expect(deleted).toHaveLength(1);
-    expect(deleted[0].id).toBe("f-1");
+    expect(deleted[0].id).toBe("s-1");
 
     const remaining = queryTable({
-      table: "friendships",
+      table: "data_saves",
       userId: testUserId,
     });
     expect(remaining).toHaveLength(2);

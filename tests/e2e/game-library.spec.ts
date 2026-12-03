@@ -23,18 +23,11 @@ import crypto from "node:crypto";
 import app from "../../server/index.ts";
 import {
   DATA_DIR,
-  getUserById,
-  initUserFolder,
   saveTableRows,
   getTableRows,
-  queryTable,
-  insertTable,
-  updateTable,
   upsertTable,
   deleteTable,
-  callRpc,
 } from "../../server/lib/dataStore.ts";
-import { generateToken } from "../../server/lib/auth.ts";
 import {
   LOCALES,
   en,
@@ -101,16 +94,6 @@ export interface UserPresenceRecord {
   platform?: string | null;
   started_at?: string | null;
   updated_at: string;
-}
-
-export interface FriendGameActivity {
-  user_id: string;
-  username: string;
-  display_name: string | null;
-  avatar_url: string | null;
-  playtime_seconds: number;
-  is_playing: boolean;
-  last_played_at?: string;
 }
 
 // --- Desktop Bridge & Scanner Mock Harness ---
@@ -514,115 +497,6 @@ class GameServerTestEngine {
     return { success: true };
   }
 
-  public static getGameFriends(
-    userId: string,
-    gameId: string,
-  ): { friends: FriendGameActivity[] } {
-    // 1. Get accepted friendships
-    const friendships = getTableRows("friendships", userId).filter(
-      (f: any) => f.status === "accepted",
-    );
-    const friendIds = Array.from(
-      new Set(
-        friendships.map((f: any) =>
-          String(f.user_id) === String(userId)
-            ? String(f.friend_id)
-            : String(f.user_id),
-        ),
-      ),
-    );
-
-    const result: FriendGameActivity[] = [];
-
-    for (const fid of friendIds) {
-      // Check friend's privacy setting
-      const prefs = getTableRows("user_preferences", fid)[0] || {};
-      if (prefs.share_game_activity === false) {
-        continue;
-      }
-
-      // Check if friend owns the game, has playtime, or has presence for it
-      const friendGames = getTableRows("user_games", fid);
-      const friendPlaytimes = getTableRows("user_playtime", fid);
-      const friendPresence = getTableRows("user_presence", fid)[0] || {};
-      const owns =
-        friendGames.some((g: any) => g.game_id === gameId) ||
-        friendPlaytimes.some((p: any) => p.game_id === gameId) ||
-        (friendPresence.is_playing && friendPresence.game_id === gameId);
-      if (!owns) continue;
-
-      // Get friend user profile
-      const friendUser = getUserById(fid);
-      const friendProf = getTableRows("profiles", fid)[0] || {};
-
-      // Get friend playtime
-      const friendPlaytime = friendPlaytimes.find(
-        (p: any) => p.game_id === gameId,
-      );
-
-      // Get friend presence
-      const isPlayingThisGame =
-        friendPresence.is_playing && friendPresence.game_id === gameId;
-
-      result.push({
-        user_id: String(fid),
-        username: friendUser?.username || `user_${fid}`,
-        display_name: friendProf?.display_name || friendUser?.username || null,
-        avatar_url: friendProf?.avatar_url || null,
-        playtime_seconds: friendPlaytime?.total_seconds || 0,
-        is_playing: !!isPlayingThisGame,
-        last_played_at: friendPlaytime?.last_played_at,
-      });
-    }
-
-    return { friends: result };
-  }
-
-  public static getFriendsGameActivity(userId: string): { activity: any[] } {
-    const friendships = getTableRows("friendships", userId).filter(
-      (f: any) => f.status === "accepted",
-    );
-    const friendIds = Array.from(
-      new Set(
-        friendships.map((f: any) =>
-          String(f.user_id) === String(userId)
-            ? String(f.friend_id)
-            : String(f.user_id),
-        ),
-      ),
-    );
-    const result: any[] = [];
-
-    for (const fid of friendIds) {
-      const prefs = getTableRows("user_preferences", fid)[0] || {};
-      if (prefs.share_game_activity === false) continue;
-
-      const friendUser = getUserById(fid);
-      const friendProf = getTableRows("profiles", fid)[0] || {};
-      const friendPresence = getTableRows("user_presence", fid)[0] || {};
-      const friendPlaytimes = getTableRows("user_playtime", fid);
-      const lastPlayed = friendPlaytimes.sort(
-        (a: any, b: any) =>
-          new Date(b.last_played_at || 0).getTime() -
-          new Date(a.last_played_at || 0).getTime(),
-      )[0];
-
-      result.push({
-        user_id: String(fid),
-        username: friendUser?.username || `user_${fid}`,
-        display_name: friendProf?.display_name || null,
-        avatar_url: friendProf?.avatar_url || null,
-        is_playing: !!friendPresence.is_playing,
-        current_game: friendPresence.is_playing
-          ? friendPresence.game_title
-          : null,
-        platform: friendPresence.is_playing ? friendPresence.platform : null,
-        last_played_game: lastPlayed?.game_title || null,
-      });
-    }
-
-    return { activity: result };
-  }
 }
 
 // --- Main E2E Specification Suite ---
@@ -635,18 +509,13 @@ describe("E2E Test Suite: Desktop Game Library (Milestones M1-M5)", () => {
   let userAlice: any;
   let userAliceToken: string;
   let userBob: any;
-  let userBobToken: string;
-  let userCharlie: any;
-  let userCharlieToken: string;
-  let userDave: any;
-  let userDaveToken: string;
 
   const testUserIds: string[] = [];
 
   beforeAll(async () => {
     bridgeHarness = new MockDesktopBridgeHarness();
 
-    // Register 4 test users for social and multi-tenant testing
+    // Register test users for multi-tenant testing
     const suffix = Date.now().toString(36);
 
     const createTestUser = async (name: string) => {
@@ -670,29 +539,6 @@ describe("E2E Test Suite: Desktop Game Library (Milestones M1-M5)", () => {
 
     const b = await createTestUser("bob");
     userBob = b.user;
-    userBobToken = b.token;
-
-    const c = await createTestUser("charlie");
-    userCharlie = c.user;
-    userCharlieToken = c.token;
-
-    const d = await createTestUser("dave");
-    userDave = d.user;
-    userDaveToken = d.token;
-
-    // Establish friendships: Alice <-> Bob (accepted), Alice <-> Charlie (accepted), Bob <-> Charlie (accepted)
-    const establishFriendship = (u1: string, u2: string) => {
-      const id1 = `f_${u1}_${u2}`;
-      const id2 = `f_${u2}_${u1}`;
-      const now = new Date().toISOString();
-      upsertTable('friendships', { id: id1, user_id: u1, friend_id: u2, status: 'accepted', created_at: now, updated_at: now }, u1);
-      upsertTable('friendships', { id: id2, user_id: u2, friend_id: u1, status: 'accepted', created_at: now, updated_at: now }, u2);
-    };
-
-    establishFriendship(String(userAlice.id), String(userBob.id));
-    establishFriendship(String(userAlice.id), String(userCharlie.id));
-    establishFriendship(String(userBob.id), String(userCharlie.id));
-    // Dave remains non-friend
   }, 30000);
 
   afterAll(() => {
@@ -866,152 +712,6 @@ describe("E2E Test Suite: Desktop Game Library (Milestones M1-M5)", () => {
         const rows = getTableRows("user_presence", String(userAlice.id));
         expect(rows[0].is_playing).toBe(false);
         expect(rows[0].game_id).toBeNull();
-      });
-    });
-
-    // --- F3: Friend Graph & Presence RPCs ---
-    describe("F3: Friend Graph & Presence RPCs", () => {
-      beforeEach(() => {
-        // Setup Bob and Charlie owning Cyberpunk
-        GameServerTestEngine.syncUserGames(String(userBob.id), [
-          {
-            id: "steam_1091500",
-            title: "Cyberpunk 2077",
-            platform: "steam",
-            isCustom: false,
-          },
-        ]);
-        // Reset Bob's playtime table
-        saveTableRows("user_playtime", String(userBob.id), [
-          {
-            id: "pt_bob_cp2077",
-            user_id: String(userBob.id),
-            game_id: "steam_1091500",
-            game_title: "Cyberpunk 2077",
-            platform: "steam",
-            total_seconds: 7200,
-            last_played_at: new Date().toISOString(),
-            created_at: new Date().toISOString(),
-            updated_at: new Date().toISOString(),
-          },
-        ]);
-        GameServerTestEngine.setGamePresence(String(userBob.id), {
-          game_id: "steam_1091500",
-          game_title: "Cyberpunk 2077",
-          platform: "steam",
-          is_playing: true,
-        });
-
-        GameServerTestEngine.syncUserGames(String(userCharlie.id), [
-          {
-            id: "steam_1091500",
-            title: "Cyberpunk 2077",
-            platform: "steam",
-            isCustom: false,
-          },
-        ]);
-        saveTableRows("user_playtime", String(userCharlie.id), [
-          {
-            id: "pt_charlie_cp2077",
-            user_id: String(userCharlie.id),
-            game_id: "steam_1091500",
-            game_title: "Cyberpunk 2077",
-            platform: "steam",
-            total_seconds: 1800,
-            last_played_at: new Date().toISOString(),
-            created_at: new Date().toISOString(),
-            updated_at: new Date().toISOString(),
-          },
-        ]);
-        GameServerTestEngine.setGamePresence(String(userCharlie.id), {
-          is_playing: false,
-        });
-      });
-
-      it("F3-01: get_game_friends returns accepted friends owning target game", () => {
-        const res = GameServerTestEngine.getGameFriends(
-          String(userAlice.id),
-          "steam_1091500",
-        );
-        expect(res.friends.length).toBe(2);
-        const usernames = res.friends.map((f) => f.username);
-        expect(usernames).toContain(userBob.username);
-        expect(usernames).toContain(userCharlie.username);
-      });
-
-      it("F3-02: get_game_friends includes server playtime and real-time live playing status", () => {
-        const res = GameServerTestEngine.getGameFriends(
-          String(userAlice.id),
-          "steam_1091500",
-        );
-        const bobFriend = res.friends.find(
-          (f) => f.user_id === String(userBob.id),
-        );
-        const charlieFriend = res.friends.find(
-          (f) => f.user_id === String(userCharlie.id),
-        );
-
-        expect(bobFriend?.playtime_seconds).toBe(7200);
-        expect(bobFriend?.is_playing).toBe(true);
-
-        expect(charlieFriend?.playtime_seconds).toBe(1800);
-        expect(charlieFriend?.is_playing).toBe(false);
-      });
-
-      it("F3-03: get_friends_game_activity returns broad overview of friends playing games", () => {
-        const res = GameServerTestEngine.getFriendsGameActivity(
-          String(userAlice.id),
-        );
-        expect(res.activity.length).toBe(2);
-        const bobAct = res.activity.find(
-          (a) => a.user_id === String(userBob.id),
-        );
-        expect(bobAct?.is_playing).toBe(true);
-        expect(bobAct?.current_game).toBe("Cyberpunk 2077");
-      });
-
-      it("F3-04: strictly excludes non-friends from game presence and ownership queries", () => {
-        // Dave (non-friend) also owns Cyberpunk
-        GameServerTestEngine.syncUserGames(String(userDave.id), [
-          {
-            id: "steam_1091500",
-            title: "Cyberpunk 2077",
-            platform: "steam",
-            isCustom: false,
-          },
-        ]);
-        const res = GameServerTestEngine.getGameFriends(
-          String(userAlice.id),
-          "steam_1091500",
-        );
-        const userIds = res.friends.map((f) => f.user_id);
-        expect(userIds).not.toContain(String(userDave.id));
-      });
-
-      it("F3-05: respects share_game_activity: false privacy setting", () => {
-        // Bob disables game activity sharing
-        upsertTable(
-          "user_preferences",
-          { share_game_activity: false },
-          String(userBob.id),
-          "user_id",
-        );
-
-        const res = GameServerTestEngine.getGameFriends(
-          String(userAlice.id),
-          "steam_1091500",
-        );
-        const friendIds = res.friends.map((f) => f.user_id);
-        expect(friendIds).not.toContain(String(userBob.id));
-        expect(friendIds).toContain(String(userCharlie.id));
-
-        // Restore Bob privacy
-        upsertTable(
-          "user_preferences",
-          { share_game_activity: true },
-          String(userBob.id),
-          "user_id",
-        );
       });
     });
 
@@ -1404,32 +1104,6 @@ describe("E2E Test Suite: Desktop Game Library (Milestones M1-M5)", () => {
         expect(res.success).toBe(true);
       });
 
-      it("F9-03: details drawer renders friends panel with avatar, playtime and live indicator", () => {
-        GameServerTestEngine.syncUserGames(String(userBob.id), [
-          {
-            id: "steam_1091500",
-            title: "Cyberpunk 2077",
-            platform: "steam",
-            isCustom: false,
-          },
-        ]);
-        GameServerTestEngine.setGamePresence(String(userBob.id), {
-          game_id: "steam_1091500",
-          game_title: "Cyberpunk 2077",
-          platform: "steam",
-          is_playing: true,
-        });
-
-        const friendsData = GameServerTestEngine.getGameFriends(
-          String(userAlice.id),
-          "steam_1091500",
-        );
-        expect(friendsData.friends.length).toBeGreaterThan(0);
-        const playingFriend = friendsData.friends.find((f) => f.is_playing);
-        expect(playingFriend).toBeDefined();
-        expect(playingFriend?.username).toBe(userBob.username);
-      });
-
       it("F9-04: custom game modal validates required fields (title and executablePath)", () => {
         const validateCustomGame = (title: string, path: string) => {
           const errors: string[] = [];
@@ -1560,7 +1234,7 @@ describe("E2E Test Suite: Desktop Game Library (Milestones M1-M5)", () => {
     // --- F12: E2E Testing Suite & Infra ---
     describe("F12: E2E Testing Suite & Infra", () => {
       it("F12-01: verifies test harness data isolation per test user", () => {
-        expect(testUserIds.length).toBeGreaterThanOrEqual(4);
+        expect(testUserIds.length).toBeGreaterThanOrEqual(2);
         for (const uid of testUserIds) {
           GameServerTestEngine.ensureGameStore(uid);
           expect(fs.existsSync(path.join(DATA_DIR, uid))).toBe(true);
@@ -1741,119 +1415,6 @@ describe("E2E Test Suite: Desktop Game Library (Milestones M1-M5)", () => {
     });
 
     // --- F3 Boundary: Social & Presence ---
-    describe("F3 Boundary: Social & Presence", () => {
-      it("F3-B01: get_game_friends for user with 0 friends returns empty array", () => {
-        const res = GameServerTestEngine.getGameFriends(
-          String(userDave.id),
-          "steam_1091500",
-        );
-        expect(res.friends).toEqual([]);
-      });
-
-      it("F3-B02: get_game_friends for game that no friends own returns empty array", () => {
-        const res = GameServerTestEngine.getGameFriends(
-          String(userAlice.id),
-          "unowned_game_999",
-        );
-        expect(res.friends).toEqual([]);
-      });
-
-      it("F3-B03: handles friend with null avatar or display name gracefully", () => {
-        GameServerTestEngine.syncUserGames(String(userCharlie.id), [
-          {
-            id: "steam_1091500",
-            title: "Cyberpunk 2077",
-            platform: "steam",
-            isCustom: false,
-          },
-        ]);
-        // Clear Charlie's profile
-        saveTableRows("profiles", String(userCharlie.id), [
-          { display_name: null, avatar_url: null },
-        ]);
-        const res = GameServerTestEngine.getGameFriends(
-          String(userAlice.id),
-          "steam_1091500",
-        );
-        const charlie = res.friends.find(
-          (f) => f.user_id === String(userCharlie.id),
-        );
-        expect(charlie).toBeDefined();
-        expect(charlie?.avatar_url).toBeNull();
-      });
-
-      it("F3-B04: real-time presence toggle dynamically updates presence timestamps", () => {
-        GameServerTestEngine.syncUserGames(String(userBob.id), [
-          {
-            id: "steam_1091500",
-            title: "Cyberpunk 2077",
-            platform: "steam",
-            isCustom: false,
-          },
-        ]);
-        GameServerTestEngine.setGamePresence(String(userBob.id), {
-          game_id: "steam_1091500",
-          game_title: "Cyberpunk 2077",
-          platform: "steam",
-          is_playing: true,
-        });
-        const active = GameServerTestEngine.getGameFriends(
-          String(userAlice.id),
-          "steam_1091500",
-        );
-        expect(
-          active.friends.find((f) => f.user_id === String(userBob.id))
-            ?.is_playing,
-        ).toBe(true);
-
-        GameServerTestEngine.setGamePresence(String(userBob.id), {
-          is_playing: false,
-        });
-        const inactive = GameServerTestEngine.getGameFriends(
-          String(userAlice.id),
-          "steam_1091500",
-        );
-        expect(
-          inactive.friends.find((f) => f.user_id === String(userBob.id))
-            ?.is_playing,
-        ).toBe(false);
-      });
-
-      it("F3-B05: blocked or unfriended users immediately lose visibility in friend queries", () => {
-        // Remove friendship between Alice and Bob
-        deleteTable(
-          "friendships",
-          [{ field: "friend_id", operator: "eq", value: String(userBob.id) }],
-          String(userAlice.id),
-        );
-        deleteTable(
-          "friendships",
-          [{ field: "user_id", operator: "eq", value: String(userBob.id) }],
-          String(userAlice.id),
-        );
-
-        const res = GameServerTestEngine.getGameFriends(
-          String(userAlice.id),
-          "steam_1091500",
-        );
-        const friendIds = res.friends.map((f) => f.user_id);
-        expect(friendIds).not.toContain(String(userBob.id));
-
-        // Restore friendship
-        upsertTable(
-          "friendships",
-          {
-            id: `f_${userAlice.id}_${userBob.id}`,
-            user_id: String(userAlice.id),
-            friend_id: String(userBob.id),
-            status: "accepted",
-          },
-          String(userAlice.id),
-        );
-      });
-    });
-
-    // --- F4 Boundary: Platform Scanners ---
     describe("F4 Boundary: Platform Scanners", () => {
       it("F4-B01: handles platform scanner with 0 detected games without throwing error", async () => {
         const customHarness = new MockDesktopBridgeHarness();
@@ -2430,99 +1991,6 @@ describe("E2E Test Suite: Desktop Game Library (Milestones M1-M5)", () => {
       expect(platforms.has("ubisoft")).toBe(true);
     });
 
-    it("T3-02: Launch Game -> Process Monitor Tick -> Presence Update -> Friend Live Presence", async () => {
-      // Ensure Bob owns Cyberpunk
-      GameServerTestEngine.syncUserGames(String(userBob.id), [
-        {
-          id: "steam_1091500",
-          title: "Cyberpunk 2077",
-          platform: "steam",
-          isCustom: false,
-        },
-      ]);
-
-      // 1. Bob launches Cyberpunk
-      await bridgeHarness.callBridge("launch_game", {
-        gameId: "steam_1091500",
-        platform: "steam",
-      });
-
-      // 2. Process monitor ticks 30 seconds
-      await bridgeHarness.callBridge("simulate_process_tick", {
-        gameId: "steam_1091500",
-        deltaSeconds: 30,
-      });
-
-      // 3. Server presence updated for Bob
-      GameServerTestEngine.setGamePresence(String(userBob.id), {
-        game_id: "steam_1091500",
-        game_title: "Cyberpunk 2077",
-        platform: "steam",
-        is_playing: true,
-      });
-
-      // 4. Alice inspects friends with Cyberpunk
-      const friendsRes = GameServerTestEngine.getGameFriends(
-        String(userAlice.id),
-        "steam_1091500",
-      );
-      const bob = friendsRes.friends.find(
-        (f) => f.user_id === String(userBob.id),
-      );
-      expect(bob).toBeDefined();
-      expect(bob?.is_playing).toBe(true);
-    });
-
-    it("T3-03: Process Exit -> Server Playtime Log -> Cumulative Playtime Update -> Friend Inactive Status", async () => {
-      // Ensure Bob owns Cyberpunk
-      GameServerTestEngine.syncUserGames(String(userBob.id), [
-        {
-          id: "steam_1091500",
-          title: "Cyberpunk 2077",
-          platform: "steam",
-          isCustom: false,
-        },
-      ]);
-
-      // Launch and tick session
-      await bridgeHarness.callBridge("launch_game", {
-        gameId: "steam_1091500",
-        platform: "steam",
-      });
-      await bridgeHarness.callBridge("simulate_process_tick", {
-        gameId: "steam_1091500",
-        deltaSeconds: 30,
-      });
-
-      // 1. Process exits after session
-      const exitRes = await bridgeHarness.callBridge("simulate_process_exit", {
-        gameId: "steam_1091500",
-      });
-      expect(exitRes.success).toBe(true);
-
-      // 2. Client logs session playtime and clears presence
-      const logRes = GameServerTestEngine.logPlaytime(String(userBob.id), {
-        game_id: "steam_1091500",
-        duration_seconds: exitRes.sessionSeconds,
-      });
-      expect(logRes.success).toBe(true);
-
-      GameServerTestEngine.setGamePresence(String(userBob.id), {
-        is_playing: false,
-      });
-
-      // 3. Alice inspects Cyberpunk friends again: Bob is now inactive with updated playtime
-      const friendsRes = GameServerTestEngine.getGameFriends(
-        String(userAlice.id),
-        "steam_1091500",
-      );
-      const bob = friendsRes.friends.find(
-        (f) => f.user_id === String(userBob.id),
-      );
-      expect(bob?.is_playing).toBe(false);
-      expect(bob?.playtime_seconds).toBe(logRes.total_seconds);
-    });
-
     it("T3-04: Add Custom Game -> Icon Extraction -> Server Persistence -> Direct Executable Launch", async () => {
       // 1. User picks custom executable
       const picked = await bridgeHarness.callBridge("pick_game_executable", {
@@ -2557,58 +2025,6 @@ describe("E2E Test Suite: Desktop Game Library (Milestones M1-M5)", () => {
       await bridgeHarness.callBridge("simulate_process_exit", {
         gameId: addRes.game.game_id,
       });
-    });
-
-    it("T3-05: Social Graph Privacy Toggle -> Real-Time Presence Invalidation", () => {
-      // Ensure Bob owns and is playing Cyberpunk
-      GameServerTestEngine.syncUserGames(String(userBob.id), [
-        {
-          id: "steam_1091500",
-          title: "Cyberpunk 2077",
-          platform: "steam",
-          isCustom: false,
-        },
-      ]);
-      GameServerTestEngine.setGamePresence(String(userBob.id), {
-        game_id: "steam_1091500",
-        game_title: "Cyberpunk 2077",
-        platform: "steam",
-        is_playing: true,
-      });
-
-      // Alice sees Bob playing
-      let res = GameServerTestEngine.getGameFriends(
-        String(userAlice.id),
-        "steam_1091500",
-      );
-      expect(res.friends.some((f) => f.user_id === String(userBob.id))).toBe(
-        true,
-      );
-
-      // Bob sets privacy share_game_activity: false
-      upsertTable(
-        "user_preferences",
-        { share_game_activity: false },
-        String(userBob.id),
-        "user_id",
-      );
-
-      // Alice immediately no longer sees Bob in friends list
-      res = GameServerTestEngine.getGameFriends(
-        String(userAlice.id),
-        "steam_1091500",
-      );
-      expect(res.friends.some((f) => f.user_id === String(userBob.id))).toBe(
-        false,
-      );
-
-      // Re-enable
-      upsertTable(
-        "user_preferences",
-        { share_game_activity: true },
-        String(userBob.id),
-        "user_id",
-      );
     });
 
     it("T3-06: Desktop Gating Transition -> Bridge Scan Auto-Trigger", async () => {
@@ -2729,13 +2145,19 @@ describe("E2E Test Suite: Desktop Game Library (Milestones M1-M5)", () => {
         is_playing: true,
       });
 
-      // Charlie (friend of both) checks who is playing Rocket League
-      const res = GameServerTestEngine.getGameFriends(
-        String(userCharlie.id),
-        "rl_1",
-      );
-      expect(res.friends.length).toBe(2);
-      expect(res.friends.every((f) => f.is_playing)).toBe(true);
+      // Both users' presence records are independently active.
+      const alicePresence = getTableRows(
+        "user_presence",
+        String(userAlice.id),
+      ) as any[];
+      const bobPresence = getTableRows(
+        "user_presence",
+        String(userBob.id),
+      ) as any[];
+      expect(alicePresence[0].is_playing).toBe(true);
+      expect(alicePresence[0].game_id).toBe("rl_1");
+      expect(bobPresence[0].is_playing).toBe(true);
+      expect(bobPresence[0].game_id).toBe("rl_1");
 
       // Clean presence
       GameServerTestEngine.setGamePresence(String(userAlice.id), {
@@ -2795,47 +2217,6 @@ describe("E2E Test Suite: Desktop Game Library (Milestones M1-M5)", () => {
       bridgeHarness.isAvailable = true;
       const res = await bridgeHarness.callBridge("scan_installed_games");
       expect(res.games.length).toBe(6);
-    });
-
-    it("T3-13: Friendship Graph Lifecycle (Pending -> Accepted -> Unfriended)", () => {
-      const u1 = String(userAlice.id);
-      const u4 = String(userDave.id);
-
-      GameServerTestEngine.syncUserGames(u4, [
-        {
-          id: "shared_g",
-          title: "Shared Game",
-          platform: "steam",
-          isCustom: false,
-        },
-      ]);
-
-      // 1. Pending: Dave not visible
-      upsertTable(
-        "friendships",
-        { id: `f_${u1}_${u4}`, user_id: u1, friend_id: u4, status: "pending" },
-        u1,
-      );
-      let friends = GameServerTestEngine.getGameFriends(u1, "shared_g");
-      expect(friends.friends.some((f) => f.user_id === u4)).toBe(false);
-
-      // 2. Accepted: Dave becomes visible
-      upsertTable(
-        "friendships",
-        { id: `f_${u1}_${u4}`, user_id: u1, friend_id: u4, status: "accepted" },
-        u1,
-      );
-      friends = GameServerTestEngine.getGameFriends(u1, "shared_g");
-      expect(friends.friends.some((f) => f.user_id === u4)).toBe(true);
-
-      // 3. Unfriended: Dave disappears
-      deleteTable(
-        "friendships",
-        [{ field: "id", operator: "eq", value: `f_${u1}_${u4}` }],
-        u1,
-      );
-      friends = GameServerTestEngine.getGameFriends(u1, "shared_g");
-      expect(friends.friends.some((f) => f.user_id === u4)).toBe(false);
     });
 
     it("T3-14: Executable Fallback Artwork Resolution across Mixed Game List", () => {
@@ -2930,90 +2311,6 @@ describe("E2E Test Suite: Desktop Game Library (Milestones M1-M5)", () => {
       expect(witcher.platform).toBe("gog");
     });
 
-    it("T4-02: End-to-End Social Gaming Night (Multi-Friend Co-op)", async () => {
-      // Sync Cyberpunk for Alice and Bob
-      GameServerTestEngine.syncUserGames(String(userAlice.id), [
-        {
-          id: "steam_1091500",
-          title: "Cyberpunk 2077",
-          platform: "steam",
-          isCustom: false,
-        },
-      ]);
-      GameServerTestEngine.syncUserGames(String(userBob.id), [
-        {
-          id: "steam_1091500",
-          title: "Cyberpunk 2077",
-          platform: "steam",
-          isCustom: false,
-        },
-      ]);
-
-      // Alice launches Cyberpunk
-      await bridgeHarness.callBridge("launch_game", {
-        gameId: "steam_1091500",
-        platform: "steam",
-      });
-      GameServerTestEngine.setGamePresence(String(userAlice.id), {
-        game_id: "steam_1091500",
-        game_title: "Cyberpunk 2077",
-        platform: "steam",
-        is_playing: true,
-      });
-
-      // Bob checks Game Library -> Cyberpunk details drawer -> sees Alice playing live
-      const bobCheck = GameServerTestEngine.getGameFriends(
-        String(userBob.id),
-        "steam_1091500",
-      );
-      const aliceInBobView = bobCheck.friends.find(
-        (f) => f.user_id === String(userAlice.id),
-      );
-      expect(aliceInBobView?.is_playing).toBe(true);
-
-      // Bob joins the game
-      await bridgeHarness.callBridge("launch_game", {
-        gameId: "steam_1091500",
-        platform: "steam",
-      });
-      GameServerTestEngine.setGamePresence(String(userBob.id), {
-        game_id: "steam_1091500",
-        game_title: "Cyberpunk 2077",
-        platform: "steam",
-        is_playing: true,
-      });
-
-      // Charlie checks -> sees BOTH Alice and Bob playing live
-      const charlieCheck = GameServerTestEngine.getGameFriends(
-        String(userCharlie.id),
-        "steam_1091500",
-      );
-      expect(charlieCheck.friends.filter((f) => f.is_playing).length).toBe(2);
-
-      // Gaming session ends after 1800s
-      GameServerTestEngine.logPlaytime(String(userAlice.id), {
-        game_id: "steam_1091500",
-        duration_seconds: 1800,
-      });
-      GameServerTestEngine.logPlaytime(String(userBob.id), {
-        game_id: "steam_1091500",
-        duration_seconds: 1800,
-      });
-      GameServerTestEngine.setGamePresence(String(userAlice.id), {
-        is_playing: false,
-      });
-      GameServerTestEngine.setGamePresence(String(userBob.id), {
-        is_playing: false,
-      });
-
-      // Charlie checks again -> neither is playing, playtimes updated
-      const finalCheck = GameServerTestEngine.getGameFriends(
-        String(userCharlie.id),
-        "steam_1091500",
-      );
-      expect(finalCheck.friends.every((f) => !f.is_playing)).toBe(true);
-    });
-
     it("T4-03: End-to-End Custom Indie Game Workflow", async () => {
       // 1. User picks custom exe
       const picked = await bridgeHarness.callBridge("pick_game_executable", {
@@ -3053,51 +2350,6 @@ describe("E2E Test Suite: Desktop Game Library (Milestones M1-M5)", () => {
         addRes.game.game_id,
       );
       expect(pt.total_seconds).toBe(2700);
-    });
-
-    it("T4-04: End-to-End Privacy-Conscious User Workflow", () => {
-      // Charlie disables game activity sharing
-      upsertTable(
-        "user_preferences",
-        { share_game_activity: false },
-        String(userCharlie.id),
-        "user_id",
-      );
-
-      // Charlie plays Cyberpunk for 7200s
-      GameServerTestEngine.logPlaytime(String(userCharlie.id), {
-        game_id: "steam_1091500",
-        duration_seconds: 7200,
-      });
-      GameServerTestEngine.setGamePresence(String(userCharlie.id), {
-        game_id: "steam_1091500",
-        game_title: "Cyberpunk 2077",
-        is_playing: true,
-      });
-
-      // Alice checks Cyberpunk -> Charlie is completely hidden
-      const aliceCheck = GameServerTestEngine.getGameFriends(
-        String(userAlice.id),
-        "steam_1091500",
-      );
-      expect(
-        aliceCheck.friends.some((f) => f.user_id === String(userCharlie.id)),
-      ).toBe(false);
-
-      // Charlie's personal playtime is still fully retained
-      const charliePt = GameServerTestEngine.getUserPlaytime(
-        String(userCharlie.id),
-        "steam_1091500",
-      );
-      expect(charliePt.total_seconds).toBeGreaterThanOrEqual(7200);
-
-      // Restore privacy
-      upsertTable(
-        "user_preferences",
-        { share_game_activity: true },
-        String(userCharlie.id),
-        "user_id",
-      );
     });
 
     it("T4-05: End-to-End Multi-Platform Power User Workflow", async () => {
@@ -3247,16 +2499,6 @@ describe("E2E Test Suite: Desktop Game Library (Milestones M1-M5)", () => {
         game_title: custom.game.title,
         is_playing: true,
       });
-
-      // 6. Live friend verification
-      const friendView = GameServerTestEngine.getFriendsGameActivity(
-        String(userBob.id),
-      );
-      const aliceLive = friendView.activity.find(
-        (a) => a.user_id === String(userAlice.id),
-      );
-      expect(aliceLive?.is_playing).toBe(true);
-      expect(aliceLive?.current_game).toBe("Masterpiece Odyssey");
 
       // 7. Session tick & stop
       await bridgeHarness.callBridge("simulate_process_tick", {

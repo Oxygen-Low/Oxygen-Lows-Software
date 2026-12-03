@@ -83,8 +83,7 @@ When users ask what they can do on OxygenLow.com, ask about the website or platf
 ### 7. Customization, Themes & Audio (/customize)
 - Themes, neon/glassmorphism UI styles, language switching (English, Spanish, Japanese, Korean, Russian, Simplified Chinese), and built-in sidebar Music Player.
 
-### 8. Social, Friends & Community (/friends)
-- Add friends, view online status, user profiles, and connect with the community.
+### 8. Community
 - Official Discord community (https://discord.gg/tNczTe66jK) and Trello development roadmap (https://trello.com/b/OmFTZeVK/oxygen-lows-software-development).
 
 ### 9. Downloads & Desktop Apps (/download)

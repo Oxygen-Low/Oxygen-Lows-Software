@@ -124,7 +124,7 @@ describe("Apps", () => {
       screen.getAllByRole("note", {
         name: "This is in Alpha, expect bugs and provide feedback via support.",
       }).length,
-    ).toBeGreaterThanOrEqual(5);
+    ).toBeGreaterThanOrEqual(4);
     expect(
       screen.getAllByRole("note", {
         name: "This is in Beta, expect bugs and provide feedback via support.",

@@ -167,11 +167,6 @@ const DeveloperAuthApp = lazy(() =>
     default: m.DeveloperAuthApp,
   })),
 );
-const ChatApp = lazy(() =>
-  import("@/components/apps/Chat").then((m) => ({
-    default: m.ChatApp,
-  })),
-);
 const AgentsManagerApp = lazy(() =>
   import("@/components/apps/AgentsManager").then((m) => ({
     default: m.AgentsManagerApp,
@@ -288,19 +283,6 @@ const CATEGORY_DEFINITIONS: {
 ];
 
 const APPS: AppMetadata[] = [
-  {
-    id: "chat",
-    nameKey: "apps.chatTitle",
-    defaultName: "Chat",
-    descKey: "apps.chatDesc",
-    defaultDesc:
-      "Connect with friends and communities in encrypted chat spaces with direct P2P voice & video calling.",
-    categories: ["All", "Social"],
-    availability: "web-and-desktop",
-    icon: <MessageSquare className="w-8 h-8 text-cyan-500" />,
-    component: ChatApp,
-    tag: "alpha",
-  },
   {
     id: "base64-encoder",
     nameKey: "apps.base64Title",

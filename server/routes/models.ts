@@ -4,7 +4,7 @@ import path from "node:path";
 import fs from "node:fs";
 import crypto from "node:crypto";
 import { resolveUserFromToken } from "../lib/auth.ts";
-import { DATA_DIR, getTableRows } from "../lib/dataStore.ts";
+import { DATA_DIR } from "../lib/dataStore.ts";
 
 export const modelsRouter = new Hono();
 
@@ -16,7 +16,7 @@ export interface SharedModelDefinition {
   model_id: string; // local engine id e.g. "llama3.2:latest"
   provider: "ollama" | "lmstudio" | "kobold" | "python" | "custom";
   modality: "text" | "vision" | "embeddings";
-  sharing_mode: "public" | "friends" | "private" | "password";
+  sharing_mode: "public" | "private" | "password";
   enabled: boolean;
   password?: string;
   has_password?: boolean;
@@ -68,7 +68,7 @@ export interface HostSession {
 
 export interface QueuedJob {
   jobId: string;
-  priority: number; // 1 = Owner, 2 = Friend, 3 = Public
+  priority: number; // 1 = Owner, 2 = Public
   requesterUserId: string;
   modelId: string;
   job: InboundInferenceJob;
@@ -84,20 +84,10 @@ const activeJobs = new Map<string, JobHandler>(); // jobId -> JobHandler
 const modelQueues = new Map<string, QueuedJob[]>(); // modelId -> sorted array of QueuedJob
 const userRateLimits = new Map<string, { count: number; resetAt: number }>();
 
-// Helper to check friendship between host and requester
-export function checkIsFriend(hostUserId: string, requesterUserId: string): boolean {
-  if (String(hostUserId) === String(requesterUserId)) return true;
-  try {
-    const friendships = getTableRows("friendships", hostUserId);
-    return friendships.some(
-      (f: any) =>
-        f.status === "accepted" &&
-        ((String(f.user_id) === String(hostUserId) && String(f.friend_id) === String(requesterUserId)) ||
-          (String(f.friend_id) === String(hostUserId) && String(f.user_id) === String(requesterUserId))),
-    );
-  } catch {
-    return false;
-  }
+// Legacy models may still carry the removed "friends" sharing mode. Treat
+// those records as private so they never become publicly accessible.
+function isPrivateSharingMode(mode: string): boolean {
+  return mode === "private" || mode === "friends";
 }
 
 // Helper: Ensure user models storage folder exists
@@ -494,7 +484,6 @@ modelsRouter.get("/shared", async (c) => {
   for (const host of activeHosts.values()) {
     for (const model of host.models.values()) {
       const isOwner = requesterUserId === model.hostUserId;
-      const isFriend = requesterUserId ? checkIsFriend(model.hostUserId, requesterUserId) : false;
 
       // When sharing is disabled, only the owner can see the model (marked as disabled)
       if (model.enabled === false && !isOwner) {
@@ -502,14 +491,9 @@ modelsRouter.get("/shared", async (c) => {
       }
 
       // Permission checks
-      if (model.sharing_mode === "private") {
+      if (isPrivateSharingMode(model.sharing_mode)) {
         if (!requesterUserId || !isOwner) {
           continue; // Private models only visible to the owner
-        }
-      } else if (model.sharing_mode === "friends") {
-        if (!requesterUserId) continue;
-        if (!isOwner && !isFriend) {
-          continue;
         }
       }
 
@@ -538,7 +522,6 @@ modelsRouter.get("/shared", async (c) => {
         activeRequests: host.activeRequests,
         queueLength: queue.length,
         isOwner,
-        isFriend,
         tokensServedToday: model.tokens_served_today,
       });
     }
@@ -571,14 +554,10 @@ modelsRouter.post("/shared/:id/chat", async (c) => {
   const user = token ? await resolveUserFromToken(token) : null;
   const requesterUserId = user ? String(user.id) : `anon_${c.req.header("x-forwarded-for") || "ip"}`;
   const isOwner = user && String(user.id) === model.hostUserId;
-  const isFriend = user ? checkIsFriend(model.hostUserId, String(user.id)) : false;
 
   // Access check
-  if (model.sharing_mode === "private" && !isOwner) {
+  if (isPrivateSharingMode(model.sharing_mode) && !isOwner) {
     return c.json({ error: "This model is private to the host's own devices" }, 403);
-  }
-  if (model.sharing_mode === "friends" && !isOwner && !isFriend) {
-    return c.json({ error: "This model is restricted to friends of the host" }, 403);
   }
 
   const body = await c.req.json().catch(() => ({}));
@@ -609,8 +588,8 @@ modelsRouter.post("/shared/:id/chat", async (c) => {
     return c.json({ error: "Host daily token cap reached for this model" }, 429);
   }
 
-  // Priority: 1 = Owner, 2 = Friend, 3 = Public
-  const priority = isOwner ? 1 : isFriend ? 2 : 3;
+  // Priority: 1 = Owner, 2 = Public
+  const priority = isOwner ? 1 : 2;
   const jobId = `job_${Date.now()}_${crypto.randomBytes(16).toString("hex")}`;
 
   const inferenceJob: InboundInferenceJob = {
@@ -803,13 +782,9 @@ modelsRouter.post("/shared/:id/embeddings", async (c) => {
   const token = c.req.header("Authorization")?.replace(/^Bearer\s+/i, "");
   const user = token ? await resolveUserFromToken(token) : null;
   const isOwner = user && String(user.id) === model.hostUserId;
-  const isFriend = user ? checkIsFriend(model.hostUserId, String(user.id)) : false;
 
-  if (model.sharing_mode === "private" && !isOwner) {
+  if (isPrivateSharingMode(model.sharing_mode) && !isOwner) {
     return c.json({ error: "This model is private" }, 403);
-  }
-  if (model.sharing_mode === "friends" && !isOwner && !isFriend) {
-    return c.json({ error: "This model is restricted to friends" }, 403);
   }
 
   const body = await c.req.json().catch(() => ({}));

@@ -11,7 +11,7 @@ describe("generic data authorization", () => {
     expect((await request("/query", { table })).status).toBe(401);
     expect(queryTable).not.toHaveBeenCalled();
   });
-  it.each(["oauth_tokens", "oauth_codes", "chat_messages", "chat_user_keys"])("denies direct access to internal table %s", async table => {
+  it.each(["oauth_tokens", "oauth_codes", "agent_accounts", "encrypted_api_grant_index"])("denies direct access to internal table %s", async table => {
     expect((await request("/query", { table }, true)).status).toBe(403);
     expect((await request("/insert", { table, data: {} }, true)).status).toBe(403);
   });

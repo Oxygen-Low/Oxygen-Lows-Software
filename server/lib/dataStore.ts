@@ -16,17 +16,10 @@ const REALTIME_TABLES = new Set([
   "support_messages",
   "notifications",
   "user_notification_state",
-  "chat_dms",
-  "chat_messages",
 ]);
 
 /** Global tables stored in a single shared file rather than per-user directories. */
 export const GLOBAL_TABLE_NAMES = new Set([
-  "chat_servers",
-  "chat_channels",
-  "chat_dms",
-  "chat_user_keys",
-  "chat_messages",
   "agent_accounts",
   "agent_registrations",
   "agent_posts",
@@ -128,7 +121,6 @@ export interface UserPreferencesRecord {
   encrypt_data_save?: boolean;
   encrypt_chatbot?: boolean;
   encrypt_passwords?: boolean;
-  share_game_activity?: boolean;
   show_online_status?: boolean;
   /** App ids the user has starred, pinned to the top of the apps catalogue. */
   starred_apps?: string[];
@@ -535,7 +527,6 @@ export function initUserFolder(
     user_id: userId,
     theme: "dark",
     volume: 80,
-    share_game_activity: true,
     show_online_status: true,
     chatbot_default_model: "Fast",
     chatbot_default_provider: "horde",
@@ -571,7 +562,6 @@ export function initUserFolder(
   writeJsonFile(path.join(userDir, "encrypted_api", "grants.json"), []);
   writeJsonFile(path.join(userDir, "support", "tickets.json"), []);
   writeJsonFile(path.join(userDir, "support", "messages.json"), []);
-  writeJsonFile(path.join(userDir, "friends", "friends.json"), []);
   writeJsonFile(path.join(userDir, "friends", "follows.json"), []);
   writeJsonFile(path.join(userDir, "friends", "blocks.json"), []);
   writeJsonFile(path.join(userDir, "public_assets", "assets.json"), []);
@@ -876,23 +866,6 @@ export function getTableFilePath(
 ): string | null {
   const normTable = table.toLowerCase();
 
-  // Global chat tables stored under DATA_DIR/chat/
-  if (normTable === "chat_servers") {
-    return path.join(DATA_DIR, "chat", "servers.json");
-  }
-  if (normTable === "chat_channels") {
-    return path.join(DATA_DIR, "chat", "channels.json");
-  }
-  if (normTable === "chat_dms") {
-    return path.join(DATA_DIR, "chat", "dms.json");
-  }
-  if (normTable === "chat_user_keys") {
-    return path.join(DATA_DIR, "chat", "keys.json");
-  }
-  if (normTable === "chat_messages") {
-    return path.join(DATA_DIR, "chat", "messages.json");
-  }
-
   // Global encrypted API grant index stored under DATA_DIR/encrypted_api/
   if (normTable === "encrypted_api_grant_index") {
     return path.join(DATA_DIR, "encrypted_api", "grant-index.json");
@@ -970,10 +943,6 @@ export function getTableFilePath(
         break;
       case "support_messages":
         filePath = path.join(userDir, "support", "messages.json");
-        break;
-      case "friendships":
-      case "friends":
-        filePath = path.join(userDir, "friends", "friends.json");
         break;
       case "follows":
         filePath = path.join(userDir, "friends", "follows.json");
@@ -1299,80 +1268,6 @@ function sanitizePreferences(pref: any): any {
     return allTickets;
   }
 
-  if (normTable === "friendships" || normTable === "friends") {
-    const userIds = getAllUserIds();
-    const all: any[] = [];
-    const seenIds = new Set<string>();
-
-    if (userIdStr) {
-      const seenOtherUsers = new Set<string>();
-      const ownFilePath = getTableFilePath(table, userIdStr);
-      if (ownFilePath && fs.existsSync(ownFilePath)) {
-        const own = readJsonFile<any[]>(ownFilePath, []);
-        for (const f of own) {
-          if (f && f.id && !seenIds.has(String(f.id))) {
-            const otherUser =
-              String(f.friend_id) === userIdStr
-                ? String(f.user_id)
-                : String(f.friend_id);
-            seenOtherUsers.add(otherUser);
-            seenIds.add(String(f.id));
-            all.push(f);
-          }
-        }
-      }
-      if (all.length === 0) {
-        for (const id of userIds) {
-          if (id === userIdStr) continue;
-          const otherFilePath = getTableFilePath(table, id);
-          if (otherFilePath && fs.existsSync(otherFilePath)) {
-            const rows = readJsonFile<any[]>(otherFilePath, []);
-            for (const f of rows) {
-              if (f && f.id && !seenIds.has(String(f.id))) {
-                if (
-                  String(f.user_id) === userIdStr ||
-                  String(f.friend_id) === userIdStr
-                ) {
-                  const otherUser =
-                    String(f.friend_id) === userIdStr
-                      ? String(f.user_id)
-                      : String(f.friend_id);
-                  if (!seenOtherUsers.has(otherUser)) {
-                    seenOtherUsers.add(otherUser);
-                    seenIds.add(String(f.id));
-                    all.push(f);
-                  }
-                }
-              }
-            }
-          }
-        }
-      }
-      return all;
-    }
-
-    const seenPairs = new Set<string>();
-    for (const id of userIds) {
-      const filePath = getTableFilePath(table, id);
-      if (filePath && fs.existsSync(filePath)) {
-        const rows = readJsonFile<any[]>(filePath, []);
-        for (const f of rows) {
-          if (f && f.id && !seenIds.has(String(f.id))) {
-            const pairKey = [String(f.user_id), String(f.friend_id)]
-              .sort()
-              .join(":");
-            if (!seenPairs.has(pairKey)) {
-              seenPairs.add(pairKey);
-              seenIds.add(String(f.id));
-              all.push(f);
-            }
-          }
-        }
-      }
-    }
-    return all;
-  }
-
   // User-scoped table
   if (userIdStr) {
     const filePath = getTableFilePath(table, userIdStr);
@@ -1582,11 +1477,9 @@ export function queryTable(options: QueryOptions): any {
   if (isGlobalTable) {
     rows = getTableRows(table);
   } else {
-    // SECURITY: always scope user tables (incl. friendships) to the requester.
-    // Loading all users' rows when filters mention another user_id let any
-    // authenticated caller enumerate other users' friendships by filtering.
-    // getTableRows(table, userId) already merges rows where the user is a
-    // participant, so cross-user filter values are correctly handled.
+    // SECURITY: always scope user tables to the requester. Loading all users'
+    // rows when filters mention another user_id let any authenticated caller
+    // enumerate other users' data by filtering.
     rows = getTableRows(table, userId);
   }
 
@@ -1727,62 +1620,6 @@ export function insertTable(
   const updated = [...prepared, ...existing];
   saveTableRows(table, userIdStr, updated);
 
-  if (normTable === "friendships" || normTable === "friends") {
-    for (const item of prepared) {
-      const otherId =
-        String(item.friend_id) === userIdStr
-          ? String(item.user_id)
-          : String(item.friend_id);
-      if (otherId && otherId !== userIdStr) {
-        const otherFilePath = getTableFilePath(table, otherId);
-        if (otherFilePath) {
-          const otherExisting = readJsonFile<any[]>(otherFilePath, []);
-          const otherUpdated = [
-            item,
-            ...otherExisting.filter((x: any) => String(x.id) !== String(item.id)),
-          ];
-          saveTableRows(table, otherId, otherUpdated);
-        }
-      }
-      if (item.status === "accepted") {
-        try {
-          syncFriendDms(userIdStr);
-          if (otherId && otherId !== userIdStr) {
-            syncFriendDms(otherId);
-          }
-        } catch {}
-      }
-    }
-  }
-
-  if (normTable === "blocks") {
-    for (const item of prepared) {
-      // SECURITY: only the caller can block as themselves. Ignore any
-      // caller-supplied blocker_id/user_id mismatch, to stop forging a
-      // victim's block record that deletes the victim's friendships.
-      const blockerId = userIdStr;
-      const blockedId = String(
-        item.blocked_id || item.blocked_user_id || item.target_id || "",
-      );
-      if (blockerId && blockedId) {
-        try {
-          // Remove any friendship between blocker and blocked user
-          deleteTable(
-            "friendships",
-            [],
-            blockerId,
-            [
-              `and(user_id.eq.${blockerId},friend_id.eq.${blockedId})`,
-              `and(user_id.eq.${blockedId},friend_id.eq.${blockerId})`,
-            ],
-          );
-          syncFriendDms(blockerId);
-          syncFriendDms(blockedId);
-        } catch {}
-      }
-    }
-  }
-
   // Broadcast real-time events for support tables
   if (_broadcast && REALTIME_TABLES.has(normTable)) {
     for (const item of prepared) {
@@ -1893,34 +1730,6 @@ export function updateTable(
 
     saveTableRows(table, userIdStr, updated);
 
-    if (normTable === "friendships" || normTable === "friends") {
-      for (const item of matched) {
-        const otherId =
-          String(item.friend_id) === userIdStr
-            ? String(item.user_id)
-            : String(item.friend_id);
-        if (otherId && otherId !== userIdStr) {
-          const otherFilePath = getTableFilePath(table, otherId);
-          if (otherFilePath) {
-            const otherExisting = readJsonFile<any[]>(otherFilePath, []);
-            const otherUpdated = otherExisting.map((r: any) => {
-              if (String(r.id) === String(item.id)) {
-                return { ...r, ...data, updated_at: now };
-              }
-              return r;
-            });
-            saveTableRows(table, otherId, otherUpdated);
-          }
-        }
-        try {
-          syncFriendDms(userIdStr);
-          if (otherId && otherId !== userIdStr) {
-            syncFriendDms(otherId);
-          }
-        } catch {}
-      }
-    }
-
     // Broadcast real-time events for support tables
     if (_broadcast && REALTIME_TABLES.has(normTable)) {
       for (const item of matched) {
@@ -2020,35 +1829,6 @@ export function upsertTable(
   const allRows = Array.from(existingMap.values());
   saveTableRows(table, userIdStr, allRows);
 
-  if (normTable === "friendships" || normTable === "friends") {
-    for (const item of result) {
-      const otherId =
-        String(item.friend_id) === userIdStr
-          ? String(item.user_id)
-          : String(item.friend_id);
-      if (otherId && otherId !== userIdStr) {
-        const otherFilePath = getTableFilePath(table, otherId);
-        if (otherFilePath) {
-          const otherExisting = readJsonFile<any[]>(otherFilePath, []);
-          const existingItem = otherExisting.find(
-            (x: any) => String(x[onConflict]) === String(item[onConflict]),
-          );
-          let otherUpdated: any[];
-          if (existingItem) {
-            otherUpdated = otherExisting.map((x: any) =>
-              String(x[onConflict]) === String(item[onConflict])
-                ? { ...x, ...item, updated_at: now }
-                : x,
-            );
-          } else {
-            otherUpdated = [item, ...otherExisting];
-          }
-          saveTableRows(table, otherId, otherUpdated);
-        }
-      }
-    }
-  }
-
   return Array.isArray(data) ? result : result[0];
 }
 
@@ -2114,46 +1894,6 @@ export function deleteTable(
     });
 
     saveTableRows(table, userIdStr, remaining);
-
-    if (normTable === "friendships" || normTable === "friends") {
-      for (const item of matched) {
-        const otherId =
-          String(item.friend_id) === userIdStr
-            ? String(item.user_id)
-            : String(item.friend_id);
-        if (otherId && otherId !== userIdStr) {
-          const otherFilePath = getTableFilePath(table, otherId);
-          if (otherFilePath) {
-            const otherExisting = readJsonFile<any[]>(otherFilePath, []);
-            const otherUpdated = otherExisting.filter(
-              (r: any) => String(r.id) !== String(item.id),
-            );
-            saveTableRows(table, otherId, otherUpdated);
-          }
-        }
-        try {
-          syncFriendDms(userIdStr);
-          if (otherId && otherId !== userIdStr) {
-            syncFriendDms(otherId);
-          }
-        } catch {}
-      }
-    }
-
-    if (normTable === "blocks") {
-      for (const item of matched) {
-        const blockerId = String(item.blocker_id || item.user_id || userIdStr);
-        const blockedId = String(
-          item.blocked_id || item.blocked_user_id || item.target_id || "",
-        );
-        if (blockerId && blockedId) {
-          try {
-            syncFriendDms(blockerId);
-            syncFriendDms(blockedId);
-          } catch {}
-        }
-      }
-    }
 
     // Broadcast real-time DELETE events for support tables
     if (_broadcast && REALTIME_TABLES.has(normTable)) {
@@ -2368,19 +2108,6 @@ export function callRpc(name: string, param2?: any, param3?: any): any {
       if (!userId) throw new Error("Unauthorized");
       const normalized = normalizeUserPreferences(args);
       return upsertTable("user_preferences", normalized, userId, "user_id");
-    }
-    case "get_my_friendships": {
-      if (!userId) return [];
-      const friends = getTableRows("friendships", userId);
-      return friends.map((f) => {
-        const friendId =
-          String(f.friend_id) === String(userId) ? f.user_id : f.friend_id;
-        const prof = getProfileByUserId(friendId);
-        return {
-          ...f,
-          profile: prof,
-        };
-      });
     }
     case "get_my_follows": {
       if (!userId) return [];
@@ -2784,326 +2511,6 @@ export function callRpc(name: string, param2?: any, param3?: any): any {
         ...presenceRecord,
       };
     }
-    case "get_game_friends": {
-      if (!userId) return [];
-      const targetGameId = args?.game_id ?? args?.p_game_id;
-      let targetGameTitle = (args?.game_title ?? args?.p_game_title ?? "")
-        .trim()
-        .toLowerCase();
-
-      // If no game title was provided, but targetGameId is provided, attempt to infer title from caller's games/playtime
-      if (!targetGameTitle && targetGameId) {
-        const callerGames = getTableRows(
-          "user_games",
-          userId,
-        ) as UserGameRecord[];
-        const callerGame = callerGames.find(
-          (g) => g.game_id === targetGameId || g.id === targetGameId,
-        );
-        if (callerGame && callerGame.title) {
-          targetGameTitle = callerGame.title.trim().toLowerCase();
-        }
-        if (!targetGameTitle) {
-          const callerPlaytimes = getTableRows(
-            "user_playtime",
-            userId,
-          ) as UserPlaytimeRecord[];
-          const callerPt = callerPlaytimes.find(
-            (p) => p.game_id === targetGameId,
-          );
-          if (callerPt && callerPt.game_title) {
-            targetGameTitle = callerPt.game_title.trim().toLowerCase();
-          }
-        }
-      }
-
-      const friendIds = getAcceptedFriendIds(userId);
-      const results: any[] = [];
-      const THREE_MINUTES_MS = 3 * 60 * 1000;
-      const nowMs = Date.now();
-
-      const PLATFORM_PREFIX_REGEX = /^(steam_|epic_|gog_|ea_|xbox_|ubisoft_)/i;
-      const cleanTargetGameId = targetGameId
-        ? String(targetGameId).replace(PLATFORM_PREFIX_REGEX, "")
-        : "";
-
-      for (const friendId of friendIds) {
-        const pref = readJsonFile<UserPreferencesRecord>(
-          path.join(DATA_DIR, friendId, "preferences.json"),
-          {} as any,
-        );
-        if (pref.share_game_activity === false) {
-          continue;
-        }
-
-        const friendGames = readJsonFile<UserGameRecord[]>(
-          path.join(DATA_DIR, friendId, "games", "games.json"),
-          [],
-        );
-        const friendPlaytimes = readJsonFile<UserPlaytimeRecord[]>(
-          path.join(DATA_DIR, friendId, "games", "playtime.json"),
-          [],
-        );
-        const friendPresenceList = readJsonFile<UserPresenceRecord[]>(
-          path.join(DATA_DIR, friendId, "games", "presence.json"),
-          [],
-        );
-        const presenceRecord = Array.isArray(friendPresenceList)
-          ? friendPresenceList[0]
-          : friendPresenceList;
-
-        let matchingGame;
-        if (targetGameId) {
-          const gamesById = new Map<string, UserGameRecord>();
-          for (const g of friendGames) {
-            if (g.game_id) gamesById.set(g.game_id, g);
-            if (g.id) gamesById.set(g.id, g);
-          }
-          matchingGame = gamesById.get(targetGameId);
-
-          if (!matchingGame && cleanTargetGameId) {
-            const gamesByCleanId = new Map<string, UserGameRecord>();
-            for (const g of friendGames) {
-              const cleanGame = String(g.game_id || g.id).replace(
-                PLATFORM_PREFIX_REGEX,
-                "",
-              );
-              if (cleanGame) gamesByCleanId.set(cleanGame, g);
-            }
-            matchingGame = gamesByCleanId.get(cleanTargetGameId);
-          }
-        }
-
-        if (!matchingGame && targetGameTitle) {
-          const gamesByTitle = new Map<string, UserGameRecord>();
-          for (const g of friendGames) {
-            if (g.title) gamesByTitle.set(g.title.toLowerCase(), g);
-          }
-          matchingGame = gamesByTitle.get(targetGameTitle);
-        }
-
-        let matchingPlaytime;
-        if (targetGameId) {
-          const playtimesById = new Map<string, UserPlaytimeRecord>();
-          for (const p of friendPlaytimes) {
-            if (p.game_id) playtimesById.set(p.game_id, p);
-          }
-          matchingPlaytime = playtimesById.get(targetGameId);
-
-          if (!matchingPlaytime && cleanTargetGameId) {
-            const playtimesByCleanId = new Map<string, UserPlaytimeRecord>();
-            for (const p of friendPlaytimes) {
-              if (p.game_id) {
-                const cleanPt = String(p.game_id).replace(
-                  PLATFORM_PREFIX_REGEX,
-                  "",
-                );
-                if (cleanPt) playtimesByCleanId.set(cleanPt, p);
-              }
-            }
-            matchingPlaytime = playtimesByCleanId.get(cleanTargetGameId);
-          }
-        }
-
-        if (!matchingPlaytime && targetGameTitle) {
-          const playtimesByTitle = new Map<string, UserPlaytimeRecord>();
-          for (const p of friendPlaytimes) {
-            if (p.game_title)
-              playtimesByTitle.set(p.game_title.toLowerCase(), p);
-          }
-          matchingPlaytime = playtimesByTitle.get(targetGameTitle);
-        }
-
-        let isPlaying = false;
-        let isPlayingThisGame = false;
-        if (presenceRecord && presenceRecord.is_playing) {
-          const updatedAtMs = new Date(presenceRecord.updated_at).getTime();
-          if (!isNaN(updatedAtMs) && nowMs - updatedAtMs <= THREE_MINUTES_MS) {
-            isPlaying = true;
-            const presGameId = String(presenceRecord.game_id || "");
-            const presGameTitle = String(presenceRecord.game_title || "")
-              .trim()
-              .toLowerCase();
-            const cleanPres = presGameId.replace(
-              /^(steam_|epic_|gog_|ea_|xbox_|ubisoft_)/i,
-              "",
-            );
-            const cleanTarget = targetGameId
-              ? String(targetGameId).replace(
-                  /^(steam_|epic_|gog_|ea_|xbox_|ubisoft_)/i,
-                  "",
-                )
-              : "";
-
-            if (!targetGameId && !targetGameTitle) {
-              isPlayingThisGame = true;
-            } else if (
-              (targetGameId &&
-                (presGameId === targetGameId ||
-                  (cleanTarget && cleanTarget === cleanPres))) ||
-              (targetGameTitle && presGameTitle === targetGameTitle) ||
-              (matchingGame &&
-                matchingGame.game_id &&
-                presGameId === matchingGame.game_id) ||
-              (matchingGame &&
-                matchingGame.title &&
-                presGameTitle === matchingGame.title.toLowerCase()) ||
-              (matchingPlaytime &&
-                matchingPlaytime.game_id &&
-                presGameId === matchingPlaytime.game_id) ||
-              (matchingPlaytime &&
-                matchingPlaytime.game_title &&
-                presGameTitle === matchingPlaytime.game_title.toLowerCase())
-            ) {
-              isPlayingThisGame = true;
-            }
-          }
-        }
-
-        if (
-          (targetGameId || targetGameTitle) &&
-          !matchingGame &&
-          !matchingPlaytime &&
-          !isPlayingThisGame
-        ) {
-          continue;
-        }
-
-        const playtimeSeconds = Math.max(
-          Number(matchingGame?.playtime_seconds) || 0,
-          Number(matchingPlaytime?.total_seconds) || 0,
-        );
-        const lastPlayedAt =
-          matchingGame?.last_played_at ||
-          matchingPlaytime?.last_played_at ||
-          null;
-
-        const profile = getProfileByUserId(friendId);
-
-        results.push({
-          user_id: friendId,
-          friend_id: friendId,
-          username: profile?.username || "Unknown",
-          display_name: profile?.display_name || profile?.username || "Unknown",
-          avatar_url: profile?.avatar_url || null,
-          profile: profile,
-          game_id:
-            matchingGame?.game_id ||
-            matchingPlaytime?.game_id ||
-            presenceRecord?.game_id ||
-            targetGameId ||
-            null,
-          game_title:
-            matchingGame?.title ||
-            matchingPlaytime?.game_title ||
-            presenceRecord?.game_title ||
-            targetGameTitle ||
-            null,
-          playtime_seconds: playtimeSeconds,
-          last_played_at: lastPlayedAt,
-          is_playing: isPlayingThisGame,
-          is_online: isPlaying,
-          current_presence: isPlaying ? presenceRecord : null,
-        });
-      }
-
-      return results;
-    }
-    case "get_all_friends_presence":
-    case "get_friends_game_activity": {
-      if (!userId) return [];
-      const friendIds = getAcceptedFriendIds(userId);
-      const activities: any[] = [];
-      const THREE_MINUTES_MS = 3 * 60 * 1000;
-      const nowMs = Date.now();
-
-      for (const friendId of friendIds) {
-        const friendPref = readJsonFile<UserPreferencesRecord>(
-          path.join(DATA_DIR, friendId, "preferences.json"),
-          {} as any,
-        );
-        if (friendPref.share_game_activity === false) {
-          continue;
-        }
-
-        const profile = getProfileByUserId(friendId);
-        const friendPresenceList = readJsonFile<UserPresenceRecord[]>(
-          path.join(DATA_DIR, friendId, "games", "presence.json"),
-          [],
-        );
-        const presenceRecord = Array.isArray(friendPresenceList)
-          ? friendPresenceList[0]
-          : friendPresenceList;
-
-        let isPlaying = false;
-        if (presenceRecord && presenceRecord.is_playing) {
-          const updatedAtMs = new Date(presenceRecord.updated_at).getTime();
-          if (!isNaN(updatedAtMs) && nowMs - updatedAtMs <= THREE_MINUTES_MS) {
-            isPlaying = true;
-          }
-        }
-
-        const friendGames = readJsonFile<UserGameRecord[]>(
-          path.join(DATA_DIR, friendId, "games", "games.json"),
-          [],
-        );
-        const friendPlaytimes = readJsonFile<UserPlaytimeRecord[]>(
-          path.join(DATA_DIR, friendId, "games", "playtime.json"),
-          [],
-        );
-
-        // Find last played game
-        let lastPlayedGame: string | null = null;
-        let latestTime = 0;
-        for (const g of friendGames) {
-          if (g.last_played_at) {
-            const t = new Date(g.last_played_at).getTime();
-            if (t > latestTime) {
-              latestTime = t;
-              lastPlayedGame = g.title;
-            }
-          }
-        }
-        for (const pt of friendPlaytimes) {
-          if (pt.last_played_at) {
-            const t = new Date(pt.last_played_at).getTime();
-            if (t > latestTime) {
-              latestTime = t;
-              lastPlayedGame = pt.game_title || pt.game_id;
-            }
-          }
-        }
-
-        activities.push({
-          user_id: friendId,
-          friend_id: friendId,
-          username: profile?.username || "Unknown",
-          display_name: profile?.display_name || profile?.username || "Unknown",
-          avatar_url: profile?.avatar_url || null,
-          profile: profile,
-          is_playing: isPlaying,
-          is_online: isPlaying,
-          current_game:
-            isPlaying && presenceRecord
-              ? {
-                  game_id: presenceRecord.game_id,
-                  game_title: presenceRecord.game_title,
-                  platform: presenceRecord.platform,
-                  started_at: presenceRecord.started_at,
-                }
-              : null,
-          current_game_id: isPlaying ? presenceRecord?.game_id : null,
-          platform: isPlaying ? presenceRecord?.platform : null,
-          last_played_game: lastPlayedGame,
-          presence: isPlaying ? presenceRecord : null,
-          total_games_count: friendGames.length,
-        });
-      }
-
-      return activities;
-    }
-
-    // -----------------------------------------------------------------------
     // Game Cloud Sync, Snapshots, and Conflict RPCs
     // -----------------------------------------------------------------------
     case "get_game_sync_configs": {
@@ -3506,253 +2913,3 @@ export function callRpc(name: string, param2?: any, param3?: any): any {
       return null;
   }
 }
-
-/**
- * Resolves bidirectional accepted friendships for a user, filtering out blocked relations.
- */
-export function getAcceptedFriendIds(userId: string | number): string[] {
-  if (userId === undefined || userId === null || String(userId).trim() === "")
-    return [];
-  const userIdStr = String(userId);
-  const friendSet = new Set<string>();
-
-  // 1. Check user's own friendships table (getTableRows already resolves friendships)
-  const userFriends = getTableRows("friendships", userIdStr);
-  const seenFriendIds = new Set<string>();
-  for (const f of userFriends) {
-    if (f && f.id && seenFriendIds.has(f.id)) continue;
-    if (f && f.id) seenFriendIds.add(f.id);
-    if (f && f.status === "accepted") {
-      const otherId = String(
-        f.friend_id === userIdStr ? f.user_id : f.friend_id,
-      );
-      if (otherId && otherId !== userIdStr) {
-        friendSet.add(otherId);
-      }
-    }
-  }
-
-  // 2. Filter out any blocked users (bidirectional block check)
-  const myBlocks = getTableRows("blocks", userIdStr);
-  const blockedIds = new Set<string>();
-  for (const b of myBlocks) {
-    if (b.blocked_id) blockedIds.add(String(b.blocked_id));
-    if (b.blocked_user_id) blockedIds.add(String(b.blocked_user_id));
-    if (b.target_id) blockedIds.add(String(b.target_id));
-  }
-
-  for (const fid of Array.from(friendSet)) {
-    const friendBlocks = getTableRows("blocks", fid);
-    for (const b of friendBlocks) {
-      if (
-        String(b.blocked_id) === userIdStr ||
-        String(b.blocked_user_id) === userIdStr ||
-        String(b.target_id) === userIdStr
-      ) {
-        blockedIds.add(fid);
-      }
-    }
-  }
-
-  return Array.from(friendSet).filter(
-    (id) => !blockedIds.has(id) && id !== userIdStr,
-  );
-}
-
-/**
- * Checks if either user has blocked the other.
- */
-export function isBlockedBidirectional(
-  userAId: string | number,
-  userBId: string | number,
-): boolean {
-  if (
-    userAId === undefined ||
-    userBId === undefined ||
-    userAId === null ||
-    userBId === null
-  ) {
-    return false;
-  }
-  const aStr = String(userAId);
-  const bStr = String(userBId);
-  if (!aStr || !bStr || aStr === bStr) return false;
-
-  const aBlocks = getTableRows("blocks", aStr);
-  for (const b of aBlocks) {
-    const target = String(
-      b.blocked_id || b.blocked_user_id || b.target_id || "",
-    );
-    if (target === bStr) return true;
-  }
-
-  const bBlocks = getTableRows("blocks", bStr);
-  for (const b of bBlocks) {
-    const target = String(
-      b.blocked_id || b.blocked_user_id || b.target_id || "",
-    );
-    if (target === aStr) return true;
-  }
-
-  return false;
-}
-
-/**
- * Synchronizes direct chat channels (DMs) for a user with their accepted friends:
- * - Automatically creates a chat for any accepted friend who is not blocked.
- * - Automatically removes any chat for users who are no longer friends or who are blocked.
- */
-export function syncFriendDms(userId: string | number): any[] {
-  if (userId === undefined || userId === null || String(userId).trim() === "") {
-    return [];
-  }
-  const userIdStr = String(userId);
-  const currentUser = getUserById(userIdStr);
-  const currentProfile = getProfileByUserId(userIdStr);
-  const currentName =
-    currentProfile?.display_name ||
-    currentProfile?.username ||
-    currentUser?.username ||
-    "User";
-
-  // 1. Get all accepted friend IDs (already filters out blocked users bidirectionally)
-  const acceptedFriendIds = new Set(getAcceptedFriendIds(userIdStr));
-
-  // 2. Load all current DMs from chat_dms
-  const allDms: any[] = getTableRows("chat_dms") || [];
-  let modified = false;
-
-  // 3. Find and remove any invalid DMs involving userIdStr
-  const remainingDms: any[] = [];
-  const existingFriendDms = new Map<string, any>(); // friendId -> DM
-
-  for (const dm of allDms) {
-    if (!dm || !Array.isArray(dm.participants)) continue;
-    const isUserParticipant = dm.participants.some(
-      (p: any) => String(p) === userIdStr,
-    );
-
-    if (!isUserParticipant) {
-      remainingDms.push(dm);
-      continue;
-    }
-
-    const otherParticipant = dm.participants.find(
-      (p: any) => String(p) !== userIdStr,
-    );
-    const otherIdStr = otherParticipant ? String(otherParticipant) : null;
-
-    if (
-      otherIdStr &&
-      acceptedFriendIds.has(otherIdStr) &&
-      !isBlockedBidirectional(userIdStr, otherIdStr)
-    ) {
-      // Keep valid DM and refresh recipient names
-      const otherProfile = getProfileByUserId(otherIdStr);
-      const otherUser = getUserById(otherIdStr);
-      const otherName =
-        otherProfile?.display_name ||
-        otherProfile?.username ||
-        otherUser?.username ||
-        "Friend";
-
-      if (
-        !dm.recipient_names ||
-        dm.recipient_names[userIdStr] !== currentName ||
-        dm.recipient_names[otherIdStr] !== otherName
-      ) {
-        dm.recipient_names = {
-          ...(dm.recipient_names || {}),
-          [userIdStr]: currentName,
-          [otherIdStr]: otherName,
-        };
-        modified = true;
-      }
-
-      existingFriendDms.set(otherIdStr, dm);
-      remainingDms.push(dm);
-    } else {
-      // Remove invalid DM (unfriended or blocked)
-      modified = true;
-      if (_broadcast) {
-        _broadcast({
-          table: "chat_dms",
-          event: "DELETE",
-          schema: "public",
-          new: null,
-          old: dm,
-          targetUserId: userIdStr,
-        });
-        if (otherIdStr) {
-          _broadcast({
-            table: "chat_dms",
-            event: "DELETE",
-            schema: "public",
-            new: null,
-            old: dm,
-            targetUserId: otherIdStr,
-          });
-        }
-      }
-    }
-  }
-
-  // 4. Create missing DMs for any accepted friend that does not have one yet
-  for (const friendId of acceptedFriendIds) {
-    if (!existingFriendDms.has(friendId)) {
-      const friendProfile = getProfileByUserId(friendId);
-      const friendUser = getUserById(friendId);
-      const friendName =
-        friendProfile?.display_name ||
-        friendProfile?.username ||
-        friendUser?.username ||
-        "Friend";
-
-      const newDm = {
-        id: `dm_${crypto.randomUUID()}`,
-        participants: [userIdStr, friendId],
-        recipient_names: {
-          [userIdStr]: currentName,
-          [friendId]: friendName,
-        },
-        created_at: new Date().toISOString(),
-      };
-
-      existingFriendDms.set(friendId, newDm);
-      remainingDms.push(newDm);
-      modified = true;
-
-      if (_broadcast) {
-        _broadcast({
-          table: "chat_dms",
-          event: "INSERT",
-          schema: "public",
-          new: newDm,
-          old: null,
-          targetUserId: userIdStr,
-        });
-        _broadcast({
-          table: "chat_dms",
-          event: "INSERT",
-          schema: "public",
-          new: newDm,
-          old: null,
-          targetUserId: friendId,
-        });
-      }
-    }
-  }
-
-  // 5. Persist if any DM was added or removed
-  if (modified) {
-    saveTableRows("chat_dms", userIdStr, remainingDms);
-  }
-
-  // 6. Return user's DMs
-  return remainingDms.filter(
-    (dm) =>
-      dm.participants &&
-      dm.participants.some((p: any) => String(p) === userIdStr),
-  );
-}
-

@@ -16,7 +16,6 @@ import {
   LogOut,
   Package,
   User,
-  Users,
   HardDrive,
   Palette,
   Contact,
@@ -99,13 +98,6 @@ const NAV_ITEM_DEFINITIONS: NavItemDef[] = [
     defaultLabel: "Security",
     href: "/security",
     icon: ShieldCheck,
-  },
-  {
-    key: "friends",
-    labelKey: "nav.friends",
-    defaultLabel: "Friends",
-    href: "/friends",
-    icon: Users,
   },
   {
     key: "customize",

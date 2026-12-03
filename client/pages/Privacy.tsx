@@ -248,19 +248,7 @@ export default function Privacy() {
 
             <div>
               <p className="font-semibold text-foreground">
-                2.10 Social Features &amp; Friends
-              </p>
-              <P>
-                If you use the Friends feature, we collect your friend requests
-                and connections. Your profile information (display name,
-                username, bio, and profile picture) will be visible to other
-                users.
-              </P>
-            </div>
-
-            <div>
-              <p className="font-semibold text-foreground">
-                2.11 User-Created AI Characters
+                2.10 User-Created AI Characters
               </p>
               <P>
                 You can create custom AI characters and universes. If you choose
@@ -272,7 +260,7 @@ export default function Privacy() {
 
             <div>
               <p className="font-semibold text-foreground">
-                2.12 Web Defender &amp; Security Services
+                2.11 Web Defender &amp; Security Services
               </p>
               <P>
                 If you use our Web Defender security service or install the
@@ -290,7 +278,7 @@ export default function Privacy() {
 
             <div>
               <p className="font-semibold text-foreground">
-                2.13 Encrypted Data at Rest
+                2.12 Encrypted Data at Rest
               </p>
               <P>
                 Certain data, including characters, data saves, chatbot
@@ -320,7 +308,6 @@ export default function Privacy() {
               "Create and manage your account and authenticate you securely.",
               "Provide, maintain, and improve the features of the Service.",
               "Store and retrieve your cloud files, app data saves, and custom AI characters.",
-              "Facilitate social connections through the Friends system.",
               "Forward AI prompts to third-party providers and return the generated response to you.",
               "Respond to support tickets and communicate with you about your account.",
               "Detect and prevent fraud, abuse, and security incidents (including enforcing VPN bandwidth limits).",
