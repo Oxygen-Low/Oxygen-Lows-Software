@@ -1,6 +1,12 @@
 /** @vitest-environment jsdom */
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from "@testing-library/react";
 import { MemoryRouter, Routes, Route } from "react-router-dom";
 import Apps from "./Apps";
 import { GameLibraryApp } from "@/components/apps/GameLibrary";
@@ -130,6 +136,25 @@ describe("Apps", () => {
         name: "This is in Beta, expect bugs and provide feedback via support.",
       }).length,
     ).toBeGreaterThanOrEqual(2);
+  });
+
+  it("shows the Alpha release tag on the Music Studio app card", () => {
+    render(
+      <MemoryRouter initialEntries={["/apps"]}>
+        <Apps />
+      </MemoryRouter>,
+    );
+
+    const musicStudioLink = screen.getByRole("link", {
+      name: /Music Studio/,
+    });
+
+    expect(within(musicStudioLink).getByText("Alpha")).toBeDefined();
+    expect(
+      within(musicStudioLink).getByRole("note", {
+        name: "This is in Alpha, expect bugs and provide feedback via support.",
+      }),
+    ).toBeDefined();
   });
 
   it("renders search bar and filters apps dynamically", () => {
