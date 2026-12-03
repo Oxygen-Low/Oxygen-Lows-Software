@@ -564,6 +564,7 @@ const APPS: AppMetadata[] = [
     availability: "web-and-desktop",
     icon: <Headphones className="w-8 h-8 text-cyan-500" />,
     component: MusicStudioApp,
+    tag: "alpha",
   },
   {
     id: "web-browser",
