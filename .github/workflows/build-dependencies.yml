@@ -216,8 +216,11 @@ jobs:
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # Passed via env (not interpolated into the script) so shell
+          # metacharacters in tag_name cannot be executed.
+          INPUT_TAG_NAME: ${{ inputs.tag_name }}
         run: |
-          TAG="${{ inputs.tag_name }}"
+          TAG="$INPUT_TAG_NAME"
           if [ -z "$TAG" ]; then
             TAG=$(curl -fsSL -H "Accept: application/vnd.github+json" \
               -H "Authorization: Bearer $GH_TOKEN" \
@@ -231,11 +234,14 @@ jobs:
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # tag_name is untrusted input; keep it in env so it is never parsed
+          # as part of the shell command.
+          RELEASE_TAG: ${{ steps.tag.outputs.tag }}
         run: |
           if [ "${{ matrix.platform }}" = "windows" ]; then
-            gh release upload "${{ steps.tag.outputs.tag }}" "${{ matrix.asset }}" --clobber
+            gh release upload "$RELEASE_TAG" "${{ matrix.asset }}" --clobber
           else
-            gh release upload "${{ steps.tag.outputs.tag }}" \
+            gh release upload "$RELEASE_TAG" \
               llama-android-arm64.zip llama-android-arm64.tar.gz \
               llama-manifest.json --clobber
           fi
