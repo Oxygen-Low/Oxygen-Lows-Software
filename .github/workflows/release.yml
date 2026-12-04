@@ -126,8 +126,20 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           RELEASE_TAG: ${{ needs.version.outputs.tag_name }}
+          UPDATE_SIGNING_PRIVATE_KEY: ${{ secrets.UPDATE_SIGNING_PRIVATE_KEY }}
         run: |
-          gh release upload "$RELEASE_TAG" Desktop/Output/OxygenLowsSoftware_Installer.exe --clobber
+          # Detached publisher signature (ECDSA P-256/SHA-256) verified by the desktop updater
+          # against its pinned public key. The key must be independent of release credentials.
+          set -euo pipefail
+          INSTALLER=Desktop/Output/OxygenLowsSoftware_Installer.exe
+          VERSION="${RELEASE_TAG#v}"
+          HASH="$(openssl dgst -sha256 -r "$INSTALLER" | cut -d' ' -f1)"
+          printf '%s\n' "$UPDATE_SIGNING_PRIVATE_KEY" > "$RUNNER_TEMP/update-signing.pem"
+          printf 'oxygen-lows-software-update-v1\n%s\n%s\n' "$VERSION" "$HASH" > "$RUNNER_TEMP/update-statement.txt"
+          openssl dgst -sha256 -sign "$RUNNER_TEMP/update-signing.pem" -out "$RUNNER_TEMP/update-signature.der" "$RUNNER_TEMP/update-statement.txt"
+          openssl base64 -A -in "$RUNNER_TEMP/update-signature.der" > "${INSTALLER}.sig"
+          rm -f "$RUNNER_TEMP/update-signing.pem"
+          gh release upload "$RELEASE_TAG" "$INSTALLER" "${INSTALLER}.sig" --clobber
 
   build-dependencies:
     name: "Build Dependencies (llama.cpp Windows + Android)"
