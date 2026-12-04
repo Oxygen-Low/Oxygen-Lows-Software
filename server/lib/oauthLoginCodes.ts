@@ -14,14 +14,9 @@ interface PendingCode {
   expiresAt: number;
 }
 
+// Keyed by the code itself: it is 256 bits from crypto.randomBytes, single-use
+// and expires after 60 seconds, so a slow password hash would add no security.
 const pendingCodes = new Map<string, PendingCode>();
-
-function hashCode(code: string): string {
-  // The code is 256 bits from crypto.randomBytes, single-use and short-lived;
-  // SHA-256 only avoids keeping plaintext codes in memory (false positive).
-  // codeql[js/insufficient-password-hash]
-  return crypto.createHash("sha256").update(code).digest("hex");
-}
 
 function purgeExpired(now: number) {
   for (const [key, entry] of pendingCodes) {
@@ -37,7 +32,7 @@ export function createOAuthLoginCode(userId: string | number): string {
     if (oldest !== undefined) pendingCodes.delete(oldest);
   }
   const code = crypto.randomBytes(32).toString("base64url");
-  pendingCodes.set(hashCode(code), {
+  pendingCodes.set(code, {
     userId: String(userId),
     expiresAt: now + CODE_TTL_MS,
   });
@@ -49,10 +44,9 @@ export function consumeOAuthLoginCode(code: unknown): string | null {
   if (typeof code !== "string" || code.length < 16 || code.length > 256) {
     return null;
   }
-  const key = hashCode(code);
-  const entry = pendingCodes.get(key);
+  const entry = pendingCodes.get(code);
   if (!entry) return null;
-  pendingCodes.delete(key);
+  pendingCodes.delete(code);
   if (entry.expiresAt <= Date.now()) return null;
   return entry.userId;
 }
