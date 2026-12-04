@@ -519,6 +519,21 @@ interface Message {
   ratings?: Record<string, number | null> | null;
 }
 
+function buildValidatedUrl(baseUrl: string): string {
+  try {
+    if (baseUrl.includes("/../") || /\/%2e%2e\//i.test(baseUrl)) {
+      throw new Error("Invalid path");
+    }
+    const url = new URL(baseUrl);
+    if (url.protocol !== "data:") {
+      throw new Error("Invalid protocol");
+    }
+    return url.href;
+  } catch {
+    throw new Error("Invalid URL");
+  }
+}
+
 /** Get the exact, human-readable text from a thrown value. */
 function getErrorMessage(error: unknown): string {
   if (error instanceof Error) return error.message || error.name;
@@ -1124,7 +1139,7 @@ const ChatMessage = React.memo(
                           onClick={async () => {
                             try {
                               if (m.image_url!.startsWith("data:")) {
-                                const res = await fetch(m.image_url!);
+                                const res = await fetch(buildValidatedUrl(m.image_url!));
                                 const blob = await res.blob();
                                 await navigator.clipboard.write([
                                   new ClipboardItem({ [blob.type]: blob }),
