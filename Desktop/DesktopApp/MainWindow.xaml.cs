@@ -220,6 +220,50 @@ public partial class MainWindow : Window
         }
     }
 
+    // Executable paths that originated from native discovery (game scan) or a native file picker,
+    // and therefore were not supplied by WebView content.
+    private readonly HashSet<string> _nativeApprovedExecutables = new(StringComparer.OrdinalIgnoreCase);
+    private readonly object _nativeApprovedExecutablesLock = new();
+
+    private void ApproveNativeExecutable(string? path)
+    {
+        if (string.IsNullOrWhiteSpace(path)) return;
+        try
+        {
+            string full = Path.GetFullPath(path);
+            lock (_nativeApprovedExecutablesLock) _nativeApprovedExecutables.Add(full);
+        }
+        catch { }
+    }
+
+    private bool IsNativeApprovedExecutable(string? path)
+    {
+        if (string.IsNullOrWhiteSpace(path) || !Path.IsPathRooted(path)) return false;
+        try
+        {
+            string full = Path.GetFullPath(path);
+            lock (_nativeApprovedExecutablesLock) return _nativeApprovedExecutables.Contains(full);
+        }
+        catch { return false; }
+    }
+
+    // Second authorization boundary: the trusted-origin check alone does not authorize native
+    // process execution, so the user must explicitly approve it in a native dialog that web
+    // content can neither render nor answer.
+    private bool ConfirmNativeExecution(string title, string detail)
+    {
+        const int maxLength = 1500;
+        if (detail.Length > maxLength) detail = detail.Substring(0, maxLength) + "...";
+        return Dispatcher.Invoke(() =>
+            System.Windows.MessageBox.Show(
+                this,
+                detail,
+                title,
+                System.Windows.MessageBoxButton.YesNo,
+                System.Windows.MessageBoxImage.Warning,
+                System.Windows.MessageBoxResult.No) == System.Windows.MessageBoxResult.Yes);
+    }
+
     private async void CoreWebView2_WebMessageReceived(object? sender, CoreWebView2WebMessageReceivedEventArgs e)
     {
         try
@@ -323,6 +367,17 @@ public partial class MainWindow : Window
                 {
                     if (_workingDirectory == null) throw new Exception("Working directory not set");
                     string commandLine = doc.RootElement.TryGetProperty("commandLine", out var clProp) ? clProp.GetString() ?? "" : "";
+                    if (string.IsNullOrWhiteSpace(commandLine)) throw new Exception("No command specified");
+
+                    if (!ConfirmNativeExecution(
+                            "Allow command execution?",
+                            "A page requested to run the following command on this computer:\n\n" +
+                            commandLine + "\n\nWorking directory: " + _workingDirectory +
+                            "\n\nOnly allow this if you initiated it and recognise the command."))
+                    {
+                        SendWebMessage(new { id, success = false, error = "Command execution was denied by the user" });
+                        return;
+                    }
                     
                     var process = new Process
                     {
@@ -951,6 +1006,7 @@ public partial class MainWindow : Window
                 {
                     var games = await GameScannerService.ScanAllAsync();
                     GameProcessMonitor.Instance.RegisterGames(games);
+                    foreach (var g in games) ApproveNativeExecutable(g.ExecutablePath);
                     SendWebMessage(new { id, success = true, data = new { games } });
                 }
                 else if (cmd == "launch_game")
@@ -976,6 +1032,22 @@ public partial class MainWindow : Window
                         ExecutableName = executableName
                     };
 
+                    // Direct executable launches that were not discovered/selected natively, or that carry
+                    // caller-supplied arguments, require explicit native user approval.
+                    if (string.IsNullOrWhiteSpace(launchUri) && !string.IsNullOrWhiteSpace(executablePath) &&
+                        (!IsNativeApprovedExecutable(executablePath) || !string.IsNullOrWhiteSpace(arguments)))
+                    {
+                        if (!ConfirmNativeExecution(
+                                "Allow program launch?",
+                                "A page requested to launch the following program:\n\n" + executablePath +
+                                (string.IsNullOrWhiteSpace(arguments) ? "" : "\n\nArguments: " + arguments) +
+                                "\n\nOnly allow this if you initiated it and recognise the program."))
+                        {
+                            SendWebMessage(new { id, success = false, data = new { success = false, message = "Launch was denied by the user", processId = (int?)null } });
+                            return;
+                        }
+                    }
+
                     var result = await GameProcessMonitor.Instance.LaunchGameAsync(req);
                     SendWebMessage(new { id, success = result.Success, data = new { success = result.Success, message = result.Message, processId = result.ProcessId } });
                 }
@@ -995,6 +1067,7 @@ public partial class MainWindow : Window
                         if (dialog.ShowDialog() == System.Windows.Forms.DialogResult.OK && !string.IsNullOrEmpty(dialog.FileName))
                         {
                             var exePath = dialog.FileName;
+                            ApproveNativeExecutable(exePath);
                             string gameTitle = Path.GetFileNameWithoutExtension(exePath);
                             try
                             {
