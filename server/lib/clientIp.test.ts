@@ -1,5 +1,10 @@
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
-import { getClientIp, isBannableIp, UNKNOWN_CLIENT_IP } from "./clientIp.ts";
+import {
+  getClientIp,
+  isBannableIp,
+  isTrustedProxyPeer,
+  UNKNOWN_CLIENT_IP,
+} from "./clientIp.ts";
 import type { Context } from "hono";
 
 /**
@@ -112,6 +117,70 @@ describe("clientIp - Trust Boundary Security", () => {
       // Should extract attacker's peer IP, not victim IP from header
       expect(extractedIp).toBe(attackerPeerIp);
       expect(extractedIp).not.toBe(victimIp);
+    });
+
+    it("honours the proxy hop when the direct peer is loopback", () => {
+      const c = createMockContext(
+        { "x-forwarded-for": "1.1.1.1, 203.0.113.100" },
+        "127.0.0.1",
+      );
+      expect(getClientIp(c)).toBe("203.0.113.100");
+    });
+
+    it("honours X-Real-IP from a private proxy peer", () => {
+      const c = createMockContext({ "x-real-ip": "203.0.113.101" }, "10.0.0.5");
+      expect(getClientIp(c)).toBe("203.0.113.101");
+    });
+
+    it("does not trust caller-supplied CF-Connecting-IP through a local proxy", () => {
+      const c = createMockContext(
+        { "cf-connecting-ip": "203.0.113.99" },
+        "127.0.0.1",
+      );
+      expect(getClientIp(c)).toBe("127.0.0.1");
+    });
+
+    it("ignores forwarding headers from a public peer", () => {
+      const c = createMockContext(
+        { "x-forwarded-for": "203.0.113.99", "x-real-ip": "203.0.113.98" },
+        "192.0.2.50",
+      );
+      expect(getClientIp(c)).toBe("192.0.2.50");
+    });
+
+    it("respects an explicit TRUST_PROXY=false even for a loopback peer", () => {
+      process.env.TRUST_PROXY = "false";
+      const c = createMockContext(
+        { "x-forwarded-for": "203.0.113.100" },
+        "127.0.0.1",
+      );
+      expect(getClientIp(c)).toBe("127.0.0.1");
+    });
+
+    it("classifies only local and private peers as trusted proxies", () => {
+      for (const ip of [
+        "127.0.0.1",
+        "::1",
+        "10.1.2.3",
+        "172.16.0.1",
+        "172.31.255.254",
+        "192.168.1.1",
+        "169.254.1.1",
+        "fd00::1",
+        "fe80::1",
+      ]) {
+        expect(isTrustedProxyPeer(ip)).toBe(true);
+      }
+      for (const ip of [
+        "8.8.8.8",
+        "172.32.0.1",
+        "192.0.2.50",
+        "203.0.113.9",
+        "2001:4860:4860::8888",
+        "unknown",
+      ]) {
+        expect(isTrustedProxyPeer(ip)).toBe(false);
+      }
     });
 
     it("returns unknown when no connection info and no CF-Connecting-IP", () => {
