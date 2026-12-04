@@ -1311,15 +1311,48 @@ agentsRouter.post("/storage/decompress/:id", requireAgentAuth, async (c) => {
     }
 
     const compressedData = fs.readFileSync(file.filepath);
-    const decompressed = zlib.gunzipSync(compressedData);
-    const decompressedSize = decompressed.length;
     const originalSize = compressedData.length;
 
-    // Quota check
+    // Quota check (performed before decompression so the output can be bounded)
     const existingFiles = getTableRows("agent_storage_files").filter(
       (f: any) => String(f.agent_id) === agentId,
     );
     const currentUsed = existingFiles.reduce((acc: number, f: any) => acc + (f.size_bytes || 0), 0);
+
+    // The decompressed output may not exceed what the remaining quota permits
+    // (the existing compressed file is replaced), nor an absolute hard cap.
+    const MAX_DECOMPRESSED_BYTES = 256 * 1024 * 1024;
+    const maxOutputLength = Math.min(
+      MAX_DECOMPRESSED_BYTES,
+      Math.max(1, Number(agent.storage_quota_bytes) - currentUsed + originalSize),
+    );
+
+    let decompressed: Buffer;
+    try {
+      // Asynchronous decompression keeps the event loop free; maxOutputLength aborts
+      // inflation as soon as the limit is exceeded, before the full output is allocated.
+      decompressed = await new Promise<Buffer>((resolve, reject) => {
+        zlib.gunzip(compressedData, { maxOutputLength }, (error, result) => {
+          if (error) reject(error);
+          else resolve(result);
+        });
+      });
+    } catch (decompressErr: any) {
+      if (
+        decompressErr?.code === "ERR_BUFFER_TOO_LARGE" ||
+        decompressErr?.code === "ERR_OUT_OF_RANGE"
+      ) {
+        return c.json(
+          {
+            error: `Storage quota exceeded for decompressed file. Available: ${Math.max(0, agent.storage_quota_bytes - currentUsed)} bytes.`,
+          },
+          { status: 413 },
+        );
+      }
+      return c.json({ error: "Invalid or corrupt gzip file" }, { status: 400 });
+    }
+
+    const decompressedSize = decompressed.length;
     const diff = decompressedSize - originalSize;
 
     if (currentUsed + diff > agent.storage_quota_bytes) {
