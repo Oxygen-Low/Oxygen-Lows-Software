@@ -103,19 +103,24 @@ isr_common_stub:
     ; Pass pointer to InterruptFrame (RSP) in RDI (System V ABI)
     mov rdi, rsp
 
-    ; Save SSE / FPU state (512 bytes, 16-byte aligned)
-    sub rsp, 512
-    fxsave [rsp]
-
-    ; Ensure 16-byte stack alignment before calling C++ dispatcher
+    ; Remember the register-frame base in RBX (callee-saved) so the stack can be
+    ; restored exactly regardless of the alignment adjustment below.
     mov rbx, rsp
-    and rsp, -16
-    call idt_dispatch_interrupt
-    mov rsp, rbx
 
-    ; Restore SSE / FPU state
-    fxrstor [rsp]
-    add rsp, 512
+    ; Reserve the 512-byte FXSAVE area and force 16-byte alignment BEFORE
+    ; executing FXSAVE (it raises #GP on a misaligned operand). Rounding down
+    ; after the subtraction keeps the whole area below the saved registers.
+    sub rsp, 512
+    and rsp, -16
+    mov r12, rsp                            ; R12 (callee-saved) = aligned FXSAVE area
+    fxsave [r12]
+
+    ; RSP is already 16-byte aligned for the call into the C++ dispatcher
+    call idt_dispatch_interrupt
+
+    ; Restore SSE / FPU state from the aligned area, then drop the save area
+    fxrstor [r12]
+    mov rsp, rbx
 
     ; Restore registers in reverse order
     pop r15
