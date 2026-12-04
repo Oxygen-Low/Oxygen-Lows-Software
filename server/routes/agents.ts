@@ -1571,6 +1571,21 @@ agentsRouter.delete("/storage/files/:id", requireAgentAuth, async (c) => {
 // 9. WebDefender App
 // ============================================================================
 
+// Removes credentials from a defender_apps row. Owner-delegated inspection
+// access must never disclose the owner's live application keys.
+function redactDefenderApp(app: any) {
+  const {
+    api_key: _apiKey,
+    api_key_hash: _apiKeyHash,
+    abuseipdb_api_key: _abuseIpDbKey,
+    ...safeApp
+  } = app;
+  return {
+    ...safeApp,
+    abuseipdb_configured: Boolean(_abuseIpDbKey),
+  };
+}
+
 // List WebDefender apps
 agentsRouter.get("/webdefender/apps", requireAgentAuth, async (c) => {
   const agent = c.get("agent");
@@ -1579,15 +1594,20 @@ agentsRouter.get("/webdefender/apps", requireAgentAuth, async (c) => {
 
   // Agent apps and owner apps from defender_apps
   const allDefenderApps = getTableRows("defender_apps", ownerUserId);
-  const agentApps = allDefenderApps.filter(
-    (a: any) => a.agent_id && String(a.agent_id) === agentId,
-  );
+  const agentApps = allDefenderApps
+    .filter((a: any) => a.agent_id && String(a.agent_id) === agentId)
+    .map((a: any) => {
+      // The agent created these apps and already holds their api_key; the
+      // hash and third-party provider key are never disclosed.
+      const { api_key_hash: _hash, abuseipdb_api_key: _abuse, ...rest } = a;
+      return { ...rest, abuseipdb_configured: Boolean(_abuse) };
+    });
 
   let ownerApps: any[] = [];
   if (agent.allow_user_webdefender_access) {
-    ownerApps = allDefenderApps.filter(
-      (a: any) => !a.agent_id || String(a.agent_id) !== agentId,
-    );
+    ownerApps = allDefenderApps
+      .filter((a: any) => !a.agent_id || String(a.agent_id) !== agentId)
+      .map(redactDefenderApp);
   }
 
   return c.json({

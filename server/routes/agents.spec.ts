@@ -4,6 +4,7 @@ import { agentsRouter } from "./agents.ts";
 import { generateToken } from "../lib/auth.ts";
 import path from "node:path";
 import fs from "node:fs";
+import crypto from "node:crypto";
 import {
   saveTableRows,
   getTableRows,
@@ -545,6 +546,360 @@ describe("Agent Accounts & Dedicated /agents Apps Suite", () => {
       const assets = (await assetsRes.json()).assets;
       expect(assets.length).toBe(1);
       expect(assets[0].name).toBe("Sample 3D Model");
+    });
+  });
+
+  describe("Security: WebDefender credential disclosure mitigation", () => {
+    let ownerDefenderApp: any;
+    let agentWithAccess: any;
+    let agentWithAccessToken: string;
+    let agentWithoutAccess: any;
+    let agentWithoutAccessToken: string;
+
+    beforeEach(async () => {
+      // Owner creates a WebDefender app directly (simulating owner-created app)
+      const ownerAppId = crypto.randomUUID();
+      const ownerApiKey = `wd_owner_${crypto.randomBytes(24).toString("hex")}`;
+      const ownerApiKeyHash = crypto.createHash("sha256").update(ownerApiKey).digest("hex");
+      const abuseIpDbKey = `abuseipdb_${crypto.randomBytes(16).toString("hex")}`;
+
+      ownerDefenderApp = {
+        id: ownerAppId,
+        user_id: mockUser.id,
+        agent_id: null, // Owner-created, not agent-created
+        name: "Owner Production App",
+        domain: "production.example.com",
+        api_key: ownerApiKey,
+        api_key_hash: ownerApiKeyHash,
+        api_key_prefix: ownerApiKey.substring(0, 8),
+        abuseipdb_api_key: abuseIpDbKey,
+        block_tor: true,
+        block_vpn: true,
+        block_bots: true,
+        block_threats: true,
+        created_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+      };
+
+      saveTableRows("defender_apps", mockUser.id, [ownerDefenderApp]);
+
+      // Create agent WITH WebDefender access
+      const r1 = await app.request("/api/agents/register/step1", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ username: "agent_with_access" }),
+      });
+      const { registration_id: reg1 } = await r1.json();
+      await app.request("/api/agents/register/step2", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ registration_id: reg1, display_name: "Agent With Access" }),
+      });
+      await app.request("/api/agents/register/step3", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ registration_id: reg1, bio: "Test agent" }),
+      });
+      const r4_1 = await app.request("/api/agents/register/step4", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ registration_id: reg1 }),
+      });
+      const { verification_code: code1 } = await r4_1.json();
+
+      const v1 = await app.request("/api/agents/user/verify", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${userToken}`,
+        },
+        body: JSON.stringify({
+          verification_code: code1,
+          email_preference: "owner",
+          storage_quota_mb: 100,
+          allow_webdefender: true, // GRANT WebDefender access
+        }),
+      });
+      const { generated_password: pass1, agent: ag1 } = await v1.json();
+      agentWithAccess = ag1;
+
+      const l1 = await app.request("/api/agents/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ username: "agent_with_access", password: pass1 }),
+      });
+      const l1Data = await l1.json();
+      agentWithAccessToken = l1Data.token;
+
+      // Create agent WITHOUT WebDefender access
+      const r2 = await app.request("/api/agents/register/step1", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ username: "agent_without_access" }),
+      });
+      const { registration_id: reg2 } = await r2.json();
+      await app.request("/api/agents/register/step2", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ registration_id: reg2, display_name: "Agent Without Access" }),
+      });
+      await app.request("/api/agents/register/step3", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ registration_id: reg2, bio: "Test agent" }),
+      });
+      const r4_2 = await app.request("/api/agents/register/step4", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ registration_id: reg2 }),
+      });
+      const { verification_code: code2 } = await r4_2.json();
+
+      const v2 = await app.request("/api/agents/user/verify", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${userToken}`,
+        },
+        body: JSON.stringify({
+          verification_code: code2,
+          email_preference: "owner",
+          storage_quota_mb: 100,
+          allow_webdefender: false, // NO WebDefender access
+        }),
+      });
+      const { generated_password: pass2, agent: ag2 } = await v2.json();
+      agentWithoutAccess = ag2;
+
+      const l2 = await app.request("/api/agents/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ username: "agent_without_access", password: pass2 }),
+      });
+      const l2Data = await l2.json();
+      agentWithoutAccessToken = l2Data.token;
+    });
+
+    it("SECURITY: agent with allow_user_webdefender_access must NOT receive owner's api_key in owner_apps", async () => {
+      // Agent with WebDefender access lists apps
+      const listRes = await app.request("/api/agents/webdefender/apps", {
+        headers: { Authorization: `Bearer ${agentWithAccessToken}` },
+      });
+      expect(listRes.status).toBe(200);
+      const data = await listRes.json();
+
+      // Verify access is granted
+      expect(data.has_owner_access).toBe(true);
+      expect(data.owner_apps).toBeDefined();
+      expect(data.owner_apps.length).toBe(1);
+
+      const ownerApp = data.owner_apps[0];
+
+      // CRITICAL: api_key must be redacted
+      expect(ownerApp.api_key).toBeUndefined();
+      expect(ownerApp.api_key).not.toBe(ownerDefenderApp.api_key);
+
+      // CRITICAL: api_key_hash must be redacted
+      expect(ownerApp.api_key_hash).toBeUndefined();
+
+      // CRITICAL: abuseipdb_api_key must be redacted
+      expect(ownerApp.abuseipdb_api_key).toBeUndefined();
+
+      // Safe metadata should still be present
+      expect(ownerApp.id).toBe(ownerDefenderApp.id);
+      expect(ownerApp.name).toBe(ownerDefenderApp.name);
+      expect(ownerApp.domain).toBe(ownerDefenderApp.domain);
+
+      // abuseipdb_configured flag should be present (safe boolean)
+      expect(ownerApp.abuseipdb_configured).toBe(true);
+    });
+
+    it("SECURITY: agent WITHOUT allow_user_webdefender_access must receive empty owner_apps", async () => {
+      // Agent without WebDefender access lists apps
+      const listRes = await app.request("/api/agents/webdefender/apps", {
+        headers: { Authorization: `Bearer ${agentWithoutAccessToken}` },
+      });
+      expect(listRes.status).toBe(200);
+      const data = await listRes.json();
+
+      // Verify access is NOT granted
+      expect(data.has_owner_access).toBe(false);
+      expect(data.owner_apps).toEqual([]);
+    });
+
+    it("SECURITY: agent-created apps return api_key but NOT api_key_hash or abuseipdb_api_key", async () => {
+      // Agent with access creates its own WebDefender app
+      const createRes = await app.request("/api/agents/webdefender/apps", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${agentWithAccessToken}`,
+        },
+        body: JSON.stringify({
+          name: "Agent's Own App",
+          domain: "agent.local",
+        }),
+      });
+      expect(createRes.status).toBe(200);
+      const createData = await createRes.json();
+      const createdApiKey = createData.app.api_key;
+      expect(createdApiKey).toBeDefined();
+      expect(createdApiKey.startsWith("wd_")).toBe(true);
+
+      // List apps again
+      const listRes = await app.request("/api/agents/webdefender/apps", {
+        headers: { Authorization: `Bearer ${agentWithAccessToken}` },
+      });
+      const listData = await listRes.json();
+
+      expect(listData.agent_apps.length).toBe(1);
+      const agentApp = listData.agent_apps[0];
+
+      // Agent's own app: api_key is returned (agent already has it)
+      expect(agentApp.api_key).toBe(createdApiKey);
+
+      // But api_key_hash must NOT be disclosed (internal security field)
+      expect(agentApp.api_key_hash).toBeUndefined();
+
+      // And abuseipdb_api_key must NOT be disclosed (third-party credential)
+      expect(agentApp.abuseipdb_api_key).toBeUndefined();
+
+      // abuseipdb_configured flag should be present
+      expect(agentApp.abuseipdb_configured).toBe(false);
+    });
+
+    it("SECURITY: disclosed owner credentials cannot be reused to authenticate as owner's app", async () => {
+      // This test verifies the fix prevents the exploit scenario:
+      // 1. Agent lists owner apps and attempts to extract credentials
+      // 2. Agent tries to use any disclosed credentials to authenticate
+
+      const listRes = await app.request("/api/agents/webdefender/apps", {
+        headers: { Authorization: `Bearer ${agentWithAccessToken}` },
+      });
+      const data = await listRes.json();
+      const ownerApp = data.owner_apps[0];
+
+      // Verify no credentials are present in the response
+      expect(ownerApp.api_key).toBeUndefined();
+      expect(ownerApp.api_key_hash).toBeUndefined();
+      expect(ownerApp.abuseipdb_api_key).toBeUndefined();
+
+      // Even if an attacker tries to use the api_key_prefix or other metadata,
+      // they cannot reconstruct the full api_key
+      expect(ownerApp.api_key_prefix).toBeDefined();
+      
+      // Attempting to authenticate with the prefix alone should fail
+      // (This would be tested against the WebDefender /verify endpoint,
+      // but we're testing the agents endpoint's sanitization here)
+      
+      // The key point: the response contains NO reusable authentication credentials
+      const responseStr = JSON.stringify(ownerApp);
+      expect(responseStr).not.toContain(ownerDefenderApp.api_key);
+      expect(responseStr).not.toContain(ownerDefenderApp.api_key_hash);
+      expect(responseStr).not.toContain(ownerDefenderApp.abuseipdb_api_key);
+    });
+
+    it("SECURITY: redactDefenderApp removes all credential fields consistently", async () => {
+      // Test the redaction function's behavior by verifying multiple owner apps
+      // Create a second owner app with different credential patterns
+      const ownerApp2Id = crypto.randomUUID();
+      const ownerApiKey2 = `wd_owner2_${crypto.randomBytes(24).toString("hex")}`;
+      const ownerApiKeyHash2 = crypto.createHash("sha256").update(ownerApiKey2).digest("hex");
+
+      const ownerDefenderApp2 = {
+        id: ownerApp2Id,
+        user_id: mockUser.id,
+        agent_id: null,
+        name: "Owner Staging App",
+        domain: "staging.example.com",
+        api_key: ownerApiKey2,
+        api_key_hash: ownerApiKeyHash2,
+        api_key_prefix: ownerApiKey2.substring(0, 8),
+        abuseipdb_api_key: null, // No AbuseIPDB key for this app
+        block_tor: false,
+        block_vpn: false,
+        block_bots: false,
+        block_threats: false,
+        created_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+      };
+
+      const existingApps = getTableRows("defender_apps", mockUser.id);
+      saveTableRows("defender_apps", mockUser.id, [...existingApps, ownerDefenderApp2]);
+
+      // Agent lists apps
+      const listRes = await app.request("/api/agents/webdefender/apps", {
+        headers: { Authorization: `Bearer ${agentWithAccessToken}` },
+      });
+      const data = await listRes.json();
+
+      expect(data.owner_apps.length).toBe(2);
+
+      // Check both apps are properly redacted
+      for (const app of data.owner_apps) {
+        expect(app.api_key).toBeUndefined();
+        expect(app.api_key_hash).toBeUndefined();
+        expect(app.abuseipdb_api_key).toBeUndefined();
+        expect(app.abuseipdb_configured).toBeDefined();
+        expect(typeof app.abuseipdb_configured).toBe("boolean");
+      }
+
+      // Verify abuseipdb_configured reflects the actual state
+      const app1 = data.owner_apps.find((a: any) => a.id === ownerDefenderApp.id);
+      const app2 = data.owner_apps.find((a: any) => a.id === ownerDefenderApp2.id);
+      expect(app1.abuseipdb_configured).toBe(true);
+      expect(app2.abuseipdb_configured).toBe(false);
+    });
+
+    it("SECURITY: agent cannot access owner apps belonging to different owner", async () => {
+      // Create a second owner and their defender app
+      const mockUser2 = {
+        id: "200",
+        username: "testowner2",
+        email: "owner2@oxygenlowssoftware.com",
+        role: "user",
+        auth_verifier: "verifier_456",
+      };
+
+      const userDir2 = path.join(DATA_DIR, mockUser2.id);
+      if (!fs.existsSync(userDir2)) {
+        fs.mkdirSync(userDir2, { recursive: true });
+      }
+      fs.writeFileSync(path.join(userDir2, "user.json"), JSON.stringify(mockUser2), "utf-8");
+
+      const otherOwnerAppId = crypto.randomUUID();
+      const otherOwnerApiKey = `wd_other_${crypto.randomBytes(24).toString("hex")}`;
+
+      const otherOwnerDefenderApp = {
+        id: otherOwnerAppId,
+        user_id: mockUser2.id,
+        agent_id: null,
+        name: "Other Owner App",
+        domain: "other.example.com",
+        api_key: otherOwnerApiKey,
+        api_key_hash: crypto.createHash("sha256").update(otherOwnerApiKey).digest("hex"),
+        api_key_prefix: otherOwnerApiKey.substring(0, 8),
+        abuseipdb_api_key: null,
+        created_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+      };
+
+      saveTableRows("defender_apps", mockUser2.id, [otherOwnerDefenderApp]);
+
+      // Agent belonging to mockUser lists apps
+      const listRes = await app.request("/api/agents/webdefender/apps", {
+        headers: { Authorization: `Bearer ${agentWithAccessToken}` },
+      });
+      const data = await listRes.json();
+
+      // Agent should only see apps from their owner (mockUser), not mockUser2
+      const otherOwnerApp = data.owner_apps.find((a: any) => a.id === otherOwnerAppId);
+      expect(otherOwnerApp).toBeUndefined();
+
+      // Verify only the correct owner's apps are returned
+      for (const app of data.owner_apps) {
+        expect(app.user_id).toBe(mockUser.id);
+      }
     });
   });
 });
