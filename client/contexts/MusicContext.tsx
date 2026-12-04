@@ -256,6 +256,10 @@ export const MusicProvider: React.FC<{ children: React.ReactNode }> = ({
         path = `${session.user.id}/${path}`;
       }
 
+      if (path.includes('..')) {
+        throw new Error('Invalid path');
+      }
+
       // 1. Try to create signed URL from Storage
       try {
         const { data: signedData, error: signedErr } = await storage
