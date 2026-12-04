@@ -17,6 +17,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useTranslation } from "@/contexts/LanguageContext";
+import { sanitizeUrlForAttribute } from "@/lib/safeUrl";
 import { toast } from "sonner";
 
 interface Tab {
@@ -1058,21 +1059,12 @@ export function WebBrowserApp() {
                           title={t("browserApp.openInNewTab") || "Open in new tab"}
                           onClick={(event) => {
                             event.stopPropagation();
-                            const ALLOWED_HOSTS: string[] = []; // ACTION REQUIRED: Add your allowed hosts before merging
-                            const isSafeExternalUrl = (url: string, allowedHosts: string[]) => {
-                              if (!url) return false;
-                              try {
-                                const parsed = new URL(String(url).replace(/[\t\n\r]/g, ""));
-                                if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return false;
-                                return allowedHosts.some(
-                                  (h) => parsed.hostname === h || parsed.hostname.endsWith("." + h)
-                                );
-                              } catch (e) {
-                                return false;
-                              }
-                            };
-                            if (isSafeExternalUrl(res.url, ALLOWED_HOSTS)) {
-                              window.open(res.url, "_blank", "noopener,noreferrer");
+                            // Search-result URLs are untrusted. Only open parsed
+                            // http(s) URLs so a javascript:/data: URL cannot run
+                            // in the new tab.
+                            const safeUrl = sanitizeUrlForAttribute(res.url, ["http:", "https:"]);
+                            if (safeUrl) {
+                              window.open(safeUrl, "_blank", "noopener,noreferrer");
                             }
                           }}
                           className="absolute top-3 right-3 p-1.5 rounded-md text-muted-foreground opacity-0 group-hover:opacity-100 hover:bg-background hover:text-foreground transition-all"
