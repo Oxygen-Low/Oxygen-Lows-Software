@@ -767,11 +767,13 @@ export function VPNApp() {
             finalConfig = finalConfig.replace(/::\/0/g, "::/1, 8000::/1");
           }
           await writeIPCFile(`vpn_temp.conf`, finalConfig);
-          await writeIPCFile(
-            `vpn_temp_install.bat`,
-            `"C:\\Program Files\\WireGuard\\wireguard.exe" /installtunnelservice "%TEMP%\\vpn_temp.conf"`,
+          // Invoke WireGuard directly instead of through a batch file in the
+          // user-writable temp directory, which could be replaced between the
+          // write and execution steps. The outer quotes preserve the inner
+          // quoting under cmd.exe /c.
+          const res = await runIPCCommand(
+            `""C:\\Program Files\\WireGuard\\wireguard.exe" /installtunnelservice "%TEMP%\\vpn_temp.conf""`,
           );
-          const res = await runIPCCommand(`vpn_temp_install.bat`);
           if (
             (res.stderr || res.stdout) &&
             (res.stderr.toLowerCase().includes("is not recognized") ||
@@ -826,11 +828,9 @@ export function VPNApp() {
         toast.info("Please disconnect directly in the VPN app on Android.");
       } else {
         if (config.type === "WireGuard") {
-          await writeIPCFile(
-            `vpn_temp_uninstall.bat`,
-            `"C:\\Program Files\\WireGuard\\wireguard.exe" /uninstalltunnelservice vpn_temp`,
+          await runIPCCommand(
+            `""C:\\Program Files\\WireGuard\\wireguard.exe" /uninstalltunnelservice vpn_temp"`,
           );
-          await runIPCCommand(`vpn_temp_uninstall.bat`);
         } else {
           await runIPCCommand(`taskkill /F /IM openvpn.exe`);
         }
