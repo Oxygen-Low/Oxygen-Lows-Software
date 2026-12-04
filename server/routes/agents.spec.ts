@@ -1,7 +1,8 @@
-import { describe, it, expect, beforeEach } from "vitest";
+import { describe, it, expect, beforeEach, beforeAll, afterAll } from "vitest";
 import { Hono } from "hono";
 import { agentsRouter } from "./agents.ts";
 import { generateToken } from "../lib/auth.ts";
+import { acquireAgentTablesLock } from "../lib/agentTablesTestLock.ts";
 import path from "node:path";
 import fs from "node:fs";
 import {
@@ -12,6 +13,16 @@ import {
 } from "../lib/dataStore.ts";
 
 describe("Agent Accounts & Dedicated /agents Apps Suite", () => {
+  let releaseAgentTablesLock: (() => void) | undefined;
+
+  beforeAll(async () => {
+    releaseAgentTablesLock = await acquireAgentTablesLock();
+  }, 60_000);
+
+  afterAll(() => {
+    releaseAgentTablesLock?.();
+  });
+
   let app: Hono;
   const mockUser = {
     id: "100",

@@ -1,7 +1,15 @@
-import { describe, it, expect, beforeEach } from "vitest";
+import {
+  describe,
+  it,
+  expect,
+  beforeEach,
+  beforeAll,
+  afterAll,
+} from "vitest";
 import { Hono } from "hono";
 import { agentsRouter } from "./agents.ts";
 import { generateToken } from "../lib/auth.ts";
+import { acquireAgentTablesLock } from "../lib/agentTablesTestLock.ts";
 import path from "node:path";
 import fs from "node:fs";
 import zlib from "node:zlib";
@@ -28,6 +36,16 @@ import {
  * 4. Proper error handling for ERR_BUFFER_TOO_LARGE and ERR_OUT_OF_RANGE
  */
 describe("Agent Storage Decompression Security (DoS Mitigation)", () => {
+  let releaseAgentTablesLock: (() => void) | undefined;
+
+  beforeAll(async () => {
+    releaseAgentTablesLock = await acquireAgentTablesLock();
+  }, 60_000);
+
+  afterAll(() => {
+    releaseAgentTablesLock?.();
+  });
+
   let app: Hono;
   const mockUser = {
     id: "100",
