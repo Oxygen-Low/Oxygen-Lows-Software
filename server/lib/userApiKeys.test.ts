@@ -1,4 +1,6 @@
-import { describe, it, expect, beforeEach } from "vitest";
+import { describe, it, expect, beforeEach, vi, afterEach } from "vitest";
+import crypto from "node:crypto";
+import fs from "node:fs";
 import {
   encryptServerKey,
   decryptServerKey,
@@ -7,6 +9,7 @@ import {
   getUserApiKey,
   getAllUserApiKeys,
   deleteUserApiKey,
+  getServerEncryptionKey,
   ApiKeyLimitError,
   MAX_PROVIDER_LENGTH,
   MAX_API_KEY_LENGTH,
@@ -188,6 +191,291 @@ describe("Server-Side API Key Encryption & Management", () => {
       // Verify retrieval works
       const retrieved = await getUserApiKey(testUserId, maxLengthProvider);
       expect(retrieved).toBe(maxLengthKey);
+    });
+  });
+
+  // Security tests for encryption key fallback vulnerability mitigation
+  describe("Encryption Key Fallback Security (Pentest Finding Mitigation)", () => {
+    let originalEnv: NodeJS.ProcessEnv;
+    let consoleErrorSpy: any;
+
+    beforeEach(() => {
+      // Save original environment
+      originalEnv = { ...process.env };
+      // Spy on console.error to verify error logging
+      consoleErrorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    });
+
+    afterEach(() => {
+      // Restore original environment
+      process.env = originalEnv;
+      // Restore console.error
+      consoleErrorSpy.mockRestore();
+      // Clear the cached key to allow fresh initialization in next test
+      vi.resetModules();
+    });
+
+    it("fails closed when vault key filesystem setup throws and no env secret is configured", async () => {
+      // Remove all encryption environment variables
+      delete process.env.SERVER_API_KEY_ENCRYPTION_SECRET;
+      delete process.env.SERVER_ENCRYPTION_SECRET;
+      delete process.env.ENCRYPTION_KEY;
+
+      // Mock fs to throw on directory operations (outer catch block)
+      const mockExistsSync = vi.spyOn(fs, "existsSync").mockImplementation(() => {
+        throw new Error("Simulated filesystem failure");
+      });
+
+      try {
+        // Clear module cache to force re-initialization
+        vi.resetModules();
+        const { getServerEncryptionKey: freshGetKey } = await import("./userApiKeys.ts");
+
+        // Attempt to get encryption key should throw instead of returning deterministic fallback
+        expect(() => freshGetKey()).toThrow(
+          "Server encryption key is unavailable. Configure SERVER_API_KEY_ENCRYPTION_SECRET (16+ characters) or make the data directory accessible."
+        );
+
+        // Verify error was logged
+        expect(consoleErrorSpy).toHaveBeenCalledWith(
+          "Unable to load or create the server encryption vault key:",
+          expect.any(Error)
+        );
+      } finally {
+        mockExistsSync.mockRestore();
+      }
+    });
+
+    it("never derives encryption key from source-visible constant 'oxygen_low_server_fallback_key'", async () => {
+      // Remove all encryption environment variables
+      delete process.env.SERVER_API_KEY_ENCRYPTION_SECRET;
+      delete process.env.SERVER_ENCRYPTION_SECRET;
+      delete process.env.ENCRYPTION_KEY;
+
+      // Mock fs to throw on directory operations
+      const mockExistsSync = vi.spyOn(fs, "existsSync").mockImplementation(() => {
+        throw new Error("Simulated filesystem failure");
+      });
+
+      try {
+        vi.resetModules();
+        const { getServerEncryptionKey: freshGetKey } = await import("./userApiKeys.ts");
+
+        // Should throw, not return a deterministic key
+        expect(() => freshGetKey()).toThrow();
+
+        // Verify the old deterministic fallback is NOT used
+        // The old vulnerable code would have returned:
+        // crypto.createHash("sha256").update("oxygen_low_server_fallback_key").digest()
+        const vulnerableFallback = crypto
+          .createHash("sha256")
+          .update("oxygen_low_server_fallback_key")
+          .digest();
+
+        // We should never get this value - the function should throw instead
+        let thrownError = null;
+        try {
+          freshGetKey();
+        } catch (e) {
+          thrownError = e;
+        }
+
+        expect(thrownError).not.toBeNull();
+        expect(thrownError).toBeInstanceOf(Error);
+      } finally {
+        mockExistsSync.mockRestore();
+      }
+    });
+
+    it("prevents encryption operations when key initialization fails", async () => {
+      // Remove all encryption environment variables
+      delete process.env.SERVER_API_KEY_ENCRYPTION_SECRET;
+      delete process.env.SERVER_ENCRYPTION_SECRET;
+      delete process.env.ENCRYPTION_KEY;
+
+      // Mock fs to throw on directory operations
+      const mockExistsSync = vi.spyOn(fs, "existsSync").mockImplementation(() => {
+        throw new Error("Simulated filesystem failure");
+      });
+
+      try {
+        vi.resetModules();
+        const { encryptServerKey: freshEncrypt } = await import("./userApiKeys.ts");
+
+        // Encryption should fail when key is unavailable
+        expect(() => freshEncrypt("sk-test-key-123")).toThrow(
+          "Server encryption key is unavailable"
+        );
+      } finally {
+        mockExistsSync.mockRestore();
+      }
+    });
+
+    it("prevents decryption operations when key initialization fails", async () => {
+      // First, create a valid encrypted key with a working environment
+      process.env.SERVER_API_KEY_ENCRYPTION_SECRET = "test-secret-key-16chars";
+      vi.resetModules();
+      const { encryptServerKey: workingEncrypt } = await import("./userApiKeys.ts");
+      const { encrypted_key } = workingEncrypt("sk-test-key-123");
+
+      // Now simulate failure scenario
+      delete process.env.SERVER_API_KEY_ENCRYPTION_SECRET;
+      delete process.env.SERVER_ENCRYPTION_SECRET;
+      delete process.env.ENCRYPTION_KEY;
+
+      const mockExistsSync = vi.spyOn(fs, "existsSync").mockImplementation(() => {
+        throw new Error("Simulated filesystem failure");
+      });
+
+      try {
+        vi.resetModules();
+        const { decryptServerKey: freshDecrypt } = await import("./userApiKeys.ts");
+
+        // Decryption should fail gracefully and return null (the inner getServerEncryptionKey throws,
+        // which is caught by decryptServerKey's try-catch)
+        const result = freshDecrypt(encrypted_key);
+        expect(result).toBeNull();
+      } finally {
+        mockExistsSync.mockRestore();
+      }
+    });
+
+    it("ensures ciphertext created in fallback state cannot be decrypted with deterministic key", async () => {
+      // This test verifies that even if an attacker has:
+      // 1. Persisted encrypted data
+      // 2. Source code with the old constant
+      // They cannot decrypt data because the system fails closed
+
+      // The old vulnerable deterministic key
+      const vulnerableFallback = crypto
+        .createHash("sha256")
+        .update("oxygen_low_server_fallback_key")
+        .digest();
+
+      // Create a mock encrypted payload using the vulnerable key
+      const testApiKey = "sk-test-secret-key-123456789";
+      const iv = crypto.randomBytes(12);
+      const cipher = crypto.createCipheriv("aes-256-gcm", vulnerableFallback, iv);
+      const encrypted = Buffer.concat([
+        cipher.update(testApiKey, "utf8"),
+        cipher.final(),
+      ]);
+      const authTag = cipher.getAuthTag();
+      const mockEncryptedKey = `v1:${iv.toString("base64")}:${authTag.toString(
+        "base64"
+      )}:${encrypted.toString("base64")}`;
+
+      // Now verify that the current system cannot decrypt this
+      // (because it would need the deterministic key, which is no longer returned)
+      delete process.env.SERVER_API_KEY_ENCRYPTION_SECRET;
+      delete process.env.SERVER_ENCRYPTION_SECRET;
+      delete process.env.ENCRYPTION_KEY;
+
+      const mockExistsSync = vi.spyOn(fs, "existsSync").mockImplementation(() => {
+        throw new Error("Simulated filesystem failure");
+      });
+
+      try {
+        vi.resetModules();
+        const { decryptServerKey: freshDecrypt } = await import("./userApiKeys.ts");
+
+        // Should return null (fail gracefully) instead of returning decrypted data
+        // The key point is that it does NOT successfully decrypt with the old deterministic key
+        const result = freshDecrypt(mockEncryptedKey);
+        expect(result).toBeNull();
+
+        // Verify that the decryption failed because getServerEncryptionKey threw,
+        // not because it successfully got the deterministic key
+        // If it had the deterministic key, it would have decrypted successfully
+      } finally {
+        mockExistsSync.mockRestore();
+      }
+    });
+
+    it("requires minimum 16-character environment secret to bypass vault key", async () => {
+      // Test that short secrets are rejected
+      const shortSecrets = [
+        "",
+        "short",
+        "15-chars-secret",
+        "   15chars-trim   ", // 15 chars after trim
+      ];
+
+      for (const secret of shortSecrets) {
+        process.env.SERVER_API_KEY_ENCRYPTION_SECRET = secret;
+        delete process.env.SERVER_ENCRYPTION_SECRET;
+        delete process.env.ENCRYPTION_KEY;
+
+        // Mock fs to throw (should attempt vault key path)
+        const mockExistsSync = vi.spyOn(fs, "existsSync").mockImplementation(() => {
+          throw new Error("Simulated filesystem failure");
+        });
+
+        try {
+          vi.resetModules();
+          const { getServerEncryptionKey: freshGetKey } = await import("./userApiKeys.ts");
+
+          // Should fail closed, not accept short secret
+          expect(() => freshGetKey()).toThrow(
+            "Server encryption key is unavailable"
+          );
+        } finally {
+          mockExistsSync.mockRestore();
+        }
+      }
+    });
+
+    it("accepts valid 16+ character environment secret and bypasses vault key", async () => {
+      // Valid secrets should work
+      const validSecret = "valid-secret-key-16-chars-minimum";
+      process.env.SERVER_API_KEY_ENCRYPTION_SECRET = validSecret;
+      delete process.env.SERVER_ENCRYPTION_SECRET;
+      delete process.env.ENCRYPTION_KEY;
+
+      vi.resetModules();
+      const { getServerEncryptionKey: freshGetKey } = await import("./userApiKeys.ts");
+
+      // Should succeed with env secret
+      const key = freshGetKey();
+      expect(key).toBeInstanceOf(Buffer);
+      expect(key.length).toBe(32);
+
+      // Verify it's derived from the secret
+      const expectedKey = crypto
+        .createHash("sha256")
+        .update(validSecret.trim())
+        .digest();
+      expect(key.equals(expectedKey)).toBe(true);
+    });
+
+    it("logs detailed error information when vault key setup fails", async () => {
+      delete process.env.SERVER_API_KEY_ENCRYPTION_SECRET;
+      delete process.env.SERVER_ENCRYPTION_SECRET;
+      delete process.env.ENCRYPTION_KEY;
+
+      const testError = new Error("Simulated filesystem failure");
+      const mockExistsSync = vi.spyOn(fs, "existsSync").mockImplementation(() => {
+        throw testError;
+      });
+
+      try {
+        vi.resetModules();
+        const { getServerEncryptionKey: freshGetKey } = await import("./userApiKeys.ts");
+
+        try {
+          freshGetKey();
+        } catch (e) {
+          // Expected to throw
+        }
+
+        // Verify error logging includes the original error
+        expect(consoleErrorSpy).toHaveBeenCalledWith(
+          "Unable to load or create the server encryption vault key:",
+          testError
+        );
+      } finally {
+        mockExistsSync.mockRestore();
+      }
     });
   });
 });
