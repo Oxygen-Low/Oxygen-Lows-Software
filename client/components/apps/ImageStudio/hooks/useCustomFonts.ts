@@ -66,6 +66,9 @@ export function useCustomFonts() {
       const isBrokenStorageUrl = targetUrl.includes("/api/storage/public/Storage");
       if (effectiveStoragePath && isBrokenStorageUrl) {
         try {
+          if (effectiveStoragePath.includes('..')) {
+            throw new Error('Invalid storage path');
+          }
           const { data } = await storage
             .from("Storage")
             .createSignedUrl(effectiveStoragePath, 60 * 60 * 24 * 7);
