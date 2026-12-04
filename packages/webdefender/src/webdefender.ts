@@ -81,6 +81,10 @@ export class DefenderClient {
   private configSyncIntervalId?: ReturnType<typeof setInterval>;
   private realtimeAbortController?: AbortController;
   private realtimeReconnectTimeout?: ReturnType<typeof setTimeout>;
+  private initInFlight?: Promise<void>;
+  private initApp?: any;
+  private lastInitAttempt = 0;
+  private static readonly INIT_RETRY_INTERVAL_MS = 5000;
 
   constructor(config: DefenderConfig) {
     this.config = config;
@@ -241,7 +245,18 @@ export class DefenderClient {
 
   async init(app?: any): Promise<void> {
     if (this.isInitialized) return;
+    if (this.initInFlight) return this.initInFlight;
 
+    if (app !== undefined) this.initApp = app;
+    this.lastInitAttempt = Date.now();
+    const attempt = this.runInit(this.initApp).finally(() => {
+      if (this.initInFlight === attempt) this.initInFlight = undefined;
+    });
+    this.initInFlight = attempt;
+    return attempt;
+  }
+
+  private async runInit(app?: any): Promise<void> {
     const noApiKey = !this.config.apiKey || this.config.apiKey.trim() === "";
     if (this.config.offlineMode || noApiKey) {
       this.appConfig = this.normalizeConfig({
@@ -662,7 +677,28 @@ export class DefenderClient {
     }
 
     if (!this.appConfig) {
-      return { blocked: false, eventType: "allowed" };
+      // The policy is not loaded (initialization pending or failed). Wait for
+      // any in-flight initialization, or retry a failed one at a bounded rate,
+      // and fail closed if no policy can be obtained.
+      try {
+        if (this.initInFlight) {
+          await this.initInFlight;
+        } else if (
+          !this.isInitialized &&
+          Date.now() - this.lastInitAttempt >=
+            DefenderClient.INIT_RETRY_INTERVAL_MS
+        ) {
+          await this.init();
+        }
+      } catch (_) {}
+
+      if (!this.appConfig) {
+        return {
+          blocked: true,
+          statusCode: 503,
+          reason: "Request blocked: Defender policy unavailable",
+        };
+      }
     }
 
     const { ip, method, path, query, body, headers, userAgent } = req;

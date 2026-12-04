@@ -91,11 +91,15 @@ export async function createDefender(
           headers,
         );
       }
-
-      await next();
     } catch (error) {
+      // Fail closed on error
       console.error("[Defender] Hono middleware error:", error);
-      await next();
+      return c.json(
+        { blocked: true, reason: "Request blocked: Defender unavailable" },
+        503,
+      );
     }
+
+    await next();
   };
 }
