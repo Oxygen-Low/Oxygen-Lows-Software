@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, afterEach } from "vitest";
+import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
 import {
   isPrivateIP,
   validateAiUrl,
@@ -11,6 +11,7 @@ import {
   aiRouter,
 } from "./ai";
 import { WEBSITE_KNOWLEDGE_SYSTEM_PROMPT } from "../../shared/websiteKnowledge.ts";
+import * as authModule from "../lib/auth.ts";
 import fs from "fs";
 import path from "path";
 
@@ -606,10 +607,134 @@ describe("aiRouter Horde proxy continuation", () => {
   });
 
   describe("POST /transcribe", () => {
-    it("should return 400 if audio data is missing", async () => {
+    beforeEach(() => {
+      vi.spyOn(authModule, "resolveUserFromToken").mockImplementation(
+        async (token) => {
+          if (token === "valid-token") {
+            return {
+              id: "transcribe-user-1",
+              email: "transcribe@example.com",
+              username: "transcribeuser",
+              role: "user",
+            } as any;
+          }
+          return null;
+        },
+      );
+    });
+
+    afterEach(() => {
+      vi.restoreAllMocks();
+    });
+
+    it("should return 401 if no authentication token is provided", async () => {
       const res = await aiRouter.request("/transcribe", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ audio: "anything" }),
+      });
+      expect(res.status).toBe(401);
+      const json = await res.json();
+      expect(json.error).toBe("Authentication required");
+    });
+
+    it("should return 401 if authentication token is null string", async () => {
+      const res = await aiRouter.request("/transcribe", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: "Bearer null",
+        },
+        body: JSON.stringify({ audio: "anything" }),
+      });
+      expect(res.status).toBe(401);
+      const json = await res.json();
+      expect(json.error).toBe("Authentication required");
+    });
+
+    it("should return 401 if authentication token is undefined string", async () => {
+      const res = await aiRouter.request("/transcribe", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: "Bearer undefined",
+        },
+        body: JSON.stringify({ audio: "anything" }),
+      });
+      expect(res.status).toBe(401);
+      const json = await res.json();
+      expect(json.error).toBe("Authentication required");
+    });
+
+    it("should return 401 if authentication token is invalid", async () => {
+      const res = await aiRouter.request("/transcribe", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: "Bearer invalid-token",
+        },
+        body: JSON.stringify({ audio: "anything" }),
+      });
+      expect(res.status).toBe(401);
+      const json = await res.json();
+      expect(json.error).toBe("Authentication required");
+    });
+
+    it("should reject unauthenticated request even with OPENAI_API_KEY configured", async () => {
+      // Simulate environment where OPENAI_API_KEY is set
+      const originalKey = process.env.OPENAI_API_KEY;
+      process.env.OPENAI_API_KEY = "sk-test-key-12345";
+
+      try {
+        const res = await aiRouter.request("/transcribe", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ audio: "base64data" }),
+        });
+        expect(res.status).toBe(401);
+        const json = await res.json();
+        expect(json.error).toBe("Authentication required");
+      } finally {
+        // Restore original value
+        if (originalKey) {
+          process.env.OPENAI_API_KEY = originalKey;
+        } else {
+          delete process.env.OPENAI_API_KEY;
+        }
+      }
+    });
+
+    it("should reject unauthenticated request even with POLLINATIONS_API_KEY configured", async () => {
+      // Simulate environment where POLLINATIONS_API_KEY is set
+      const originalKey = process.env.POLLINATIONS_API_KEY;
+      process.env.POLLINATIONS_API_KEY = "pk-test-key-67890";
+
+      try {
+        const res = await aiRouter.request("/transcribe", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ audio: "base64data" }),
+        });
+        expect(res.status).toBe(401);
+        const json = await res.json();
+        expect(json.error).toBe("Authentication required");
+      } finally {
+        // Restore original value
+        if (originalKey) {
+          process.env.POLLINATIONS_API_KEY = originalKey;
+        } else {
+          delete process.env.POLLINATIONS_API_KEY;
+        }
+      }
+    });
+
+    it("should return 400 if audio data is missing", async () => {
+      const res = await aiRouter.request("/transcribe", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: "Bearer valid-token",
+        },
         body: JSON.stringify({}),
       });
       expect(res.status).toBe(400);
@@ -629,13 +754,220 @@ describe("aiRouter Horde proxy continuation", () => {
       const fakeAudioB64 = Buffer.from("fake-audio-bytes").toString("base64");
       const res = await aiRouter.request("/transcribe", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: "Bearer valid-token",
+        },
         body: JSON.stringify({ audio: fakeAudioB64 }),
       });
 
       expect(res.status).toBe(200);
       const json = await res.json();
       expect(json.text).toBe("Hello world transcript");
+    });
+  });
+
+  describe("POST /tts", () => {
+    beforeEach(() => {
+      vi.spyOn(authModule, "resolveUserFromToken").mockImplementation(
+        async (token) => {
+          if (token === "valid-token") {
+            return {
+              id: "tts-user-1",
+              email: "tts@example.com",
+              username: "ttsuser",
+              role: "user",
+            } as any;
+          }
+          return null;
+        },
+      );
+    });
+
+    afterEach(() => {
+      vi.restoreAllMocks();
+    });
+
+    it("should return 401 if no authentication token is provided", async () => {
+      const res = await aiRouter.request("/tts", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ input: "Hello world" }),
+      });
+      expect(res.status).toBe(401);
+      const json = await res.json();
+      expect(json.error).toBe("Authentication required");
+    });
+
+    it("should return 401 if authentication token is null string", async () => {
+      const res = await aiRouter.request("/tts", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: "Bearer null",
+        },
+        body: JSON.stringify({ input: "Hello world" }),
+      });
+      expect(res.status).toBe(401);
+      const json = await res.json();
+      expect(json.error).toBe("Authentication required");
+    });
+
+    it("should return 401 if authentication token is undefined string", async () => {
+      const res = await aiRouter.request("/tts", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: "Bearer undefined",
+        },
+        body: JSON.stringify({ input: "Hello world" }),
+      });
+      expect(res.status).toBe(401);
+      const json = await res.json();
+      expect(json.error).toBe("Authentication required");
+    });
+
+    it("should return 401 if authentication token is invalid", async () => {
+      const res = await aiRouter.request("/tts", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: "Bearer invalid-token",
+        },
+        body: JSON.stringify({ input: "Hello world" }),
+      });
+      expect(res.status).toBe(401);
+      const json = await res.json();
+      expect(json.error).toBe("Authentication required");
+    });
+
+    it("should reject unauthenticated request even with OPENAI_API_KEY configured", async () => {
+      // Simulate environment where OPENAI_API_KEY is set
+      const originalKey = process.env.OPENAI_API_KEY;
+      process.env.OPENAI_API_KEY = "sk-test-key-12345";
+
+      try {
+        const res = await aiRouter.request("/tts", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ input: "Test text to speak" }),
+        });
+        expect(res.status).toBe(401);
+        const json = await res.json();
+        expect(json.error).toBe("Authentication required");
+      } finally {
+        // Restore original value
+        if (originalKey) {
+          process.env.OPENAI_API_KEY = originalKey;
+        } else {
+          delete process.env.OPENAI_API_KEY;
+        }
+      }
+    });
+
+    it("should reject unauthenticated request even with POLLINATIONS_API_KEY configured", async () => {
+      // Simulate environment where POLLINATIONS_API_KEY is set
+      const originalKey = process.env.POLLINATIONS_API_KEY;
+      process.env.POLLINATIONS_API_KEY = "pk-test-key-67890";
+
+      try {
+        const res = await aiRouter.request("/tts", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ input: "Test text to speak" }),
+        });
+        expect(res.status).toBe(401);
+        const json = await res.json();
+        expect(json.error).toBe("Authentication required");
+      } finally {
+        // Restore original value
+        if (originalKey) {
+          process.env.POLLINATIONS_API_KEY = originalKey;
+        } else {
+          delete process.env.POLLINATIONS_API_KEY;
+        }
+      }
+    });
+
+    it("should return 400 if text input is missing", async () => {
+      const res = await aiRouter.request("/tts", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: "Bearer valid-token",
+        },
+        body: JSON.stringify({}),
+      });
+      expect(res.status).toBe(400);
+      const json = await res.json();
+      expect(json.error).toBe("Text is required for TTS");
+    });
+
+    it("should return 400 if text input is empty string", async () => {
+      const res = await aiRouter.request("/tts", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: "Bearer valid-token",
+        },
+        body: JSON.stringify({ input: "" }),
+      });
+      expect(res.status).toBe(400);
+      const json = await res.json();
+      expect(json.error).toBe("Text is required for TTS");
+    });
+
+    it("should return 400 if text input is only whitespace", async () => {
+      const res = await aiRouter.request("/tts", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: "Bearer valid-token",
+        },
+        body: JSON.stringify({ input: "   " }),
+      });
+      expect(res.status).toBe(400);
+      const json = await res.json();
+      expect(json.error).toBe("Text is required for TTS");
+    });
+
+    it("should process valid TTS request with authentication", async () => {
+      // Mock a ReadableStream for the response body
+      const mockAudioData = new Uint8Array([1, 2, 3, 4, 5, 6, 7, 8]);
+      const mockStream = new ReadableStream({
+        start(controller) {
+          controller.enqueue(mockAudioData);
+          controller.close();
+        },
+      });
+
+      globalThis.fetch = vi.fn().mockImplementation(async (url, init) => {
+        return {
+          ok: true,
+          status: 200,
+          headers: {
+            get: (name: string) => {
+              if (name === "content-type") return "audio/mpeg";
+              return null;
+            },
+          },
+          body: mockStream,
+        };
+      });
+
+      const res = await aiRouter.request("/tts", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: "Bearer valid-token",
+        },
+        body: JSON.stringify({ input: "Hello world" }),
+      });
+
+      expect(res.status).toBe(200);
+      // The response should be audio data
+      const buffer = await res.arrayBuffer();
+      expect(buffer.byteLength).toBeGreaterThan(0);
     });
   });
 });
