@@ -4,6 +4,7 @@ import path from "node:path";
 import crypto from "node:crypto";
 import { DATA_DIR } from "../lib/dataStore.ts";
 import { resolveUserFromToken } from "../lib/auth.ts";
+import { rateLimiter } from "../lib/rateLimiter.ts";
 import {
   CustomGameRecord,
   CustomGameAchievement,
@@ -12,6 +13,20 @@ import {
 } from "../../shared/customGames.ts";
 
 export const customGamesRouter = new Hono();
+
+// SECURITY: publication is reachable anonymously and persists to a shared,
+// fully rewritten JSON file, so request rate and collection size are bounded.
+const MAX_GAME_CODE_BYTES = 1024 * 1024; // 1 MiB of game code per record
+const MAX_PUBLISH_BODY_BYTES = 2 * 1024 * 1024; // 2 MiB per publish request
+const MAX_ACHIEVEMENTS = 50;
+const MAX_TOTAL_GAMES = 2000;
+const MAX_GUEST_GAMES = 500;
+const publishBurstLimiter = rateLimiter(5, 60_000, "custom_games_publish");
+const publishHourlyLimiter = rateLimiter(
+  30,
+  60 * 60_000,
+  "custom_games_publish_hour",
+);
 
 const CUSTOM_GAMES_DIR = path.join(DATA_DIR, "custom_games");
 const GAMES_FILE = path.join(CUSTOM_GAMES_DIR, "games.json");
@@ -133,10 +148,19 @@ customGamesRouter.get("/:id", async (c) => {
 });
 
 // POST /api/custom-games - Publish a new custom game
-customGamesRouter.post("/", async (c) => {
+customGamesRouter.post("/", publishBurstLimiter, publishHourlyLimiter, async (c) => {
   try {
+    // SECURITY: reject oversized payloads before buffering/parsing the body.
+    const declaredLength = Number(c.req.header("content-length"));
+    if (Number.isFinite(declaredLength) && declaredLength > MAX_PUBLISH_BODY_BYTES) {
+      return c.json({ error: "Game payload is too large" }, 413);
+    }
+
     const user = await getOptionalUser(c);
     const body = await c.req.json();
+    if (!body || typeof body !== "object" || Array.isArray(body)) {
+      return c.json({ error: "Invalid request body" }, 400);
+    }
 
     const title = typeof body.title === "string" ? body.title.trim() : "";
     const description =
@@ -158,9 +182,13 @@ customGamesRouter.post("/", async (c) => {
       return c.json({ error: "Game code is required" }, 400);
     }
 
-    const rawAchievements = Array.isArray(body.achievements)
-      ? body.achievements
-      : [];
+    if (Buffer.byteLength(code, "utf-8") > MAX_GAME_CODE_BYTES) {
+      return c.json({ error: "Game code is too large" }, 413);
+    }
+
+    const rawAchievements = (
+      Array.isArray(body.achievements) ? body.achievements : []
+    ).slice(0, MAX_ACHIEVEMENTS);
     const achievements: CustomGameAchievement[] = rawAchievements
       .filter((a: any) => a && typeof a.title === "string" && a.title.trim())
       .map((a: any, idx: number) => ({
@@ -180,27 +208,47 @@ customGamesRouter.post("/", async (c) => {
     const tags = Array.isArray(body.tags)
       ? body.tags
           .filter((t: any) => typeof t === "string" && t.trim())
-          .map((t: string) => t.trim().toLowerCase())
+          .map((t: string) => t.trim().toLowerCase().slice(0, 30))
           .slice(0, 10)
       : [genre.toLowerCase(), dimension];
 
     const now = new Date().toISOString();
     const games = loadCustomGames();
 
+    // SECURITY: bound the aggregate size of the shared collection.
+    if (games.length >= MAX_TOTAL_GAMES) {
+      return c.json(
+        { error: "The custom game library is full. Please try again later." },
+        503,
+      );
+    }
+    if (!user) {
+      const guestCount = games.reduce(
+        (n, g) => (g.creatorId === "guest" ? n + 1 : n),
+        0,
+      );
+      if (guestCount >= MAX_GUEST_GAMES) {
+        return c.json(
+          { error: "Guest publishing is unavailable. Please sign in." },
+          503,
+        );
+      }
+    }
+
     const newGame: CustomGameRecord = {
       id: `game_${crypto.randomBytes(6).toString("hex")}`,
       title: title.slice(0, 100),
       description: description.slice(0, 600),
-      genre,
+      genre: genre.slice(0, 50),
       dimension,
-      coverUrl,
+      coverUrl: coverUrl.slice(0, 2048),
       code,
       achievements,
       creatorId: user ? String(user.id) : "guest",
       creatorUsername:
         user?.username ||
         (typeof body.creatorUsername === "string" && body.creatorUsername.trim()
-          ? body.creatorUsername.trim()
+          ? body.creatorUsername.trim().slice(0, 50)
           : "Director"),
       plays: 0,
       likes: 0,
