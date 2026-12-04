@@ -40,7 +40,8 @@ class LlamaManager(private val context: Context) {
          * Must match the key embedded in the desktop client. While empty,
          * installation fails closed.
          */
-        private const val RELEASE_SIGNING_PUBLIC_KEY = ""
+        // SHA-256 fingerprint: 7e59ec30373f1a5c0b5905c002b3a40274f5b74dd38e0ddff5dd98f33edc60db
+        private const val RELEASE_SIGNING_PUBLIC_KEY = "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEwtgjX55UI95FW87UqINjWRVhNVjOmwfVQCwXwbFyYdT9sc3mU25O1//DJYXVg3qgIC/8XLrvR7KaBTzcZDC65w=="
 
         fun isReleaseUrl(value: String?): Boolean {
             if (value.isNullOrBlank()) return false

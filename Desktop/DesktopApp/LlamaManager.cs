@@ -60,7 +60,8 @@ namespace DesktopApp
         /// supplied to the workflow as the LLAMA_SIGNING_KEY secret. While this
         /// value is empty, installation of project assets fails closed.
         /// </summary>
-        private const string ReleaseSigningPublicKey = "";
+        // SHA-256 fingerprint: 7e59ec30373f1a5c0b5905c002b3a40274f5b74dd38e0ddff5dd98f33edc60db
+        private const string ReleaseSigningPublicKey = "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEwtgjX55UI95FW87UqINjWRVhNVjOmwfVQCwXwbFyYdT9sc3mU25O1//DJYXVg3qgIC/8XLrvR7KaBTzcZDC65w==";
 
         private static readonly string RootDirectory = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
