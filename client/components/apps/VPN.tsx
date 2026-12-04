@@ -757,7 +757,17 @@ export function VPNApp() {
         );
       } else {
         if (config.type === "WireGuard") {
-          let finalConfig = config.config_content;
+          // WireGuard for Windows runs PreUp/PostUp/PreDown/PostDown commands
+          // as SYSTEM. The config is staged in the user-writable temp folder,
+          // so an attacker able to replace it (or a malicious imported config)
+          // could otherwise execute arbitrary elevated commands.
+          let finalConfig = config.config_content
+            .split(/\r?\n/)
+            .filter(
+              (line) =>
+                !/^\s*(PreUp|PostUp|PreDown|PostDown)\s*=/i.test(line),
+            )
+            .join("\n");
           if (config.killswitch === false) {
             // Bypass strict Windows kill switch by replacing 0.0.0.0/0 with 0.0.0.0/1, 128.0.0.0/1
             finalConfig = finalConfig.replace(
