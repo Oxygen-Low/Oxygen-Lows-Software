@@ -3,7 +3,11 @@ import { Hono } from "hono";
 import { rateLimiter } from "../lib/rateLimiter.ts";
 import { resolveUserFromToken } from "../lib/auth.ts";
 import { queryTable } from "../lib/dataStore.ts";
-import { serverStorage } from "../lib/storage.ts";
+import {
+  serverStorage,
+  getUserTotalSize,
+  MAX_USER_QUOTA,
+} from "../lib/storage.ts";
 import { extractBearerToken, stripHtmlTags } from "./ai.ts";
 import { scanText, scanImage } from "../lib/safety/csamGuard.ts";
 import { executeZeroToleranceLockdown, extractClientIp } from "../lib/safety/enforcement.ts";
@@ -571,6 +575,14 @@ imageGenRouter.post("/save-to-storage", imageLimiter, async (c) => {
   }
 
   try {
+    // Enforce the per-user storage quota before any download or moderation work.
+    if (getUserTotalSize(String(user.id)) >= MAX_USER_QUOTA) {
+      return c.json(
+        { error: "Quota exceeded. Maximum 500MB allowed per user." },
+        400,
+      );
+    }
+
     let buffer: Buffer;
     let ext = "png";
 
@@ -594,6 +606,14 @@ imageGenRouter.post("/save-to-storage", imageLimiter, async (c) => {
       ext = contentType.includes("webp") ? "webp" : contentType.includes("jpeg") ? "jpg" : "png";
     } else {
       buffer = Buffer.from(image, "base64");
+    }
+
+    // Re-check with the actual payload size, matching the normal upload route.
+    if (getUserTotalSize(String(user.id)) + buffer.length > MAX_USER_QUOTA) {
+      return c.json(
+        { error: "Quota exceeded. Maximum 500MB allowed per user." },
+        400,
+      );
     }
 
     // Pre-save safety inspection
