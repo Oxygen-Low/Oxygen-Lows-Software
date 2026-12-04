@@ -24,14 +24,14 @@ on:
         required: false
         type: string
 
-permissions:
-  contents: write
+permissions: {}
 
 jobs:
   # ── llama.cpp: resolve the source revision ─────────────────────────────────
   resolve-llama:
     name: Resolve llama.cpp source (main branch)
     runs-on: ubuntu-latest
+    permissions: {}
     outputs:
       sha: ${{ steps.source.outputs.sha }}
       base_tag: ${{ steps.source.outputs.base_tag }}
@@ -62,6 +62,8 @@ jobs:
   build-llama:
     name: Build llama.cpp (${{ matrix.platform }})
     needs: resolve-llama
+    permissions:
+      contents: write
     strategy:
       fail-fast: false
       matrix:
