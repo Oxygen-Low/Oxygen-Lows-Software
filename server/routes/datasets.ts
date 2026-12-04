@@ -1905,10 +1905,10 @@ datasetsRouter.post("/import-huggingface", async (c) => {
     let effectiveHfToken =
       typeof hfToken === "string" && hfToken.trim() ? hfToken.trim() : "";
     if (!effectiveHfToken) {
-      effectiveHfToken =
-        (await getUserApiKey(userKey, "huggingface")) ||
-        process.env.HF_TOKEN ||
-        "";
+      // Only credentials belonging to the requesting user are used. The
+      // deployment-wide HF_TOKEN must never be applied to a caller-selected
+      // repository (confused-deputy access to private/gated datasets).
+      effectiveHfToken = (await getUserApiKey(userKey, "huggingface")) || "";
     }
 
     const fetchHeaders: Record<string, string> = {};

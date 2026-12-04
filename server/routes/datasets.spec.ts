@@ -282,4 +282,239 @@ describe("Datasets API Routes & Parquet Storage", () => {
     expect(userPrompt).toContain("What is 2 + 2?");
     fetchSpy.mockRestore();
   });
+
+  it("SECURITY: import-huggingface must NOT use deployment HF_TOKEN when user provides no token", async () => {
+    // This test verifies the confused-deputy vulnerability is fixed.
+    // The endpoint should only use credentials belonging to the requesting user.
+    
+    // Save the original HF_TOKEN if it exists
+    const originalHfToken = process.env.HF_TOKEN;
+    
+    // Set a deployment-wide HF_TOKEN to simulate the vulnerable configuration
+    process.env.HF_TOKEN = "hf_deployment_secret_token_12345";
+    
+    try {
+      const fetchSpy = vi.spyOn(global, "fetch");
+      
+      // Mock HuggingFace API responses for a private dataset
+      fetchSpy.mockImplementation(async (url: string | URL | Request, options?: any) => {
+        const urlStr = typeof url === "string" ? url : url.toString();
+        
+        // Check if Authorization header is present
+        const authHeader = options?.headers?.["Authorization"];
+        
+        if (urlStr.includes("datasets-server.huggingface.co")) {
+          // If no auth header, return 403 (private dataset)
+          if (!authHeader) {
+            return new Response(
+              JSON.stringify({ error: "Access denied" }),
+              { status: 403, headers: { "Content-Type": "application/json" } }
+            );
+          }
+          
+          // If deployment token is used, this is the vulnerability
+          if (authHeader === "Bearer hf_deployment_secret_token_12345") {
+            // This should NEVER happen after the fix
+            throw new Error("SECURITY VIOLATION: Deployment HF_TOKEN was used for user-selected repository!");
+          }
+          
+          // For any other token, return 403 (simulating private dataset)
+          return new Response(
+            JSON.stringify({ error: "Access denied" }),
+            { status: 403, headers: { "Content-Type": "application/json" } }
+          );
+        }
+        
+        return new Response("Not found", { status: 404 });
+      });
+      
+      // Attempt to import a private dataset without providing a token
+      const importRes = await app.request("/api/datasets/import-huggingface", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${TEST_TOKEN}`,
+        },
+        body: JSON.stringify({
+          datasetId: "private-org/private-dataset",
+          name: "Private Dataset",
+          split: "train",
+          maxRows: 100,
+          // Critically: NO hfToken provided
+        }),
+      });
+      
+      // The request should fail with 403 because:
+      // 1. No user token was provided
+      // 2. User has no stored HuggingFace key
+      // 3. Deployment token must NOT be used (security fix)
+      expect(importRes.status).toBe(403);
+      const importData = await importRes.json();
+      expect(importData.success).toBe(false);
+      expect(importData.error).toContain("Access denied");
+      
+      // Verify that fetch was called without the deployment token
+      const hfCalls = fetchSpy.mock.calls.filter(call => {
+        const url = typeof call[0] === "string" ? call[0] : call[0].toString();
+        return url.includes("datasets-server.huggingface.co");
+      });
+      
+      // Should have made at least one call to HuggingFace
+      expect(hfCalls.length).toBeGreaterThan(0);
+      
+      // Verify none of the calls used the deployment token
+      for (const call of hfCalls) {
+        const options = call[1];
+        const authHeader = options?.headers?.["Authorization"];
+        expect(authHeader).not.toBe("Bearer hf_deployment_secret_token_12345");
+      }
+      
+      fetchSpy.mockRestore();
+    } finally {
+      // Restore original HF_TOKEN
+      if (originalHfToken !== undefined) {
+        process.env.HF_TOKEN = originalHfToken;
+      } else {
+        delete process.env.HF_TOKEN;
+      }
+    }
+  });
+
+  it("SECURITY: import-huggingface uses user-provided token when supplied", async () => {
+    // This test verifies that when a user provides their own token,
+    // it is correctly used for the HuggingFace API request.
+    
+    const userProvidedToken = "hf_user_personal_token_67890";
+    
+    const fetchSpy = vi.spyOn(global, "fetch");
+    
+    // Mock HuggingFace API responses
+    fetchSpy.mockImplementation(async (url: string | URL | Request, options?: any) => {
+      const urlStr = typeof url === "string" ? url : url.toString();
+      const authHeader = options?.headers?.["Authorization"];
+      
+      if (urlStr.includes("datasets-server.huggingface.co/splits")) {
+        // Verify the user's token is being used
+        if (authHeader === `Bearer ${userProvidedToken}`) {
+          return new Response(
+            JSON.stringify({
+              splits: [{ config: "default", split: "train" }]
+            }),
+            { status: 200, headers: { "Content-Type": "application/json" } }
+          );
+        }
+        return new Response(
+          JSON.stringify({ error: "Unauthorized" }),
+          { status: 401, headers: { "Content-Type": "application/json" } }
+        );
+      }
+      
+      if (urlStr.includes("datasets-server.huggingface.co/rows")) {
+        if (authHeader === `Bearer ${userProvidedToken}`) {
+          return new Response(
+            JSON.stringify({
+              rows: [
+                { instruction: "Test", input: "", output: "Response" }
+              ],
+              features: [
+                { feature_idx: 0, name: "instruction", type: { dtype: "string" } },
+                { feature_idx: 1, name: "input", type: { dtype: "string" } },
+                { feature_idx: 2, name: "output", type: { dtype: "string" } }
+              ]
+            }),
+            { status: 200, headers: { "Content-Type": "application/json" } }
+          );
+        }
+        return new Response(
+          JSON.stringify({ error: "Unauthorized" }),
+          { status: 401, headers: { "Content-Type": "application/json" } }
+        );
+      }
+      
+      return new Response("Not found", { status: 404 });
+    });
+    
+    // Import with user-provided token
+    const importRes = await app.request("/api/datasets/import-huggingface", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${TEST_TOKEN}`,
+      },
+      body: JSON.stringify({
+        datasetId: "test-org/test-dataset",
+        name: "Test Dataset",
+        split: "train",
+        maxRows: 100,
+        hfToken: userProvidedToken, // User provides their own token
+      }),
+    });
+    
+    expect(importRes.status).toBe(200);
+    const importData = await importRes.json();
+    expect(importData.success).toBe(true);
+    
+    // Verify the user's token was used in HuggingFace API calls
+    const hfCalls = fetchSpy.mock.calls.filter(call => {
+      const url = typeof call[0] === "string" ? call[0] : call[0].toString();
+      return url.includes("datasets-server.huggingface.co");
+    });
+    
+    expect(hfCalls.length).toBeGreaterThan(0);
+    
+    // All HuggingFace calls should use the user's token
+    for (const call of hfCalls) {
+      const options = call[1];
+      const authHeader = options?.headers?.["Authorization"];
+      expect(authHeader).toBe(`Bearer ${userProvidedToken}`);
+    }
+    
+    fetchSpy.mockRestore();
+  });
+
+  it("SECURITY: import-huggingface rejects access to private datasets without proper authorization", async () => {
+    // This test verifies that attempting to access a private/gated dataset
+    // without credentials results in a proper 403 error, not a confused-deputy bypass.
+    
+    const fetchSpy = vi.spyOn(global, "fetch");
+    
+    // Mock HuggingFace API to return 403 for private dataset
+    fetchSpy.mockImplementation(async (url: string | URL | Request, options?: any) => {
+      const urlStr = typeof url === "string" ? url : url.toString();
+      
+      if (urlStr.includes("datasets-server.huggingface.co")) {
+        // Simulate private/gated dataset response
+        return new Response(
+          JSON.stringify({ error: "Access denied. Dataset is private or gated." }),
+          { status: 403, headers: { "Content-Type": "application/json" } }
+        );
+      }
+      
+      return new Response("Not found", { status: 404 });
+    });
+    
+    // Attempt to import without credentials
+    const importRes = await app.request("/api/datasets/import-huggingface", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${TEST_TOKEN}`,
+      },
+      body: JSON.stringify({
+        datasetId: "private-org/gated-dataset",
+        name: "Gated Dataset",
+        split: "train",
+        maxRows: 100,
+        // No hfToken provided
+      }),
+    });
+    
+    // Should return 403 with appropriate error message
+    expect(importRes.status).toBe(403);
+    const importData = await importRes.json();
+    expect(importData.success).toBe(false);
+    expect(importData.error).toMatch(/Access denied.*private or gated/i);
+    
+    fetchSpy.mockRestore();
+  });
 });
