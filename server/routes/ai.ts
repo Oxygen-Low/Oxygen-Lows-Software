@@ -258,6 +258,9 @@ aiRouter.post("/transcribe", apiLimiter, async (c) => {
   if (token && token !== "undefined" && token !== "null") {
     user = await resolveUserFromToken(token);
   }
+  if (!user?.id) {
+    return c.json({ error: "Authentication required" }, 401);
+  }
 
   let fileBuffer: Buffer | null = null;
   let clientApiKey = "";
@@ -348,6 +351,9 @@ aiRouter.post("/tts", apiLimiter, async (c) => {
   let user = null;
   if (token && token !== "undefined" && token !== "null") {
     user = await resolveUserFromToken(token);
+  }
+  if (!user?.id) {
+    return c.json({ error: "Authentication required" }, 401);
   }
 
   const { input, text, voice = "alloy", model = "openai/tts-1", apiKey, provider = "pollinations" } =
