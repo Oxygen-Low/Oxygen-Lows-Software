@@ -560,7 +560,8 @@ describe("Agent Accounts & Dedicated /agents Apps Suite", () => {
       // Owner creates a WebDefender app directly (simulating owner-created app)
       const ownerAppId = crypto.randomUUID();
       const ownerApiKey = `wd_owner_${crypto.randomBytes(24).toString("hex")}`;
-      const ownerApiKeyHash = crypto.createHash("sha256").update(ownerApiKey).digest("hex");
+      // Fixture hash: the tests only assert that this field is never returned.
+      const ownerApiKeyHash = crypto.randomBytes(32).toString("hex");
       const abuseIpDbKey = `abuseipdb_${crypto.randomBytes(16).toString("hex")}`;
 
       ownerDefenderApp = {
@@ -804,7 +805,7 @@ describe("Agent Accounts & Dedicated /agents Apps Suite", () => {
       // Create a second owner app with different credential patterns
       const ownerApp2Id = crypto.randomUUID();
       const ownerApiKey2 = `wd_owner2_${crypto.randomBytes(24).toString("hex")}`;
-      const ownerApiKeyHash2 = crypto.createHash("sha256").update(ownerApiKey2).digest("hex");
+      const ownerApiKeyHash2 = crypto.randomBytes(32).toString("hex");
 
       const ownerDefenderApp2 = {
         id: ownerApp2Id,
@@ -877,7 +878,7 @@ describe("Agent Accounts & Dedicated /agents Apps Suite", () => {
         name: "Other Owner App",
         domain: "other.example.com",
         api_key: otherOwnerApiKey,
-        api_key_hash: crypto.createHash("sha256").update(otherOwnerApiKey).digest("hex"),
+        api_key_hash: crypto.randomBytes(32).toString("hex"),
         api_key_prefix: otherOwnerApiKey.substring(0, 8),
         abuseipdb_api_key: null,
         created_at: new Date().toISOString(),
