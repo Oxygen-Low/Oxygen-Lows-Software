@@ -213,6 +213,33 @@ jobs:
           printf '{"llamaVersion":"%s","source":"master","sha":"%s"}\n' \
             "$LLAMA_BASE_TAG" "$LLAMA_SHA" > llama-manifest.json
 
+      - name: Sign dependency assets
+        shell: bash
+        env:
+          # Private ECDSA P-256 key (PEM). Its public half is compiled into the
+          # desktop and Android clients, which refuse unsigned archives.
+          LLAMA_SIGNING_KEY: ${{ secrets.LLAMA_SIGNING_KEY }}
+        run: |
+          set -euo pipefail
+          if [ -z "${LLAMA_SIGNING_KEY:-}" ]; then
+            echo "LLAMA_SIGNING_KEY secret is not configured; refusing to publish unsigned assets" >&2
+            exit 1
+          fi
+          umask 077
+          KEY_FILE="$(mktemp)"
+          trap 'rm -f "$KEY_FILE" statement.txt' EXIT
+          printf '%s\n' "$LLAMA_SIGNING_KEY" > "$KEY_FILE"
+          if [ "${{ matrix.platform }}" = "windows" ]; then
+            ASSETS="llama-win-x64.zip"
+          else
+            ASSETS="llama-android-arm64.zip"
+          fi
+          for ASSET in $ASSETS; do
+            HASH=$(python3 -c "import hashlib,sys; print(hashlib.sha256(open(sys.argv[1],'rb').read()).hexdigest())" "$ASSET")
+            printf 'oxygen-llama-asset-v1\n%s\n%s\n' "$ASSET" "$HASH" > statement.txt
+            openssl dgst -sha256 -sign "$KEY_FILE" -out "$ASSET.sig" statement.txt
+          done
+
       - name: Resolve release tag
         id: tag
         shell: bash
@@ -241,9 +268,9 @@ jobs:
           RELEASE_TAG: ${{ steps.tag.outputs.tag }}
         run: |
           if [ "${{ matrix.platform }}" = "windows" ]; then
-            gh release upload "$RELEASE_TAG" "${{ matrix.asset }}" --clobber
+            gh release upload "$RELEASE_TAG" "${{ matrix.asset }}" "${{ matrix.asset }}.sig" --clobber
           else
             gh release upload "$RELEASE_TAG" \
-              llama-android-arm64.zip llama-android-arm64.tar.gz \
+              llama-android-arm64.zip llama-android-arm64.zip.sig llama-android-arm64.tar.gz \
               llama-manifest.json --clobber
           fi

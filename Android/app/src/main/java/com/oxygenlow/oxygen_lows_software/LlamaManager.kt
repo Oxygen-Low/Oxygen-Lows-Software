@@ -16,7 +16,8 @@ import kotlin.math.min
  *
  * The cross-compiled llama-server binary is shipped by the release worker as
  * `llama-android-<arch>.zip` on the app's own GitHub release. Only URLs from
- * that release are downloaded, with a size cap and optional SHA-256 check.
+ * that release are downloaded, with a size cap, optional SHA-256 check and a
+ * mandatory detached ECDSA signature verified against an embedded public key.
  */
 class LlamaManager(private val context: Context) {
     private val root = File(context.filesDir, "llama")
@@ -33,6 +34,13 @@ class LlamaManager(private val context: Context) {
         private const val RELEASE_API =
             "https://api.github.com/repos/Oxygen-Low/Oxygen-Lows-Software/releases/latest"
         private const val MAX_ASSET = 2L * 1024 * 1024 * 1024
+
+        /**
+         * Base64 X.509 SubjectPublicKeyInfo of the ECDSA P-256 release-signing key.
+         * Must match the key embedded in the desktop client. While empty,
+         * installation fails closed.
+         */
+        private const val RELEASE_SIGNING_PUBLIC_KEY = ""
 
         fun isReleaseUrl(value: String?): Boolean {
             if (value.isNullOrBlank()) return false
@@ -145,9 +153,31 @@ class LlamaManager(private val context: Context) {
         val url = asset.getString("browser_download_url")
         val expectedSize = asset.optLong("size", 0)
         val digest = asset.optString("digest", "").removePrefix("sha256:")
+        val assetName = asset.optString("name", "")
+
+        // The archive is executed natively, so it must carry a detached
+        // signature that verifies against the key compiled into the app. Fail
+        // before downloading the archive when that cannot be satisfied.
+        require(RELEASE_SIGNING_PUBLIC_KEY.isNotBlank()) {
+            "Release signing key is not configured; refusing to install an unsigned asset"
+        }
+        var signatureUrl = ""
+        for (i in 0 until assets.length()) {
+            val candidate = assets.getJSONObject(i)
+            if (candidate.optString("name", "") != "$assetName.sig") continue
+            val candidateUrl = candidate.optString("browser_download_url", "")
+            if (isReleaseUrl(candidateUrl)) { signatureUrl = candidateUrl; break }
+        }
+        check(signatureUrl.isNotBlank()) { "Release asset has no signature; refusing to install" }
+        val signature = downloadSmall(signatureUrl, 1024)
+        check(signature.isNotEmpty()) { "Release asset signature is empty" }
 
         val temp = File(context.cacheDir, "llama-download.zip")
-        downloadVerified(url, temp, expectedSize, digest, onProgress)
+        val actualDigest = downloadVerified(url, temp, expectedSize, digest, onProgress)
+        if (!verifyAssetSignature(assetName, actualDigest, signature)) {
+            temp.delete()
+            throw IllegalStateException("Release asset signature verification failed")
+        }
 
         // Extract only the server binary; use a staging directory.
         val stage = File(root, ".stage")
@@ -167,7 +197,56 @@ class LlamaManager(private val context: Context) {
         onProgress(100)
     }
 
-    private fun downloadVerified(url: String, dest: File, expected: Long, digest: String, onProgress: (Int) -> Unit) {
+    /** Verifies the detached ECDSA P-256 signature over the asset statement. */
+    private fun verifyAssetSignature(assetName: String, sha256Hex: String, signature: ByteArray): Boolean {
+        return try {
+            val keyBytes = java.util.Base64.getDecoder().decode(RELEASE_SIGNING_PUBLIC_KEY)
+            val publicKey = java.security.KeyFactory.getInstance("EC")
+                .generatePublic(java.security.spec.X509EncodedKeySpec(keyBytes))
+            val verifier = java.security.Signature.getInstance("SHA256withECDSA")
+            verifier.initVerify(publicKey)
+            verifier.update("oxygen-llama-asset-v1\n$assetName\n${sha256Hex.lowercase()}\n".toByteArray(Charsets.UTF_8))
+            verifier.verify(signature)
+        } catch (e: Exception) { false }
+    }
+
+    /** Downloads a small release asset (e.g. a signature) with the same URL allow-listing. */
+    private fun downloadSmall(url: String, maxBytes: Int): ByteArray {
+        var current = url
+        var redirects = 0
+        while (true) {
+            if (!isReleaseUrl(current)) throw IllegalStateException("Invalid download destination")
+            val conn = URL(current).openConnection() as HttpURLConnection
+            conn.instanceFollowRedirects = false
+            conn.connectTimeout = 20000; conn.readTimeout = 30000
+            try {
+                when (val code = conn.responseCode) {
+                    in 300..399 -> {
+                        val loc = conn.getHeaderField("Location") ?: throw IllegalStateException("Invalid redirect")
+                        current = java.net.URI.create(current).resolve(loc).toString()
+                        if (++redirects > 5) throw IllegalStateException("Too many redirects")
+                        continue
+                    }
+                    200 -> {
+                        val out = java.io.ByteArrayOutputStream()
+                        val buffer = ByteArray(1024)
+                        conn.inputStream.use { input ->
+                            while (true) {
+                                val read = input.read(buffer)
+                                if (read <= 0) break
+                                if (out.size() + read > maxBytes) throw IllegalStateException("Signature is too large")
+                                out.write(buffer, 0, read)
+                            }
+                        }
+                        return out.toByteArray()
+                    }
+                    else -> throw IllegalStateException("Download failed: $code")
+                }
+            } finally { conn.disconnect() }
+        }
+    }
+
+    private fun downloadVerified(url: String, dest: File, expected: Long, digest: String, onProgress: (Int) -> Unit): String {
         var current = url
         var redirects = 0
         while (true) {
@@ -184,7 +263,7 @@ class LlamaManager(private val context: Context) {
                     continue
                 }
                 200 -> {
-                    val md = if (digest.isNotBlank()) MessageDigest.getInstance("SHA-256") else null
+                    val md = MessageDigest.getInstance("SHA-256")
                     var total = 0L
                     val buffer = ByteArray(64 * 1024)
                     FileOutputStream(dest).use { out ->
@@ -194,19 +273,19 @@ class LlamaManager(private val context: Context) {
                                 if (read <= 0) break
                                 total += read
                                 if (expected > 0 && total > expected) throw IllegalStateException("Size mismatch")
-                                md?.update(buffer, 0, read)
+                                md.update(buffer, 0, read)
                                 out.write(buffer, 0, read)
                                 if (expected > 0) onProgress(min(99, (total * 100 / expected).toInt()))
                             }
                         }
                     }
                     if (expected > 0 && total != expected) throw IllegalStateException("Size mismatch")
-                    if (md != null && digest.isNotBlank()) {
-                        val actual = md.digest().joinToString("") { "%02x".format(it) }
-                        if (!actual.equals(digest, ignoreCase = true)) throw IllegalStateException("Integrity check failed")
+                    val actual = md.digest().joinToString("") { "%02x".format(it) }
+                    if (digest.isNotBlank() && !actual.equals(digest, ignoreCase = true)) {
+                        throw IllegalStateException("Integrity check failed")
                     }
                     conn.disconnect()
-                    return
+                    return actual
                 }
                 else -> { conn.disconnect(); throw IllegalStateException("Download failed: $code") }
             }
