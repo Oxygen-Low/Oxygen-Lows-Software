@@ -43,11 +43,31 @@ export function cleanExpiredQuickSignInSessions() {
   }
 }
 
+// Upper bound on simultaneously live sessions. Bounds memory use and the cost
+// of the full-map expiry scan regardless of how requests are distributed
+// across limiter buckets.
+export const MAX_QUICK_SIGN_IN_SESSIONS = 10_000;
+
+// Upper bound on stored caller-supplied metadata lengths.
+const MAX_IP_LENGTH = 64;
+const MAX_USER_AGENT_LENGTH = 256;
+
+export class QuickSignInCapacityError extends Error {
+  constructor() {
+    super("Quick sign-in capacity reached");
+    this.name = "QuickSignInCapacityError";
+  }
+}
+
 export function createQuickSignInSession(meta: {
   ip: string;
   userAgent: string;
 }): { sessionId: string; code: string; expiresAt: number } {
   cleanExpiredQuickSignInSessions();
+
+  if (sessionsById.size >= MAX_QUICK_SIGN_IN_SESSIONS) {
+    throw new QuickSignInCapacityError();
+  }
 
   const id = crypto.randomUUID();
   let code = generateQuickSignInCode();
@@ -68,8 +88,11 @@ export function createQuickSignInSession(meta: {
     createdAt: now,
     expiresAt,
     status: "pending",
-    ip: meta.ip || "Unknown",
-    userAgent: meta.userAgent || "Unknown Device",
+    ip: (meta.ip || "Unknown").slice(0, MAX_IP_LENGTH),
+    userAgent: (meta.userAgent || "Unknown Device").slice(
+      0,
+      MAX_USER_AGENT_LENGTH,
+    ),
   };
 
   sessionsById.set(id, session);
