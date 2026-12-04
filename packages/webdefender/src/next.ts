@@ -1,5 +1,10 @@
 import { DefenderClient } from "./webdefender.js";
 import { DefenderConfig } from "./types.js";
+import {
+  getTrustedProxyHops,
+  normalizeIpString,
+  pickForwardedIp,
+} from "./clientIp.js";
 
 function isPathMatch(path: string, patterns?: (string | RegExp)[]): boolean {
   if (!patterns || patterns.length === 0) return false;
@@ -22,9 +27,14 @@ export function createNextDefender(config: DefenderConfig) {
         return NextResponse.next();
       }
 
+      // Forwarding headers are client-controlled unless a trusted proxy is
+      // explicitly configured; otherwise use the platform-provided peer address.
+      const hops = getTrustedProxyHops(config.trustProxy);
       const ip =
-        request.headers.get("x-forwarded-for") || request.ip || "unknown";
-      const normalizedIp = ip.split(",")[0].trim();
+        pickForwardedIp(request.headers.get("x-forwarded-for"), hops) ||
+        request.ip ||
+        "unknown";
+      const normalizedIp = normalizeIpString(String(ip));
 
       const skipBodyScan = isPathMatch(url.pathname, config.skipBodyScanPaths);
       let bodyStr = "";

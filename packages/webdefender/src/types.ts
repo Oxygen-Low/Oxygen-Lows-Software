@@ -23,6 +23,15 @@ export interface DefenderConfig {
   uniqueIpCooldownSeconds?: number;
   edgeMode?: boolean; // Set true in serverless/edge environments (e.g. Cloudflare Workers) to disable persistent background timers
   deferRefresh?: boolean; // Set true to defer initial fetches until request handling or explicit init
+  /**
+   * Trust forwarding headers (X-Forwarded-For, CF-Connecting-IP) set by a reverse proxy.
+   * Defaults to false: the client IP is taken from the transport peer, because forwarding
+   * headers sent by clients are otherwise forgeable. Set to true (one proxy hop) or the
+   * number of trusted proxy hops ONLY when every request passes through proxies that
+   * append to or overwrite these headers. Express: when false, `req.ip` (governed by the
+   * app's own "trust proxy" setting) or the socket address is used.
+   */
+  trustProxy?: boolean | number;
   onBlocked?: (event: BlockedEvent) => void;
   onError?: (error: Error) => void;
 }
