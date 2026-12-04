@@ -18,7 +18,7 @@ describe("authRouter", () => {
       body: JSON.stringify({
         username: `reguser_${uniqueSuffix}`,
         email: `reguser_${uniqueSuffix}@example.com`,
-        password: "****d123",
+        password: "securePassword123",
       }),
     });
 
@@ -38,7 +38,7 @@ describe("authRouter", () => {
       body: JSON.stringify({
         username: "ab",
         email: "ab@example.com",
-        password: "****d123",
+        password: "securePassword123",
       }),
     });
     expect(res1.status).toBe(400);
@@ -50,7 +50,7 @@ describe("authRouter", () => {
       body: JSON.stringify({
         username: `reguser_${uniqueSuffix}`,
         email: `another_${uniqueSuffix}@example.com`,
-        password: "****d123",
+        password: "securePassword123",
       }),
     });
     expect(res2.status).toBe(400);
@@ -63,7 +63,7 @@ describe("authRouter", () => {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         login: `reguser_${uniqueSuffix}`,
-        password: "****d123",
+        password: "securePassword123",
       }),
     });
 
@@ -87,7 +87,7 @@ describe("authRouter", () => {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         login: `reguser_${uniqueSuffix}`,
-        password: "****ord!",
+        password: "wrongPassword!",
       }),
     });
     expect(res.status).toBe(400);
@@ -123,7 +123,7 @@ describe("authRouter", () => {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         login: `miguser_${migSuffix}`,
-        password: "****456!",
+        password: "newSecurePassword456!",
       }),
     });
     expect(migRes.status).toBe(401);
@@ -136,7 +136,7 @@ describe("authRouter", () => {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         login: `miguser_${migSuffix}`,
-        password: "****456!",
+        password: "newSecurePassword456!",
       }),
     });
     expect(postMigLoginRes.status).toBe(400);
@@ -164,7 +164,7 @@ describe("authRouter", () => {
         body: JSON.stringify({
           username: `oauthuser_${oauthSuffix}`,
           email: `oauthuser_${oauthSuffix}@example.com`,
-          password: "****123!",
+          password: "testPassword123!",
         }),
       });
       const regJson = await regRes.json();
@@ -204,7 +204,7 @@ describe("authRouter", () => {
           "Content-Type": "application/json",
           Authorization: `Bearer ${userToken}`,
         },
-        body: JSON.stringify({ password: "****word" }),
+        body: JSON.stringify({ password: "wrongPassword" }),
       });
       expect(res2.status).toBe(400);
 
@@ -215,7 +215,7 @@ describe("authRouter", () => {
           "Content-Type": "application/json",
           Authorization: `Bearer ${userToken}`,
         },
-        body: JSON.stringify({ password: "****123!" }),
+        body: JSON.stringify({ password: "testPassword123!" }),
       });
       expect(res3.status).toBe(200);
       const json3 = await res3.json();
@@ -290,7 +290,7 @@ describe("authRouter", () => {
           body: JSON.stringify({
             username: `otheruser_${otherSuffix}`,
             email: `otheruser_${otherSuffix}@example.com`,
-            password: "****d123",
+            password: "password123",
           }),
         });
         const otherRegJson = await otherRegRes.json();
@@ -358,7 +358,7 @@ describe("authRouter", () => {
             "Content-Type": "application/json",
             Authorization: `Bearer ${userToken}`,
           },
-          body: JSON.stringify({ password: "****" }),
+          body: JSON.stringify({ password: "wrong" }),
         });
         expect(unlinkWrong.status).toBe(400);
 
@@ -368,7 +368,7 @@ describe("authRouter", () => {
             "Content-Type": "application/json",
             Authorization: `Bearer ${userToken}`,
           },
-          body: JSON.stringify({ password: "****123!" }),
+          body: JSON.stringify({ password: "testPassword123!" }),
         });
         expect(unlinkOk.status).toBe(200);
 
@@ -498,7 +498,7 @@ describe("authRouter", () => {
         body: JSON.stringify({
           username: `ghuser_${oauthSuffix}`,
           email: `ghuser_${oauthSuffix}@example.com`,
-          password: "****123!",
+          password: "testPassword123!",
         }),
       });
       const regJson = await regRes.json();
@@ -551,7 +551,7 @@ describe("authRouter", () => {
           "Content-Type": "application/json",
           Authorization: `Bearer ${userToken}`,
         },
-        body: JSON.stringify({ password: "****word" }),
+        body: JSON.stringify({ password: "wrongPassword" }),
       });
       expect(res2.status).toBe(400);
 
@@ -562,7 +562,7 @@ describe("authRouter", () => {
           "Content-Type": "application/json",
           Authorization: `Bearer ${userToken}`,
         },
-        body: JSON.stringify({ password: "****123!" }),
+        body: JSON.stringify({ password: "testPassword123!" }),
       });
       expect(res3.status).toBe(200);
       const json3 = await res3.json();
@@ -648,7 +648,7 @@ describe("authRouter", () => {
           body: JSON.stringify({
             username: `otherghuser_${otherSuffix}`,
             email: `otherghuser_${otherSuffix}@example.com`,
-            password: "****d123",
+            password: "password123",
           }),
         });
         const otherRegJson = await otherRegRes.json();
@@ -716,7 +716,7 @@ describe("authRouter", () => {
             "Content-Type": "application/json",
             Authorization: `Bearer ${userToken}`,
           },
-          body: JSON.stringify({ password: "****" }),
+          body: JSON.stringify({ password: "wrong" }),
         });
         expect(unlinkWrong.status).toBe(400);
 
@@ -726,7 +726,7 @@ describe("authRouter", () => {
             "Content-Type": "application/json",
             Authorization: `Bearer ${userToken}`,
           },
-          body: JSON.stringify({ password: "****123!" }),
+          body: JSON.stringify({ password: "testPassword123!" }),
         });
         expect(unlinkOk.status).toBe(200);
 
@@ -932,7 +932,7 @@ describe("authRouter", () => {
         body: JSON.stringify({
           username: `oauthsec_${testSuffix}`,
           email: `oauthsec_${testSuffix}@example.com`,
-          password: "****d123",
+          password: "securePassword123",
         }),
       });
       expect(registerRes.status).toBe(200);
@@ -994,7 +994,7 @@ describe("authRouter", () => {
         body: JSON.stringify({
           username: `reuse_${testSuffix}`,
           email: `reuse_${testSuffix}@example.com`,
-          password: "****d123",
+          password: "securePassword123",
         }),
       });
       expect(registerRes.status).toBe(200);
@@ -1038,7 +1038,7 @@ describe("authRouter", () => {
         body: JSON.stringify({
           username: `bearer_${testSuffix}`,
           email: `bearer_${testSuffix}@example.com`,
-          password: "****d123",
+          password: "securePassword123",
         }),
       });
       expect(registerRes.status).toBe(200);
@@ -1123,7 +1123,7 @@ describe("authRouter", () => {
         body: JSON.stringify({
           username: `native2_${testSuffix}`,
           email: `native2_${testSuffix}@example.com`,
-          password: "****d123",
+          password: "securePassword123",
         }),
       });
       expect(registerRes.status).toBe(200);
@@ -1213,7 +1213,7 @@ describe("authRouter", () => {
         body: JSON.stringify({
           username: `expired2_${testSuffix}`,
           email: `expired2_${testSuffix}@example.com`,
-          password: "****d123",
+          password: "securePassword123",
         }),
       });
       expect(registerRes.status).toBe(200);

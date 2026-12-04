@@ -106,18 +106,18 @@ export default function Auth() {
 
   const searchParams = new URLSearchParams(location.search);
   const nativeReturn = searchParams.get("native") === "1";
-  const hasOAuthToken = Boolean(searchParams.get("oauth_code"));
+  const hasOAuthCode = Boolean(searchParams.get("oauth_code"));
 
   // Native apps have no reliable password-manager integration inside their
   // WebView. Send the whole sign-in flow to the system browser so autofill
   // works, then receive the session back through the oxygenlows:// deep link.
   useEffect(() => {
-    if (!isNativeApp() || nativeReturn || hasOAuthToken) return;
+    if (!isNativeApp() || nativeReturn || hasOAuthCode) return;
     setLaunchingBrowser(true);
     void openExternalBrowser(
       buildNativeAuthUrl(window.location.origin, returnTo),
     );
-  }, [returnTo, nativeReturn, hasOAuthToken]);
+  }, [returnTo, nativeReturn, hasOAuthCode]);
 
   // This page is running in the system browser on behalf of a native app.
   // Once a session exists, hand it back to the app via the deep link.
