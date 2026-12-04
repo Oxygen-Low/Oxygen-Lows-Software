@@ -1,4 +1,9 @@
 import { DefenderClient, IncomingRequest } from "./webdefender.js";
+import {
+  getTrustedProxyHops,
+  normalizeIpString,
+  pickForwardedIp,
+} from "./clientIp.js";
 
 function isPathMatch(path: string, patterns?: (string | RegExp)[]): boolean {
   if (!patterns || patterns.length === 0) return false;
@@ -19,16 +24,16 @@ export function createExpressMiddleware(client: DefenderClient) {
         return next();
       }
 
+      // Forwarding headers are client-controlled unless a trusted proxy is
+      // explicitly configured. Otherwise use req.ip (which honours Express's own
+      // "trust proxy" setting) or the verified socket peer.
+      const hops = getTrustedProxyHops(config.trustProxy);
       const ip =
-        req.headers["x-forwarded-for"] ||
-        req.socket?.remoteAddress ||
+        pickForwardedIp(req.headers?.["x-forwarded-for"], hops) ||
         req.ip ||
+        req.socket?.remoteAddress ||
         "unknown";
-      const normalizedIp = Array.isArray(ip)
-        ? ip[0]
-        : typeof ip === "string"
-          ? ip.split(",")[0].trim()
-          : String(ip);
+      const normalizedIp = normalizeIpString(String(ip));
 
       const skipBodyScan = isPathMatch(path, config.skipBodyScanPaths);
       let bodyStr = "";

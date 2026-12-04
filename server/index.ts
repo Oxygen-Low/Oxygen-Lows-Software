@@ -141,6 +141,9 @@ app.use("*", async (c, next) => {
       {
         apiKey: process.env.DEFENDER_API_KEY || "",
         apiUrl: process.env.DEFENDER_API_URL || "https://oxygenlow.com",
+        // This server is deployed behind a single reverse proxy that sets
+        // X-Forwarded-For. Set DEFENDER_TRUST_PROXY=false when exposed directly.
+        trustProxy: process.env.DEFENDER_TRUST_PROXY === "false" ? false : 1,
         skipBodyScanPaths: [
           "/api/ai",
           "/api/data",
