@@ -38,7 +38,10 @@ jobs:
           MINOR="${MAJOR_MINOR#*.}"
           PREFIX="v${MAJOR_MINOR}."
 
-          TAG_AT_HEAD=$(git tag --points-at HEAD "${PREFIX}*" | head -n 1)
+          # Only accept strictly numeric vMAJOR.MINOR.PATCH tags; any other tag
+          # name (e.g. one containing shell metacharacters) is ignored so it
+          # never becomes TAG_NAME or APP_VERSION.
+          TAG_AT_HEAD=$(git tag --points-at HEAD "${PREFIX}*" | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | head -n 1 || true)
 
           if [ -n "$TAG_AT_HEAD" ]; then
               TAG_NAME="$TAG_AT_HEAD"

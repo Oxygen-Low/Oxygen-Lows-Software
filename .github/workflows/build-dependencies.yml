@@ -258,6 +258,12 @@ jobs:
               https://api.github.com/repos/${{ github.repository }}/releases/latest \
               | python3 -c 'import json,sys; print(json.load(sys.stdin)["tag_name"])')
           fi
+          # Reject anything that is not a plain release tag name before it is
+          # written to step outputs or passed to `gh release upload`.
+          if ! [[ "$TAG" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]]; then
+            echo "Invalid release tag name" >&2
+            exit 1
+          fi
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
           echo "Uploading dependency assets to $TAG"
 
