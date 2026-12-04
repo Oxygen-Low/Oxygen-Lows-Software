@@ -3,6 +3,7 @@ import fs from "fs";
 import path from "path";
 import {
   serverStorage,
+  verifySignedStorageDownload,
   sanitizePath,
   getMimeType,
   getFolderSize,
@@ -222,11 +223,22 @@ describe("Server Storage Library", () => {
       const signedUrl = serverStorage.createSignedUrl(
         "Storage",
         "u1/secret.png",
-        "my-jwt-token",
+        600,
       );
-      expect(signedUrl).toBe(
-        "/api/storage/download/Storage/u1/secret.png?token=my-jwt-token",
+      expect(signedUrl).toMatch(
+        /^\/api\/storage\/download\/Storage\/u1\/secret\.png\?exp=\d+&sig=[A-Za-z0-9_-]+$/,
       );
+      expect(signedUrl).not.toContain("token=");
+      const q = new URL(signedUrl, "http://x").searchParams;
+      expect(
+        verifySignedStorageDownload("Storage", "u1/secret.png", q.get("exp"), q.get("sig")),
+      ).toBe(true);
+      expect(
+        verifySignedStorageDownload("Storage", "u2/secret.png", q.get("exp"), q.get("sig")),
+      ).toBe(false);
+      expect(
+        verifySignedStorageDownload("Storage", "u1/secret.png", String(Number(q.get("exp")) - 7200), q.get("sig")),
+      ).toBe(false);
     });
   });
 

@@ -1,5 +1,7 @@
+import crypto from "node:crypto";
 import fs from "fs";
 import path from "path";
+import { getSecretKey } from "./auth.ts";
 import { HIDDEN_STORAGE_DIR } from "../../shared/trackBackgrounds.ts";
 import { DATA_DIR } from "./dataStore.ts";
 
@@ -428,16 +430,68 @@ export const serverStorage = {
     return `/api/storage/public/${cleanBucket}/${filePath}`;
   },
 
+  /**
+   * Builds a download URL carrying an independent, file-scoped, expiring HMAC
+   * capability. The URL never contains the caller's session token.
+   */
   createSignedUrl: (
     bucket: string,
     rawFilePath: string,
-    token?: string,
+    expiresIn?: number,
   ): string => {
     const cleanBucket = sanitizePath(bucket);
     const filePath = sanitizePath(rawFilePath);
-    const tokenQuery = token ? `?token=${encodeURIComponent(token)}` : "";
-    return `/api/storage/download/${cleanBucket}/${filePath}${tokenQuery}`;
+    const exp = Math.floor(Date.now() / 1000) + clampSignedUrlTtl(expiresIn);
+    const sig = signStorageDownload(cleanBucket, filePath, exp);
+    return `/api/storage/download/${cleanBucket}/${filePath}?exp=${exp}&sig=${sig}`;
   },
 };
+
+export const SIGNED_URL_DEFAULT_TTL_SECONDS = 3600;
+export const SIGNED_URL_MAX_TTL_SECONDS = 7 * 24 * 60 * 60;
+
+export function clampSignedUrlTtl(expiresIn: unknown): number {
+  const n = typeof expiresIn === "number" ? expiresIn : Number(expiresIn);
+  if (!Number.isFinite(n) || n <= 0) return SIGNED_URL_DEFAULT_TTL_SECONDS;
+  return Math.min(Math.floor(n), SIGNED_URL_MAX_TTL_SECONDS);
+}
+
+function signStorageDownload(bucket: string, filePath: string, exp: number): string {
+  // Derive a purpose-specific key so signatures cannot be confused with session tokens.
+  const key = crypto
+    .createHmac("sha256", getSecretKey())
+    .update("storage-signed-download-v1")
+    .digest();
+  // codeql[js/insufficient-password-hash] HMAC-SHA256 signs a download capability; it is not password storage.
+  return crypto
+    .createHmac("sha256", key)
+    .update(`${bucket}\n${filePath}\n${exp}`)
+    .digest("base64url");
+}
+
+/**
+ * Verifies a file-scoped signed download URL. Returns true only when the
+ * signature matches the exact bucket and sanitized path and has not expired.
+ */
+export function verifySignedStorageDownload(
+  bucket: string,
+  rawFilePath: string,
+  expParam: unknown,
+  sigParam: unknown,
+): boolean {
+  try {
+    if (typeof expParam !== "string" || typeof sigParam !== "string") return false;
+    if (!/^\d{1,12}$/.test(expParam)) return false;
+    const exp = Number(expParam);
+    const now = Math.floor(Date.now() / 1000);
+    if (exp < now || exp > now + SIGNED_URL_MAX_TTL_SECONDS) return false;
+    const filePath = sanitizePath(rawFilePath);
+    const expected = Buffer.from(signStorageDownload(bucket, filePath, exp));
+    const given = Buffer.from(sigParam);
+    return given.length === expected.length && crypto.timingSafeEqual(given, expected);
+  } catch {
+    return false;
+  }
+}
 
 export const storageService = serverStorage;

@@ -13,6 +13,7 @@ import {
   assertSafeStoragePath,
   STORAGE_DIR,
   isHiddenStoragePath,
+  verifySignedStorageDownload,
 } from "../lib/storage.ts";
 import {
   TrackBackgroundError,
@@ -50,9 +51,17 @@ storageRouter.use("*", async (c, next) => {
   if (!c.req.path.includes("/public/")) c.header("Cache-Control", "no-store");
 });
 
+// Query-string session tokens remain accepted only for read-only GET routes that
+// are loaded by browser elements (<img>, FontFace) which cannot set headers.
+// All other storage operations (list, remove, move, upload, ...) require the
+// Authorization header, so a leaked URL cannot be replayed against them.
+const QUERY_TOKEN_PATH = /^(?:\/api\/storage)?\/(?:download\/|track-backgrounds\/file\/)/;
+const isQueryTokenAllowed = (c: any) =>
+  c.req.method === "GET" && QUERY_TOKEN_PATH.test(c.req.path);
+
 const authMiddleware = async (c: any, next: any) => {
   let token = c.req.header("Authorization")?.replace(/^Bearer /i, "");
-  if (!token) {
+  if (!token && isQueryTokenAllowed(c)) {
     token = c.req.query("token");
   }
   if (!token) {
@@ -67,6 +76,24 @@ const authMiddleware = async (c: any, next: any) => {
   c.set("user", user);
   c.set("token", token);
   await next();
+};
+
+// Download route: accepts either a valid file-scoped signed URL (exp + sig) or
+// regular authentication. The signature binds bucket, sanitized path and expiry.
+const downloadAuthMiddleware = async (c: any, next: any) => {
+  const sig = c.req.query("sig");
+  const exp = c.req.query("exp");
+  if (sig && exp) {
+    const bucket = c.req.param("bucket");
+    const rawFilePath =
+      c.req.param("*") || c.req.path.split(`/download/${bucket}/`)[1];
+    if (verifySignedStorageDownload(bucket, rawFilePath, exp, sig)) {
+      c.set("signedDownload", true);
+      await next();
+      return;
+    }
+  }
+  return authMiddleware(c, next);
 };
 
 storageRouter.post("/upload/:bucket/*", authMiddleware, async (c) => {
@@ -559,7 +586,7 @@ storageRouter.post("/move/:bucket", authMiddleware, async (c) => {
   }
 });
 
-storageRouter.get("/download/:bucket/*", authMiddleware, async (c) => {
+storageRouter.get("/download/:bucket/*", downloadAuthMiddleware, async (c) => {
   try {
     const bucket = c.req.param("bucket");
     if (!STORAGE_BUCKETS.has(bucket)) return c.json({ error: "Invalid path" }, 400);
@@ -576,7 +603,7 @@ storageRouter.get("/download/:bucket/*", authMiddleware, async (c) => {
       return c.json({ error: "Invalid path" }, 400);
     }
 
-    if (!canReadPath(bucket, filePath, c.get("user" as any))) return c.json({ error: "Unauthorized" }, 403);
+    if (!c.get("signedDownload" as any) && !canReadPath(bucket, filePath, c.get("user" as any))) return c.json({ error: "Unauthorized" }, 403);
     const { data, error } = await serverStorage.download(bucket, filePath);
     if (error || !data) {
       return c.text("Not found", 404);
@@ -676,8 +703,8 @@ storageRouter.post("/signed-urls/:bucket", authMiddleware, async (c) => {
     const bucket = c.req.param("bucket");
     if (!STORAGE_BUCKETS.has(bucket)) return c.json({ error: "Invalid path" }, 400);
     const body = await c.req.json().catch(() => ({}));
-    const paths = body.paths || [];
-    const token = c.get("token" as any);
+    const paths = Array.isArray(body.paths) ? body.paths : [];
+    const expiresIn = body.expiresIn;
 
     const result = paths.map((p: string) => {
       try {
@@ -685,7 +712,7 @@ storageRouter.post("/signed-urls/:bucket", authMiddleware, async (c) => {
         if (isHiddenStoragePath(clean) || !canReadPath(bucket, clean, c.get("user" as any))) throw new Error("Invalid path");
         return {
           error: null,
-          signedUrl: serverStorage.createSignedUrl(bucket, clean, token),
+          signedUrl: serverStorage.createSignedUrl(bucket, clean, expiresIn),
         };
       } catch {
         return {
