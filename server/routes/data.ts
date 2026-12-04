@@ -229,6 +229,13 @@ dataRouter.post("/rpc", async (c) => {
       return c.json({ data: null, error: "Function name is required" }, 400);
     }
 
+    // SECURITY: callRpc treats a primitive argument as the effective user id.
+    // RPC arguments from the client must therefore always be an object so the
+    // authenticated identity cannot be overridden.
+    if (typeof args !== "object") {
+      return c.json({ data: null, error: "Invalid RPC arguments" }, 400);
+    }
+
     let userId: string | undefined;
     const authHeader = c.req.header("Authorization");
     if (authHeader) {
@@ -243,7 +250,11 @@ dataRouter.post("/rpc", async (c) => {
       } catch {}
     }
 
-    const data = callRpc(fn, args, userId);
+    if (!userId) {
+      return c.json({ data: null, error: "Unauthorized" }, 401);
+    }
+
+    const data = callRpc(fn, args, String(userId));
     return c.json({ data, error: null });
   } catch (err: any) {
     return c.json({ data: null, error: err.message || "RPC failed" }, 500);
