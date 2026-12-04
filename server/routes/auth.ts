@@ -49,6 +49,12 @@ import {
   type StoredPasskey,
 } from "../lib/passkeys.ts";
 import { rateLimiter } from "../lib/rateLimiter.ts";
+import {
+  createOAuthLoginCode,
+  consumeOAuthLoginCode,
+} from "../lib/oauthLoginCodes.ts";
+
+const oauthExchangeLimiter = rateLimiter(30, 60 * 1000, "oauth-exchange");
 
 // SECURITY: quick sign-in codes are 6 chars and valid for 5 minutes;
 // without throttling an authenticated caller could brute-force codes.
@@ -389,6 +395,60 @@ authRouter.get("/session", async (c) => {
 });
 
 /**
+ * Exchange a single-use OAuth login code for a session. The bearer token is
+ * only ever returned in this response body, never placed in a URL.
+ */
+authRouter.post("/oauth/exchange", oauthExchangeLimiter, async (c) => {
+  try {
+    const body = await c.req.json().catch(() => ({}));
+    const userId = consumeOAuthLoginCode(body?.code);
+    const dbUser = userId ? getUserById(userId) : null;
+    if (!userId || !dbUser) {
+      return c.json(
+        { session: null, user: null, error: "Invalid or expired code" },
+        400,
+      );
+    }
+
+    const token = generateToken(dbUser);
+    const user = await resolveUserFromToken(token);
+    if (!user) {
+      return c.json(
+        { session: null, user: null, error: "Invalid or expired code" },
+        400,
+      );
+    }
+
+    const profile = getProfileByUserId(user.id);
+    const oauth = getUserOAuthStatus(user.id);
+    return c.json({
+      session: { access_token: token, token_type: "bearer", user },
+      user: { ...user, profile, oauth },
+    });
+  } catch (err: any) {
+    console.error("OAuth code exchange failed:", err);
+    return c.json(
+      { session: null, user: null, error: "Failed to exchange code" },
+      500,
+    );
+  }
+});
+
+/**
+ * Mint a single-use code for the authenticated caller so a native app hand-off
+ * deep link never carries the session bearer itself.
+ */
+authRouter.post(
+  "/oauth/native-code",
+  oauthExchangeLimiter,
+  localAuthMiddleware,
+  (c: any) => {
+    const user = c.get("user");
+    return c.json({ code: createOAuthLoginCode(user.id) });
+  },
+);
+
+/**
  * Logout
  */
 authRouter.post("/logout", async (c) => {
@@ -658,11 +718,11 @@ authRouter.get("/oauth/google/callback", async (c) => {
         return c.redirect(`${authBase}?error=oauth_not_linked`);
       }
 
-      const token = generateToken(linkedUser);
+      const loginCode = createOAuthLoginCode(linkedUser.id);
       const safeReturnTo = getSafeReturnTo(state.returnTo);
       const targetBase = getSafeRedirectBase(authBase, "/auth");
       return c.redirect(
-        `${targetBase}?oauth_token=${encodeURIComponent(token)}&returnTo=${encodeURIComponent(safeReturnTo)}`,
+        `${targetBase}?oauth_code=${encodeURIComponent(loginCode)}&returnTo=${encodeURIComponent(safeReturnTo)}`,
       );
     }
 
@@ -965,11 +1025,11 @@ authRouter.get("/oauth/github/callback", async (c) => {
         return c.redirect(`${authBase}?error=oauth_not_linked&provider=github`);
       }
 
-      const token = generateToken(linkedUser);
+      const loginCode = createOAuthLoginCode(linkedUser.id);
       const safeReturnTo = getSafeReturnTo(state.returnTo);
       const targetBase = getSafeRedirectBase(authBase, "/auth");
       return c.redirect(
-        `${targetBase}?oauth_token=${encodeURIComponent(token)}&returnTo=${encodeURIComponent(safeReturnTo)}`,
+        `${targetBase}?oauth_code=${encodeURIComponent(loginCode)}&returnTo=${encodeURIComponent(safeReturnTo)}`,
       );
     }
 

@@ -81,8 +81,8 @@ public partial class MainWindow : Window
     private void NavigateToAuthDeepLink(string message)
     {
         var uri = new Uri(message);
-        // The /auth route consumes oauth_token. There is no /auth/callback
-        // route in the SPA.
+        // The /auth route consumes the single-use oauth_code. There is no
+        // /auth/callback route in the SPA.
         webView.CoreWebView2.Navigate($"https://oxygenlow.com/auth{uri.Query}{uri.Fragment}");
     }
 
