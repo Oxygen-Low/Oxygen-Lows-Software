@@ -94,7 +94,10 @@ export function createNextDefender(config: DefenderConfig) {
       return NextResponse.next();
     } catch (error) {
       console.error("[Defender] Next.js middleware error:", error);
-      return NextResponse.next();
+      return NextResponse.json(
+        { blocked: true, reason: "Request blocked: Defender unavailable" },
+        { status: 503 },
+      );
     }
   };
 }

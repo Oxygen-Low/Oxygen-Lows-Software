@@ -92,12 +92,16 @@ export function createExpressMiddleware(client: DefenderClient) {
           reason: result.reason || "Request blocked by Defender",
         });
       }
-
-      next();
     } catch (error) {
-      // Fail open on error
+      // Fail closed on error
       console.error("[Defender] Express middleware error:", error);
-      next();
+      if (res.headersSent) return;
+      return res.status(503).json({
+        blocked: true,
+        reason: "Request blocked: Defender unavailable",
+      });
     }
+
+    next();
   };
 }

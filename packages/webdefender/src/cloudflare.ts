@@ -111,6 +111,8 @@ export function createCloudflareDefender(
       if (ctx?.waitUntil) {
         ctx.waitUntil(initPromise);
       }
+      // Ensure the policy load has completed before inspecting the request.
+      await initPromise;
 
       // Prioritize Cloudflare connecting IP
       const rawIp =
@@ -235,7 +237,14 @@ export function createCloudflareDefender(
       return null;
     } catch (error) {
       console.error("[Defender] Cloudflare Worker protection error:", error);
-      return null; // Fail open
+      // Fail closed on error
+      return new Response(
+        JSON.stringify({
+          blocked: true,
+          reason: "Request blocked: Defender unavailable",
+        }),
+        { status: 503, headers: { "Content-Type": "application/json" } },
+      );
     }
   };
 
