@@ -22,6 +22,7 @@ import {
   DATA_DIR,
 } from "../lib/dataStore.ts";
 import { sanitizePath } from "../lib/storage.ts";
+import { rateLimiter } from "../lib/rateLimiter.ts";
 
 export const agentsRouter = new Hono<{
   Variables: {
@@ -61,8 +62,30 @@ async function requireUserAuth(c: any, next: any) {
 // 1. Multi-Step Registration Flow
 // ============================================================================
 
+// Upper bound on concurrently pending (unexpired) registrations.
+export const MAX_PENDING_REGISTRATIONS = 2000;
+
+// Drops abandoned pending registrations but keeps approved ones so agents can
+// still retrieve their credentials. Exported for focused unit tests.
+export function pruneAgentRegistrations<
+  T extends { status?: string; expires_at?: number },
+>(rows: T[], now: number = Date.now()): T[] {
+  return rows.filter(
+    (r) => r.status === "approved" || Number(r.expires_at) > now,
+  );
+}
+
+export function countPendingAgentRegistrations(
+  rows: Array<{ status?: string }>,
+): number {
+  return rows.reduce((n, r) => (r.status === "pending" ? n + 1 : n), 0);
+}
+
+// Per-IP quota for creating registrations (applied before any file I/O).
+const registerStep1Limiter = rateLimiter(20, 60 * 60 * 1000, "agent-register-step1");
+
 // Step 1: Pick a username
-agentsRouter.post("/register/step1", async (c) => {
+agentsRouter.post("/register/step1", registerStep1Limiter, async (c) => {
   try {
     const body = await c.req.json();
     const username = (body.username || "").trim().toLowerCase();
@@ -90,10 +113,25 @@ agentsRouter.post("/register/step1", async (c) => {
       return c.json({ error: "Username is already taken" }, { status: 409 });
     }
 
-    // Clean up expired registrations
+    // Clean up expired registrations and persist the pruned collection so
+    // that abandoned rows cannot accumulate indefinitely. Approved rows are
+    // retained so agents can still retrieve their credentials.
     const now = Date.now();
-    let registrations = getTableRows("agent_registrations");
-    registrations = registrations.filter((r: any) => r.expires_at > now);
+    const storedRegistrations = getTableRows("agent_registrations");
+    const registrations = pruneAgentRegistrations(storedRegistrations, now);
+    if (registrations.length !== storedRegistrations.length) {
+      saveTableRows("agent_registrations", undefined, registrations);
+    }
+
+    // Global cap on outstanding pending registrations bounds file size and
+    // the synchronous read/serialize/write cost per request.
+    const pendingCount = countPendingAgentRegistrations(registrations);
+    if (pendingCount >= MAX_PENDING_REGISTRATIONS) {
+      return c.json(
+        { error: "Registration is temporarily unavailable. Please try again later." },
+        { status: 503 },
+      );
+    }
 
     if (
       registrations.some(
