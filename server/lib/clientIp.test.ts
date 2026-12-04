@@ -139,10 +139,20 @@ describe("clientIp - Trust Boundary Security", () => {
       expect(ip).toBe("203.0.113.100");
     });
 
-    it("honors X-Forwarded-For when TRUST_PROXY=1", () => {
+    it("honors the proxy-appended X-Forwarded-For hop when TRUST_PROXY=1", () => {
       process.env.TRUST_PROXY = "1";
       const c = createMockContext(
         { "x-forwarded-for": "203.0.113.100, 198.51.100.1" },
+        "192.0.2.50",
+      );
+      const ip = getClientIp(c);
+      expect(ip).toBe("198.51.100.1");
+    });
+
+    it("ignores caller-supplied X-Forwarded-For entries before the proxy hop", () => {
+      process.env.TRUST_PROXY = "true";
+      const c = createMockContext(
+        { "x-forwarded-for": "1.1.1.1, 203.0.113.100" },
         "192.0.2.50",
       );
       const ip = getClientIp(c);

@@ -56,7 +56,12 @@ export function getClientIp(c: Context): string {
   if (cf) return cf;
 
   if (isTrustProxyEnabled()) {
-    const xff = normalizeIp(c.req.header("x-forwarded-for")?.split(",")[0]);
+    // The trusted proxy appends the address it saw, so the rightmost entry is
+    // the one it vouches for; earlier entries are caller-supplied.
+    const chain = c.req.header("x-forwarded-for")?.split(",");
+    const xff = normalizeIp(
+      chain && chain.length > 0 ? chain[chain.length - 1] : null,
+    );
     if (xff) return xff;
     const real = normalizeIp(c.req.header("x-real-ip"));
     if (real) return real;
