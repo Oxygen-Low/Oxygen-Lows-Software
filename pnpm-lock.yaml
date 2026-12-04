@@ -275,8 +275,8 @@ importers:
         specifier: ^4.2.0
         version: 4.2.0(react@19.2.8)
       react-chessboard:
-        specifier: ^5.12.1
-        version: 5.12.1(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
+        specifier: ^5.12.4
+        version: 5.12.4(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
       react-easy-crop:
         specifier: ^6.2.5
         version: 6.2.5(@types/react@19.2.18)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
@@ -3477,8 +3477,8 @@ packages:
     resolution: {integrity: sha512-jd3COkaKVgGUW+ZHyEHCG9bH7RoaaiWuMgzsIBjUMVjLAaWGWpoUAVwljVvBHxRu/2qEHnadLGZrkutYUBPQJA==}
     engines: {node: '>=0.6'}
 
-  react-chessboard@5.12.1:
-    resolution: {integrity: sha512-ZrIdtazeHobAhRpoqvePM8K+kiEehqixlVVY1+y83KkutIkZuest3bVzBPlPRWVra71QuNgHgvgrfIMbz1DpQA==}
+  react-chessboard@5.12.4:
+    resolution: {integrity: sha512-24GSB5eOWMyMAOgQGSiZ4oSmnS0bQOEYHg9vmiNUZ5s09KzoGbwdSE4fIejnynNJFxBLuGYzEjr2M63VnTpw1A==}
     engines: {node: '>=20.11.0', pnpm: '>=9.4.0'}
     peerDependencies:
       react: ^19.0.0
@@ -7088,7 +7088,7 @@ snapshots:
       es-define-property: '@socketregistry/es-define-property@1.0.7'
       side-channel: '@socketregistry/side-channel@1.0.10'
 
-  react-chessboard@5.12.1(react-dom@19.2.8(react@19.2.8))(react@19.2.8):
+  react-chessboard@5.12.4(react-dom@19.2.8(react@19.2.8))(react@19.2.8):
     dependencies:
       '@dnd-kit/core': 6.3.1(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
       '@dnd-kit/modifiers': 9.0.0(@dnd-kit/core@6.3.1(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(react@19.2.8)
