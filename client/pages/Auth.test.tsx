@@ -299,7 +299,7 @@ describe("Auth Component", () => {
 
     try {
       render(
-        <MemoryRouter initialEntries={["/auth?oauth_token=abc&returnTo=%2Fapps"]}>
+        <MemoryRouter initialEntries={["/auth?oauth_code=abc&returnTo=%2Fapps"]}>
           <Routes>
             <Route path="/auth" element={<Auth />} />
           </Routes>
@@ -308,7 +308,11 @@ describe("Auth Component", () => {
 
       await waitFor(() => {
         expect(globalThis.fetch).toHaveBeenCalledWith(
-          "/api/auth/session?token=abc",
+          "/api/auth/oauth/exchange",
+          expect.objectContaining({
+            method: "POST",
+            body: JSON.stringify({ code: "abc" }),
+          }),
         );
       });
       expect(mockPostMessage).not.toHaveBeenCalled();
@@ -322,8 +326,8 @@ describe("Auth Component", () => {
     expect(buildNativeAuthUrl("https://oxygenlow.com", "/apps?q=1")).toBe(
       "https://oxygenlow.com/auth?native=1&returnTo=%2Fapps%3Fq%3D1",
     );
-    expect(buildReturnDeepLink("ol_token", "/apps")).toBe(
-      "oxygenlows://auth?oauth_token=ol_token&returnTo=%2Fapps",
+    expect(buildReturnDeepLink("ol_code", "/apps")).toBe(
+      "oxygenlows://auth?oauth_code=ol_code&returnTo=%2Fapps",
     );
   });
 
@@ -442,7 +446,7 @@ describe("Auth Component", () => {
     // Mock session API response
     const origFetch = globalThis.fetch;
     globalThis.fetch = vi.fn().mockImplementation((url: string) => {
-      if (url.includes("/api/auth/session")) {
+      if (url.includes("/api/auth/oauth/exchange")) {
         return Promise.resolve({
           ok: true,
           json: async () => ({ session: mockSession }),
@@ -456,7 +460,7 @@ describe("Auth Component", () => {
 
     try {
       render(
-        <MemoryRouter initialEntries={["/auth?oauth_token=token-123"]}>
+        <MemoryRouter initialEntries={["/auth?oauth_code=token-123"]}>
           <Routes>
             <Route path="/auth" element={<Auth />} />
             <Route path="/apps" element={<div>Apps Destination</div>} />

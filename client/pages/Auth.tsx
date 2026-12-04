@@ -46,9 +46,10 @@ export function buildNativeAuthUrl(origin: string, returnTo: string): string {
 }
 
 /** The deep link used to hand the session back to the native app. */
-export function buildReturnDeepLink(token: string, returnTo: string): string {
-  // Signed-in sessions can read encrypted data; no password re-entry is needed.
-  return `oxygenlows://auth?oauth_token=${encodeURIComponent(token)}&returnTo=${encodeURIComponent(returnTo)}`;
+export function buildReturnDeepLink(code: string, returnTo: string): string {
+  // The deep link carries only a short-lived, single-use code. The session
+  // bearer is never placed in a URL; the app exchanges the code server-side.
+  return `oxygenlows://auth?oauth_code=${encodeURIComponent(code)}&returnTo=${encodeURIComponent(returnTo)}`;
 }
 
 export default function Auth() {
@@ -105,7 +106,7 @@ export default function Auth() {
 
   const searchParams = new URLSearchParams(location.search);
   const nativeReturn = searchParams.get("native") === "1";
-  const hasOAuthToken = Boolean(searchParams.get("oauth_token"));
+  const hasOAuthToken = Boolean(searchParams.get("oauth_code"));
 
   // Native apps have no reliable password-manager integration inside their
   // WebView. Send the whole sign-in flow to the system browser so autofill
@@ -122,11 +123,29 @@ export default function Auth() {
   // Once a session exists, hand it back to the app via the deep link.
   useEffect(() => {
     if (!nativeReturn || !session?.access_token) return;
-    window.location.href = buildReturnDeepLink(
-      session.access_token,
-      returnTo,
-    );
-  }, [nativeReturn, session, returnTo]);
+    let cancelled = false;
+    fetch("/api/auth/oauth/native-code", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${session.access_token}` },
+    })
+      .then((res) => res.json())
+      .then((data) => {
+        if (cancelled) return;
+        if (data?.code) {
+          window.location.href = buildReturnDeepLink(data.code, returnTo);
+        } else {
+          setError(data?.error || "Failed to hand the session back to the app");
+        }
+      })
+      .catch((err) => {
+        if (!cancelled) {
+          setError(err?.message || "Failed to hand the session back to the app");
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [nativeReturn, session?.access_token, returnTo]);
 
   useEffect(() => {
     fetch("/api/auth/oauth/config")
@@ -189,10 +208,14 @@ export default function Auth() {
       }
     }
 
-    const oauthToken = queryParams.get("oauth_token");
-    if (oauthToken) {
+    const oauthCode = queryParams.get("oauth_code");
+    if (oauthCode) {
       setOauthLoading(true);
-      fetch(`/api/auth/session?token=${encodeURIComponent(oauthToken)}`)
+      fetch("/api/auth/oauth/exchange", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ code: oauthCode }),
+      })
         .then((res) => res.json())
         .then((data) => {
           if (data?.session) {
