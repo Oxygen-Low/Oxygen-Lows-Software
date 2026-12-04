@@ -7,6 +7,18 @@ const ALGORITHM = "aes-256-gcm";
 const IV_LENGTH = 12; // 96 bits for GCM
 const AUTH_TAG_LENGTH = 16; // 128 bits
 
+/** Upper bounds that cap persistent storage consumed per user by API keys. */
+export const MAX_PROVIDER_LENGTH = 64;
+export const MAX_API_KEY_LENGTH = 4096;
+export const MAX_USER_API_KEYS = 50;
+
+export class ApiKeyLimitError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "ApiKeyLimitError";
+  }
+}
+
 let cachedServerSecretKey: Buffer | null = null;
 
 /**
@@ -152,9 +164,12 @@ export async function setUserApiKey(
   if (!cleanUserId) throw new Error("User ID is required");
   if (!cleanProvider) throw new Error("Provider is required");
   if (!cleanKey) throw new Error("API key is required");
-
-  const { encrypted_key, prefix } = encryptServerKey(cleanKey);
-  const now = new Date().toISOString();
+  if (cleanProvider.length > MAX_PROVIDER_LENGTH) {
+    throw new ApiKeyLimitError("Provider name is too long");
+  }
+  if (cleanKey.length > MAX_API_KEY_LENGTH) {
+    throw new ApiKeyLimitError("API key is too long");
+  }
 
   // Query existing record to preserve ID if present
   const existing = await queryTable({
@@ -163,6 +178,20 @@ export async function setUserApiKey(
     filters: [{ field: "provider", operator: "eq", value: cleanProvider }],
     single: true,
   });
+
+  // Enforce a per-user quota on distinct providers before any persistent write.
+  if (!existing) {
+    const all = (await queryTable({
+      table: "user_api_keys",
+      userId: cleanUserId,
+    })) as any[];
+    if (Array.isArray(all) && all.length >= MAX_USER_API_KEYS) {
+      throw new ApiKeyLimitError("Maximum number of stored API keys reached");
+    }
+  }
+
+  const { encrypted_key, prefix } = encryptServerKey(cleanKey);
+  const now = new Date().toISOString();
 
   const record = {
     id: existing?.id || crypto.randomUUID(),

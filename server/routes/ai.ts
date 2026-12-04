@@ -24,6 +24,9 @@ import {
   getAllUserApiKeys,
   setUserApiKey,
   deleteUserApiKey,
+  ApiKeyLimitError,
+  MAX_PROVIDER_LENGTH,
+  MAX_API_KEY_LENGTH,
 } from "../lib/userApiKeys.ts";
 import {
   FREE_MODELS,
@@ -149,8 +152,22 @@ aiRouter.post("/keys", apiLimiter, async (c) => {
     return c.json({ error: "API key is required" }, 400);
   }
 
-  const result = await setUserApiKey(user.id, provider, rawKey.trim());
-  return c.json({ success: true, provider: result.provider, prefix: result.prefix });
+  if (provider.trim().length > MAX_PROVIDER_LENGTH) {
+    return c.json({ error: "Provider name is too long" }, 400);
+  }
+  if (rawKey.trim().length > MAX_API_KEY_LENGTH) {
+    return c.json({ error: "API key is too long" }, 400);
+  }
+
+  try {
+    const result = await setUserApiKey(user.id, provider, rawKey.trim());
+    return c.json({ success: true, provider: result.provider, prefix: result.prefix });
+  } catch (e) {
+    if (e instanceof ApiKeyLimitError) {
+      return c.json({ error: e.message }, 400);
+    }
+    throw e;
+  }
 });
 
 aiRouter.delete("/keys/:provider", apiLimiter, async (c) => {
