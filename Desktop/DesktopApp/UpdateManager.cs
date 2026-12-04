@@ -27,7 +27,8 @@ namespace DesktopApp
         /// authority and CI release credentials. While this value is empty, updates are
         /// refused (fail closed) because no publisher identity can be established.
         /// </summary>
-        internal static readonly string UpdateSigningPublicKey = "";
+        // SHA-256 fingerprint: b1c7f1c91103fdf045bbfe1508390dfe6045f1f22ffd3855a0afc6095482056f
+        internal static readonly string UpdateSigningPublicKey = "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE1X8mTBLZZzjowHhscypleuAqi8YYtQ0q4eCueFdAQhZLAVxSKTygrqTFs0Nfbf1z8XpqSGP8U/X1tpIQPz9yqA==";
 
         private string? _verifiedUrl;
         private string? _verifiedDigest;
