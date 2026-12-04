@@ -79,6 +79,14 @@ bool vbe_set_resolution(uint32_t width, uint32_t height, uint32_t bpp, bool clea
         return false;
     }
 
+    // The backbuffer and framebuffer mapping are sized at boot; refuse any
+    // mode that would exceed them before touching the hardware or shared config.
+    if (!fb_mode_fits_buffers(width, height, bpp)) {
+        serial_printf("[VBE] Rejected resolution %ux%u @ %ubpp: exceeds allocated framebuffer capacity\n",
+                      width, height, bpp);
+        return false;
+    }
+
     serial_printf("[VBE] Switching resolution to %ux%u @ %ubpp...\n", width, height, bpp);
 
     // 1. Disable VBE adapter during reconfiguration

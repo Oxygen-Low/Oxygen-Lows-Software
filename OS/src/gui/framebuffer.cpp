@@ -6,6 +6,22 @@
 
 static FramebufferConfig g_fb_config = {};
 
+// Capacities fixed at initialization: backbuffer size (in 32-bit pixels) and
+// the size in bytes of the mapped framebuffer.
+static uint64_t g_fb_backbuffer_pixels = 0;
+static uint64_t g_fb_vram_bytes = 0;
+
+bool fb_mode_fits_buffers(uint32_t width, uint32_t height, uint32_t bpp) {
+    if (!g_fb_config.is_initialized) return false;
+    if (width == 0 || height == 0 || bpp == 0 || bpp > 32) return false;
+    // The VBE registers are 16 bits wide; larger values would be truncated.
+    if (width > 0xFFFF || height > 0xFFFF) return false;
+
+    uint64_t pixels = static_cast<uint64_t>(width) * height;
+    uint64_t bytes = pixels * ((bpp + 7) / 8);
+    return pixels <= g_fb_backbuffer_pixels && bytes <= g_fb_vram_bytes;
+}
+
 bool fb_init(uint64_t multiboot_info_addr) {
     if (multiboot_info_addr == 0) {
         serial_printf("[FB] Error: Multiboot2 info address is null\n");
@@ -113,6 +129,14 @@ bool fb_init(uint64_t multiboot_info_addr) {
         for (size_t i = 0; i < static_cast<size_t>(g_fb_config.width) * g_fb_config.height; ++i) {
             g_fb_config.backbuffer[i] = 0xFF000000;
         }
+    }
+
+    // Record the boot-time capacities; later mode switches must never exceed them.
+    g_fb_vram_bytes = fb_total_bytes;
+    if (g_fb_config.backbuffer == g_fb_config.virt_addr) {
+        g_fb_backbuffer_pixels = fb_total_bytes / sizeof(uint32_t);
+    } else {
+        g_fb_backbuffer_pixels = static_cast<uint64_t>(g_fb_config.width) * g_fb_config.height;
     }
 
     g_fb_config.is_initialized = true;

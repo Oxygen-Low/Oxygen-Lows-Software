@@ -28,6 +28,7 @@ uint32_t           fb_get_width(void);
 uint32_t           fb_get_height(void);
 uint32_t           fb_get_pitch(void);
 uint8_t            fb_get_bpp(void);
+bool               fb_mode_fits_buffers(uint32_t width, uint32_t height, uint32_t bpp);
 uint32_t*          fb_get_backbuffer(void);
 uint32_t*          fb_get_frontbuffer(void);
 void               fb_swap_buffers(void);
