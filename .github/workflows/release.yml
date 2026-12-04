@@ -11,13 +11,14 @@ on:
       - ".github/workflows/release.yml"
   workflow_dispatch:
 
-permissions:
-  contents: write
+permissions: {}
 
 jobs:
   version:
     name: Calculate Version & Create Release
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     outputs:
       app_version: ${{ steps.calc_version.outputs.app_version }}
       tag_name: ${{ steps.calc_version.outputs.tag_name }}
@@ -94,6 +95,8 @@ jobs:
     name: Build Desktop App
     needs: version
     runs-on: windows-latest
+    permissions:
+      contents: write
     steps:
       - name: Checkout Repository
         uses: actions/checkout@v7
@@ -129,6 +132,8 @@ jobs:
   build-dependencies:
     name: "Build Dependencies (llama.cpp Windows + Android)"
     needs: version
+    permissions:
+      contents: write
     uses: ./.github/workflows/build-dependencies.yml
     with:
       tag_name: ${{ needs.version.outputs.tag_name }}
@@ -138,6 +143,8 @@ jobs:
     name: Build Android App
     needs: version
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - name: Checkout Repository
         uses: actions/checkout@v7
@@ -196,6 +203,8 @@ jobs:
     name: Build OS ISO
     needs: version
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - name: Checkout Repository
         uses: actions/checkout@v7
