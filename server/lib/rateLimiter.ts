@@ -1,4 +1,5 @@
 import { Context, Next } from "hono";
+import { getClientIp } from "./clientIp.ts";
 
 /**
  * Lightweight in-memory sliding-window rate limiter.
@@ -45,10 +46,7 @@ export function rateLimiter(
   return async (c: Context, next: Next) => {
     cleanup();
 
-    const clientIp =
-      c.req.header("cf-connecting-ip") ||
-      c.req.header("x-forwarded-for")?.split(",")[0]?.trim() ||
-      "unknown";
+    const clientIp = getClientIp(c);
     const key = `${prefix}:${clientIp}`;
     const now = Date.now();
 
