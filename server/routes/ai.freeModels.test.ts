@@ -44,7 +44,7 @@ describe("AI Router - Free Models API and Proxy", () => {
       method: "GET",
       headers: {
         Authorization: "Bearer valid-user-token",
-        "x-forwarded-for": "100.200.50.1",
+        "cf-connecting-ip": "100.200.50.1",
       },
     });
 
@@ -113,7 +113,7 @@ describe("AI Router - Free Models API and Proxy", () => {
         headers: {
           "Content-Type": "application/json",
           Authorization: "Bearer valid-user-token",
-          "x-forwarded-for": "100.200.50.2",
+          "cf-connecting-ip": "100.200.50.2",
         },
         body: JSON.stringify({
           model: "deepseek/deepseek-v4.1-flash",
@@ -144,7 +144,7 @@ describe("AI Router - Free Models API and Proxy", () => {
       headers: {
         "Content-Type": "application/json",
         Authorization: "Bearer valid-user-token",
-        "x-forwarded-for": ip,
+        "cf-connecting-ip": ip,
       },
       body: JSON.stringify({
         model: "deepseek/deepseek-v4.1-flash",
@@ -181,7 +181,7 @@ describe("AI Router - Free Models API and Proxy", () => {
       headers: {
         "Content-Type": "application/json",
         Authorization: "Bearer valid-user-token",
-        "x-forwarded-for": ip,
+        "cf-connecting-ip": ip,
       },
       body: JSON.stringify({
         model: "deepseek/deepseek-v4.1-flash",
@@ -234,7 +234,7 @@ describe("AI Router - Free Models API and Proxy", () => {
       headers: {
         "Content-Type": "application/json",
         Authorization: "Bearer valid-user-token",
-        "x-forwarded-for": ip,
+        "cf-connecting-ip": ip,
       },
       body: JSON.stringify({
         model: "Qwen/Qwen3.6-35B-A3B",
@@ -280,7 +280,7 @@ describe("AI Router - Free Models API and Proxy", () => {
         headers: {
           "Content-Type": "application/json",
           Authorization: "Bearer valid-user-token",
-          "x-forwarded-for": ip,
+          "cf-connecting-ip": ip,
         },
         body: JSON.stringify({
           model: "community/Saauf/mistral-large-4",

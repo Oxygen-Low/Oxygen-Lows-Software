@@ -1,6 +1,7 @@
 import type { Context } from "hono";
 import { addDefenderBannedIp } from "../defenderBannedIps.ts";
 import { suspendUser } from "../dataStore.ts";
+import { getClientIp, isBannableIp } from "../clientIp.ts";
 import { createNcmecIncidentReport, type NcmecIncidentReport } from "./ncmecReporter.ts";
 
 export interface EnforcementParams {
@@ -33,21 +34,9 @@ export interface EnforcementResult {
  * Extracts client IP from standard proxy headers or Hono context.
  */
 export function extractClientIp(c: Context): string {
-  const cfIp = c.req.header("cf-connecting-ip");
-  if (cfIp) return cfIp.trim();
-
-  const xForwardedFor = c.req.header("x-forwarded-for");
-  if (xForwardedFor) {
-    const parts = xForwardedFor.split(",");
-    if (parts.length > 0 && parts[0].trim()) {
-      return parts[0].trim();
-    }
-  }
-
-  const xRealIp = c.req.header("x-real-ip");
-  if (xRealIp) return xRealIp.trim();
-
-  return "127.0.0.1";
+  // Forwarding headers are honoured only behind an explicitly trusted proxy
+  // (TRUST_PROXY); otherwise the validated connection peer is used.
+  return getClientIp(c);
 }
 
 /**
@@ -65,7 +54,7 @@ export async function executeZeroToleranceLockdown(
   let userSuspended = false;
 
   // 1. IP Ban in WebDefender
-  if (params.ip) {
+  if (params.ip && isBannableIp(params.ip)) {
     try {
       addDefenderBannedIp(
         params.ip,

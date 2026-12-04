@@ -52,7 +52,7 @@ describe("Agent Search Route", () => {
         return baseApp.request(path, {
           ...init,
           headers: {
-            "x-forwarded-for": ip,
+            "cf-connecting-ip": ip,
             ...init?.headers,
           },
         });
