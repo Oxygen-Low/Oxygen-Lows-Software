@@ -17,6 +17,9 @@ interface PendingCode {
 const pendingCodes = new Map<string, PendingCode>();
 
 function hashCode(code: string): string {
+  // The code is 256 bits from crypto.randomBytes, single-use and short-lived;
+  // SHA-256 only avoids keeping plaintext codes in memory (false positive).
+  // codeql[js/insufficient-password-hash]
   return crypto.createHash("sha256").update(code).digest("hex");
 }
 
