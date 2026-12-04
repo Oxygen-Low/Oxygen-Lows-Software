@@ -58,6 +58,36 @@ describe("client safetyModeration", () => {
     );
   });
 
+  it("rejects non-http redirect URLs and falls back to the helpline", async () => {
+    const handled = handleSafetyModeration({
+      code: "SELF_HARM_DETECTED",
+      redirectUrl: "javascript:alert(1)",
+    });
+    await flushToasts();
+
+    expect(handled).toBe(true);
+    expect(openSpy).toHaveBeenCalledWith(
+      "https://findahelpline.com/",
+      "_blank",
+      "noopener,noreferrer",
+    );
+  });
+
+  it("rejects redirect URLs on other hosts", async () => {
+    const handled = handleSafetyModeration({
+      code: "SELF_HARM_DETECTED",
+      redirectUrl: "https://evil.example/phishing",
+    });
+    await flushToasts();
+
+    expect(handled).toBe(true);
+    expect(openSpy).toHaveBeenCalledWith(
+      "https://findahelpline.com/",
+      "_blank",
+      "noopener,noreferrer",
+    );
+  });
+
   it("uses provided translation function for self-harm notice", async () => {
     const mockT = vi.fn().mockReturnValue("Translated Crisis Help Notice");
     const handled = handleSafetyModeration(
