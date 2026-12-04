@@ -17,6 +17,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useTranslation } from "@/contexts/LanguageContext";
+import { sanitizeUrlForAttribute } from "@/lib/safeUrl";
 import { toast } from "sonner";
 
 interface Tab {
@@ -1058,7 +1059,13 @@ export function WebBrowserApp() {
                           title={t("browserApp.openInNewTab") || "Open in new tab"}
                           onClick={(event) => {
                             event.stopPropagation();
-                            window.open(res.url, "_blank", "noopener,noreferrer");
+                            // Search-result URLs are untrusted. Only open parsed
+                            // http(s) URLs so a javascript:/data: URL cannot run
+                            // in the new tab.
+                            const safeUrl = sanitizeUrlForAttribute(res.url, ["http:", "https:"]);
+                            if (safeUrl) {
+                              window.open(safeUrl, "_blank", "noopener,noreferrer");
+                            }
                           }}
                           className="absolute top-3 right-3 p-1.5 rounded-md text-muted-foreground opacity-0 group-hover:opacity-100 hover:bg-background hover:text-foreground transition-all"
                         >
