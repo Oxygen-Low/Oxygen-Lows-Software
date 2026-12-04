@@ -558,3 +558,61 @@ describe("Custom Games API - Security: Unbounded Resource Exhaustion Mitigations
     });
   });
 });
+
+describe("Custom Games API - Security: Edit limits", () => {
+  const makeGame = (overrides: any = {}) => ({
+    id: "game_put_test",
+    title: "Original",
+    description: "",
+    genre: "Arcade",
+    dimension: "2d" as const,
+    coverUrl: "",
+    code: "console.log('test');",
+    achievements: [],
+    creatorId: "someone_else",
+    creatorUsername: "owner",
+    plays: 0,
+    likes: 0,
+    highScore: 0,
+    tags: [],
+    createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString(),
+    ...overrides,
+  });
+
+  it("rejects anonymous edits to another user's game", async () => {
+    const original = loadCustomGames();
+    try {
+      saveCustomGames([makeGame()]);
+      const res = await app.request("/api/custom-games/game_put_test", {
+        method: "PUT",
+        headers: {
+          "Content-Type": "application/json",
+          "cf-connecting-ip": "203.0.113.201",
+        },
+        body: JSON.stringify({ title: "Hijacked" }),
+      });
+      expect(res.status).toBe(403);
+    } finally {
+      saveCustomGames(original);
+    }
+  });
+
+  it("rejects oversized game code on edit", async () => {
+    const original = loadCustomGames();
+    try {
+      saveCustomGames([makeGame({ creatorId: "guest" })]);
+      const res = await app.request("/api/custom-games/game_put_test", {
+        method: "PUT",
+        headers: {
+          "Content-Type": "application/json",
+          "cf-connecting-ip": "203.0.113.202",
+        },
+        body: JSON.stringify({ code: "x".repeat(1024 * 1024 + 1) }),
+      });
+      expect(res.status).toBe(413);
+    } finally {
+      saveCustomGames(original);
+    }
+  });
+});

@@ -28,6 +28,32 @@ const publishHourlyLimiter = rateLimiter(
   "custom_games_publish_hour",
 );
 
+function sanitizeAchievements(raw: unknown): CustomGameAchievement[] {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .slice(0, MAX_ACHIEVEMENTS)
+    .filter((a: any) => a && typeof a.title === "string" && a.title.trim())
+    .map((a: any, idx: number) => ({
+      id:
+        typeof a.id === "string" && a.id.trim()
+          ? a.id.trim().slice(0, 64)
+          : `ach_${idx + 1}`,
+      title: a.title.trim().slice(0, 80),
+      description:
+        typeof a.description === "string"
+          ? a.description.trim().slice(0, 200)
+          : "",
+      icon:
+        typeof a.icon === "string" && a.icon.trim()
+          ? a.icon.trim().slice(0, 2048)
+          : undefined,
+      points:
+        typeof a.points === "number" && Number.isFinite(a.points)
+          ? a.points
+          : 10,
+    }));
+}
+
 const CUSTOM_GAMES_DIR = path.join(DATA_DIR, "custom_games");
 const GAMES_FILE = path.join(CUSTOM_GAMES_DIR, "games.json");
 const ACHIEVEMENTS_FILE = path.join(CUSTOM_GAMES_DIR, "achievements.json");
@@ -186,24 +212,7 @@ customGamesRouter.post("/", publishBurstLimiter, publishHourlyLimiter, async (c)
       return c.json({ error: "Game code is too large" }, 413);
     }
 
-    const rawAchievements = (
-      Array.isArray(body.achievements) ? body.achievements : []
-    ).slice(0, MAX_ACHIEVEMENTS);
-    const achievements: CustomGameAchievement[] = rawAchievements
-      .filter((a: any) => a && typeof a.title === "string" && a.title.trim())
-      .map((a: any, idx: number) => ({
-        id:
-          typeof a.id === "string" && a.id.trim()
-            ? a.id.trim()
-            : `ach_${idx + 1}`,
-        title: a.title.trim().slice(0, 80),
-        description:
-          typeof a.description === "string"
-            ? a.description.trim().slice(0, 200)
-            : "",
-        icon: typeof a.icon === "string" ? a.icon.trim() : undefined,
-        points: typeof a.points === "number" ? a.points : 10,
-      }));
+    const achievements = sanitizeAchievements(body.achievements);
 
     const tags = Array.isArray(body.tags)
       ? body.tags
@@ -258,6 +267,15 @@ customGamesRouter.post("/", publishBurstLimiter, publishHourlyLimiter, async (c)
       updatedAt: now,
     };
 
+    // Content-Length is caller-supplied and absent on chunked requests, so also
+    // bound the serialized record itself.
+    if (
+      Buffer.byteLength(JSON.stringify(newGame), "utf-8") >
+      MAX_PUBLISH_BODY_BYTES
+    ) {
+      return c.json({ error: "Game payload is too large" }, 413);
+    }
+
     games.unshift(newGame);
     saveCustomGames(games);
 
@@ -268,70 +286,108 @@ customGamesRouter.post("/", publishBurstLimiter, publishHourlyLimiter, async (c)
 });
 
 // PUT /api/custom-games/:id - Update an existing custom game
-customGamesRouter.put("/:id", async (c) => {
-  try {
-    const id = c.req.param("id");
-    const user = await getOptionalUser(c);
-    const body = await c.req.json();
-    const games = loadCustomGames();
-    const idx = games.findIndex((g) => g.id === id);
+customGamesRouter.put(
+  "/:id",
+  publishBurstLimiter,
+  publishHourlyLimiter,
+  async (c) => {
+    try {
+      // Editing rewrites the same shared file as publishing, so apply the same
+      // payload limits and rate limit.
+      const declaredLength = Number(c.req.header("content-length"));
+      if (
+        Number.isFinite(declaredLength) &&
+        declaredLength > MAX_PUBLISH_BODY_BYTES
+      ) {
+        return c.json({ error: "Game payload is too large" }, 413);
+      }
 
-    if (idx === -1) {
-      return c.json({ error: "Game not found" }, 404);
-    }
+      const id = c.req.param("id");
+      const user = await getOptionalUser(c);
+      const body = await c.req.json();
+      if (!body || typeof body !== "object" || Array.isArray(body)) {
+        return c.json({ error: "Invalid request body" }, 400);
+      }
+      const games = loadCustomGames();
+      const idx = games.findIndex((g) => g.id === id);
 
-    const existing = games[idx];
-    if (
-      existing.creatorId !== "guest" &&
-      user &&
-      String(user.id) !== String(existing.creatorId) &&
-      user.role !== "admin"
-    ) {
-      return c.json({ error: "Forbidden" }, 403);
-    }
+      if (idx === -1) {
+        return c.json({ error: "Game not found" }, 404);
+      }
 
-    const updated: CustomGameRecord = {
-      ...existing,
-      title:
-        typeof body.title === "string" && body.title.trim()
-          ? body.title.trim().slice(0, 100)
-          : existing.title,
-      description:
-        typeof body.description === "string"
-          ? body.description.trim().slice(0, 600)
-          : existing.description,
-      genre:
-        typeof body.genre === "string" && body.genre.trim()
-          ? body.genre.trim()
-          : existing.genre,
-      dimension:
-        body.dimension === "3d"
-          ? "3d"
-          : body.dimension === "2d"
-            ? "2d"
-            : existing.dimension,
-      coverUrl:
-        typeof body.coverUrl === "string"
-          ? body.coverUrl.trim()
-          : existing.coverUrl,
-      code:
+      const existing = games[idx];
+      // Only the owner (or an admin) may edit a registered user's game. Guest
+      // games carry no ownership proof and remain editable by anyone.
+      if (existing.creatorId !== "guest") {
+        if (
+          !user ||
+          (String(user.id) !== String(existing.creatorId) &&
+            user.role !== "admin")
+        ) {
+          return c.json({ error: "Forbidden" }, 403);
+        }
+      }
+
+      const code =
         typeof body.code === "string" && body.code.trim()
           ? body.code
-          : existing.code,
-      achievements: Array.isArray(body.achievements)
-        ? body.achievements
-        : existing.achievements,
-      tags: Array.isArray(body.tags) ? body.tags : existing.tags,
-      updatedAt: new Date().toISOString(),
-    };
+          : existing.code;
+      if (Buffer.byteLength(code, "utf-8") > MAX_GAME_CODE_BYTES) {
+        return c.json({ error: "Game code is too large" }, 413);
+      }
 
-    games[idx] = updated;
-    saveCustomGames(games);
-    return c.json({ game: updated });
-  } catch (err: any) {
-    return c.json({ error: err?.message || "Failed to update game" }, 500);
-  }
-});
+      const updated: CustomGameRecord = {
+        ...existing,
+        title:
+          typeof body.title === "string" && body.title.trim()
+            ? body.title.trim().slice(0, 100)
+            : existing.title,
+        description:
+          typeof body.description === "string"
+            ? body.description.trim().slice(0, 600)
+            : existing.description,
+        genre:
+          typeof body.genre === "string" && body.genre.trim()
+            ? body.genre.trim().slice(0, 50)
+            : existing.genre,
+        dimension:
+          body.dimension === "3d"
+            ? "3d"
+            : body.dimension === "2d"
+              ? "2d"
+              : existing.dimension,
+        coverUrl:
+          typeof body.coverUrl === "string"
+            ? body.coverUrl.trim().slice(0, 2048)
+            : existing.coverUrl,
+        code,
+        achievements: Array.isArray(body.achievements)
+          ? sanitizeAchievements(body.achievements)
+          : existing.achievements,
+        tags: Array.isArray(body.tags)
+          ? body.tags
+              .filter((t: any) => typeof t === "string" && t.trim())
+              .map((t: string) => t.trim().toLowerCase().slice(0, 30))
+              .slice(0, 10)
+          : existing.tags,
+        updatedAt: new Date().toISOString(),
+      };
+
+      if (
+        Buffer.byteLength(JSON.stringify(updated), "utf-8") >
+        MAX_PUBLISH_BODY_BYTES
+      ) {
+        return c.json({ error: "Game payload is too large" }, 413);
+      }
+
+      games[idx] = updated;
+      saveCustomGames(games);
+      return c.json({ game: updated });
+    } catch (err: any) {
+      return c.json({ error: err?.message || "Failed to update game" }, 500);
+    }
+  },
+);
 
 // POST /api/custom-games/:id/play - Increment play count and optionally submit score
 customGamesRouter.post("/:id/play", async (c) => {
