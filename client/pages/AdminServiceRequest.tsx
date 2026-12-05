@@ -258,9 +258,11 @@ export default function AdminServiceRequest() {
                     `${request.agent_count} agents`,
                   )}
             </DetailRow>
-            <DetailRow label={t("services.model", undefined, "Model")}>
-              {request.model_name || request.model_id || "—"}
-            </DetailRow>
+            {(request.model_name || request.model_id) && (
+              <DetailRow label={t("services.model", undefined, "Model")}>
+                {request.model_name || request.model_id}
+              </DetailRow>
+            )}
             {(request.report_email || request.github_report_type) && <DetailRow
               label={t("services.reportDestination", undefined, "Report destination")}
             >

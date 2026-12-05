@@ -1,11 +1,10 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { Layout } from "@/components/Layout";
 import { useAuth } from "@/hooks/useAuth";
 import { useTranslation } from "@/contexts/LanguageContext";
 import { usePageTitle } from "@/hooks/usePageTitle";
 import { useToast } from "@/hooks/use-toast";
-import { useAiModels, type Model } from "@/hooks/useAiModels";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -75,16 +74,11 @@ function normalizeGithubLink(raw: any): GithubLink | null {
   };
 }
 
-function modelKey(model: Model) {
-  return `${model.provider}::${model.model_id}`;
-}
-
 export default function Services() {
   const { session } = useAuth();
   const { t } = useTranslation();
   const { toast } = useToast();
   const navigate = useNavigate();
-  const { models } = useAiModels();
   const token = session?.access_token;
 
   usePageTitle(t("titles.services", undefined, "Services"), {
@@ -108,7 +102,6 @@ export default function Services() {
   const [repoUrl, setRepoUrl] = useState("");
   const [scanType, setScanType] = useState<ServiceScanType>("pentest");
   const [agentCount, setAgentCount] = useState("10");
-  const [modelKeyValue, setModelKeyValue] = useState("");
   const [targetUrl, setTargetUrl] = useState("");
   const [reportChannel, setReportChannel] =
     useState<ServiceReportChannel>("email");
@@ -119,12 +112,6 @@ export default function Services() {
     useState<GithubReportType>("issues");
   const [authorized, setAuthorized] = useState(false);
 
-  const selectedModel = useMemo(() => {
-    return (
-      models.find((model) => modelKey(model) === modelKeyValue) ||
-      models[0]
-    );
-  }, [models, modelKeyValue]);
 
   const githubReady = Boolean(github?.linked && github.login);
 
@@ -193,16 +180,6 @@ export default function Services() {
       cancelled = true;
     };
   }, [token]);
-
-  useEffect(() => {
-    if (!models.length) return;
-    setModelKeyValue((current) => {
-      if (current && models.some((model) => modelKey(model) === current)) {
-        return current;
-      }
-      return modelKey(models[0]);
-    });
-  }, [models]);
 
   useEffect(() => {
     if (!reportEmail && session?.user?.email) {
@@ -288,14 +265,6 @@ export default function Services() {
       });
       return;
     }
-    if (!selectedModel) {
-      toast({
-        title: t("common.error", undefined, "Error"),
-        description: t("services.model", undefined, "Model"),
-        variant: "destructive",
-      });
-      return;
-    }
 
     setSubmitting(true);
     try {
@@ -314,9 +283,6 @@ export default function Services() {
               scanType === "dependencies"
                 ? undefined
                 : Number(agentCount),
-            model_provider: selectedModel.provider,
-            model_id: selectedModel.model_id,
-            model_name: selectedModel.name || selectedModel.model_id,
             report_channel: reportChannel,
             report_email:
               reportChannel === "email" ? reportEmail.trim() : undefined,
@@ -729,45 +695,6 @@ export default function Services() {
                 )}
               </div>
 
-              <div className="space-y-2">
-                <Label>
-                  {t("services.model", undefined, "Model")}
-                </Label>
-                <Select
-                  value={modelKeyValue}
-                  onValueChange={setModelKeyValue}
-                >
-                  <SelectTrigger>
-                    <SelectValue
-                      placeholder={t(
-                        "services.model",
-                        undefined,
-                        "Model",
-                      )}
-                    />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {models.map((model) => (
-                      <SelectItem
-                        key={modelKey(model)}
-                        value={modelKey(model)}
-                      >
-                        {model.name || model.model_id}
-                        <span className="ml-2 text-xs text-muted-foreground">
-                          {model.model_id}
-                        </span>
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-                <p className="text-xs text-muted-foreground">
-                  {t(
-                    "services.modelHelp",
-                    undefined,
-                    "Larger models can identify better dependency updates.",
-                  )}
-                </p>
-              </div>
             </div>
 
             {scanType === "pentest" && (
@@ -936,8 +863,7 @@ export default function Services() {
               disabled={
                 submitting ||
                 !authorized ||
-                !githubReady ||
-                !selectedModel
+                !githubReady
               }
             >
               {submitting

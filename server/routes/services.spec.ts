@@ -25,8 +25,6 @@ const validRequest = {
   repo_url: "https://github.com/owner/project.git",
   scan_type: "dependencies",
   agent_count: 300,
-  model_provider: "example",
-  model_id: "review-model",
   report_channel: "email",
   report_email: owner.email,
   authorization: true,

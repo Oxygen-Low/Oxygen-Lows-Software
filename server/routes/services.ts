@@ -144,13 +144,6 @@ servicesRouter.post("/", async (c) => {
       }
     }
 
-    const modelProvider = readString(body.model_provider, 64);
-    const modelId = readString(body.model_id, 200);
-    const modelName = readString(body.model_name, 120);
-    if (!modelProvider || !modelId) {
-      return c.json({ error: "Select a model" }, 400);
-    }
-
     const rateLimit = getServiceRateLimit(String(user.id));
     if (rateLimit.count >= HOURLY_SERVICE_LIMIT) {
       c.header("Retry-After", String(rateLimit.retryAfter));
@@ -179,9 +172,6 @@ servicesRouter.post("/", async (c) => {
         target_url: targetUrl,
         agent_mode: agentMode,
         agent_count: agentCount,
-        model_provider: modelProvider,
-        model_id: modelId,
-        model_name: modelName || modelId,
         report_channel: reportChannel,
         report_email: reportEmail,
         github_report_type: githubReportType,
