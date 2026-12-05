@@ -126,30 +126,6 @@ export function parseGithubRepo(
   };
 }
 
-/**
- * Target URLs are only stored for the admin team to use from their own
- * devices. The platform never fetches them, so private/LAN targets are safe
- * to accept here; credentials in URLs are still rejected.
- */
-export function normalizeTargetUrl(raw: string): string | null {
-  let parsed: URL;
-  try {
-    parsed = new URL(raw.trim());
-  } catch {
-    return null;
-  }
-  if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
-    return null;
-  }
-  if (parsed.username || parsed.password) {
-    return null;
-  }
-  if (!parsed.hostname || parsed.href.length > 2048) {
-    return null;
-  }
-  return parsed.href;
-}
-
 export function isValidReportEmail(email: string): boolean {
   return (
     email.length > 0 &&
@@ -200,7 +176,6 @@ export function serializeServiceRequest(row: any) {
     github_login: row.github_login || null,
     github_profile_url: row.github_profile_url || null,
     github_email: row.github_email || null,
-    target_url: row.target_url || null,
     agent_mode: row.agent_mode === "auto" ? "auto" : "manual",
     agent_count:
       typeof row.agent_count === "number" ? row.agent_count : null,

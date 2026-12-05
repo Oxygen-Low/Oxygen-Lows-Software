@@ -25,7 +25,6 @@ export interface ServiceRequest {
   github_login: string | null;
   github_profile_url: string | null;
   github_email: string | null;
-  target_url: string | null;
   agent_mode: "auto" | "manual";
   agent_count: number | null;
   model_provider: string | null;

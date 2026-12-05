@@ -83,7 +83,8 @@ describe("Services requests", () => {
   });
 
   it("only allows admins to make valid status transitions", async () => {
-    const created = await call("/services", owner, "POST", validRequest);
+    const created = await call("/services", owner, "POST", { ...validRequest, scan_type: "pentest" });
+    expect(created.status).toBe(201);
     const { request } = await created.json();
     const path = `/admin/services/requests/${request.id}/status`;
     expect((await call("/admin/services/requests", owner)).status).toBe(403);

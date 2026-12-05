@@ -216,13 +216,6 @@ export default function ServiceRequest() {
                 {request.repo_owner}/{request.repo_name}
               </a>
             </DetailRow>
-            {request.target_url && (
-              <DetailRow
-                label={t("services.targetUrl", undefined, "Target URL")}
-              >
-                <span className="break-all">{request.target_url}</span>
-              </DetailRow>
-            )}
             <DetailRow
               label={t("services.githubAccount", undefined, "GitHub account")}
             >

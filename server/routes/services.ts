@@ -14,7 +14,6 @@ import {
   isServiceScanType,
   isValidReportEmail,
   MAX_SERVICE_AGENTS,
-  normalizeTargetUrl,
   parseGithubRepo,
   serializeServiceRequest,
 } from "../lib/serviceRequests.ts";
@@ -133,17 +132,6 @@ servicesRouter.post("/", async (c) => {
       }
     }
 
-    let targetUrl: string | null = null;
-    if (scanType === "pentest") {
-      targetUrl = normalizeTargetUrl(readString(body.target_url, 2048));
-      if (!targetUrl) {
-        return c.json(
-          { error: "Enter a valid target URL for full pentesting" },
-          400,
-        );
-      }
-    }
-
     const rateLimit = getServiceRateLimit(String(user.id));
     if (rateLimit.count >= HOURLY_SERVICE_LIMIT) {
       c.header("Retry-After", String(rateLimit.retryAfter));
@@ -169,7 +157,6 @@ servicesRouter.post("/", async (c) => {
         repo_name: repo.name,
         github_login: githubLogin,
         github_profile_url: `https://github.com/${githubLogin}`,
-        target_url: targetUrl,
         agent_mode: agentMode,
         agent_count: agentCount,
         report_channel: reportChannel,

@@ -236,13 +236,6 @@ export default function AdminServiceRequest() {
             <DetailRow label={t("services.scanType", undefined, "Scan type")}>
               {t(scan.titleKey, undefined, scan.defaultTitle)}
             </DetailRow>
-            {request.target_url && (
-              <DetailRow
-                label={t("services.targetUrl", undefined, "Target URL")}
-              >
-                <span className="break-all">{request.target_url}</span>
-              </DetailRow>
-            )}
             <DetailRow
               label={t("services.agents", undefined, "Number of agents")}
             >

@@ -102,7 +102,6 @@ export default function Services() {
   const [repoUrl, setRepoUrl] = useState("");
   const [scanType, setScanType] = useState<ServiceScanType>("pentest");
   const [agentCount, setAgentCount] = useState("10");
-  const [targetUrl, setTargetUrl] = useState("");
   const [reportChannel, setReportChannel] =
     useState<ServiceReportChannel>("email");
   const [reportEmail, setReportEmail] = useState(
@@ -191,7 +190,6 @@ export default function Services() {
     setRepoUrl("");
     setScanType("pentest");
     setAgentCount("10");
-    setTargetUrl("");
     setReportChannel("email");
     setReportEmail(session?.user?.email || "");
     setGithubReportType("issues");
@@ -241,18 +239,6 @@ export default function Services() {
         return;
       }
     }
-    if (scanType === "pentest" && !targetUrl.trim()) {
-      toast({
-        title: t("common.error", undefined, "Error"),
-        description: t(
-          "services.targetUrl",
-          undefined,
-          "Target URL",
-        ),
-        variant: "destructive",
-      });
-      return;
-    }
     if (reportChannel === "email" && !reportEmail.trim()) {
       toast({
         title: t("common.error", undefined, "Error"),
@@ -277,8 +263,6 @@ export default function Services() {
             service: "security",
             scan_type: scanType,
             repo_url: repoUrl.trim(),
-            target_url:
-              scanType === "pentest" ? targetUrl.trim() : undefined,
             agent_count:
               scanType === "dependencies"
                 ? undefined
@@ -696,32 +680,6 @@ export default function Services() {
               </div>
 
             </div>
-
-            {scanType === "pentest" && (
-              <div className="space-y-2">
-                <Label htmlFor="service-target">
-                  {t("services.targetUrl", undefined, "Target URL")}
-                </Label>
-                <Input
-                  id="service-target"
-                  required
-                  value={targetUrl}
-                  onChange={(event) => setTargetUrl(event.target.value)}
-                  placeholder={t(
-                    "services.targetUrlPlaceholder",
-                    undefined,
-                    "https://example.com",
-                  )}
-                />
-                <p className="text-xs text-muted-foreground">
-                  {t(
-                    "services.targetUrlHelp",
-                    undefined,
-                    "The service to test. Our team scans from their own devices.",
-                  )}
-                </p>
-              </div>
-            )}
 
             <Separator />
 
