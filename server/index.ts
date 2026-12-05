@@ -7,6 +7,8 @@ import { secureHeaders } from "hono/secure-headers";
 import { demoRouter } from "./routes/demo.ts";
 import { proxyRouter } from "./routes/proxy.ts";
 import { adminSupportRouter } from "./routes/adminSupport.ts";
+import { adminServicesRouter } from "./routes/adminServices.ts";
+import { servicesRouter } from "./routes/services.ts";
 import { adminVerificationRouter } from "./routes/adminVerification.ts";
 import { assetsRouter } from "./routes/assets.ts";
 import { aiRouter } from "./routes/ai.ts";
@@ -1277,6 +1279,8 @@ app.get("/llms.txt", (c) => {
 app.route("/api/demo", demoRouter);
 app.route("/api/proxy", proxyRouter);
 app.route("/api/admin/support", adminSupportRouter);
+app.route("/api/admin/services", adminServicesRouter);
+app.route("/api/services", servicesRouter);
 app.route("/api/admin/verifications", adminVerificationRouter);
 app.route("/api/assets", assetsRouter);
 app.route("/api/ai", aiRouter);

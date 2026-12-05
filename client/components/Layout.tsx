@@ -21,6 +21,7 @@ import {
   Contact,
   LifeBuoy,
   Gamepad2,
+  ScanLine,
   Scale,
   ShieldCheck,
   Menu,
@@ -70,6 +71,13 @@ const NAV_ITEM_DEFINITIONS: NavItemDef[] = [
     defaultLabel: "Games",
     href: "/games",
     icon: Gamepad2,
+  },
+  {
+    key: "services",
+    labelKey: "nav.services",
+    defaultLabel: "Services",
+    href: "/services",
+    icon: ScanLine,
   },
   {
     key: "notifications",

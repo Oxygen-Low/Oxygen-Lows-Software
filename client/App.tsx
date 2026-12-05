@@ -87,6 +87,12 @@ const NotFound = lazyWithRetry(() => import("./pages/NotFound"));
 const UserProfile = lazyWithRetry(() => import("./pages/UserProfile"));
 const Support = lazyWithRetry(() => import("./pages/Support"));
 const SupportTicket = lazyWithRetry(() => import("./pages/SupportTicket"));
+const Services = lazyWithRetry(() => import("./pages/Services"));
+const ServiceRequest = lazyWithRetry(() => import("./pages/ServiceRequest"));
+const AdminServices = lazyWithRetry(() => import("./pages/AdminServices"));
+const AdminServiceRequest = lazyWithRetry(
+  () => import("./pages/AdminServiceRequest"),
+);
 const ContentTest = lazyWithRetry(() => import("./pages/ContentTest"));
 const AdminSupport = lazyWithRetry(() => import("./pages/AdminSupport"));
 const AdminTicket = lazyWithRetry(() => import("./pages/AdminTicket"));
@@ -231,6 +237,22 @@ const App = () => (
                       }
                     />
                     <Route
+                      path="/services"
+                      element={
+                        <ProtectedRoute>
+                          <Services />
+                        </ProtectedRoute>
+                      }
+                    />
+                    <Route
+                      path="/services/:id"
+                      element={
+                        <ProtectedRoute>
+                          <ServiceRequest />
+                        </ProtectedRoute>
+                      }
+                    />
+                    <Route
                       path="/contenttest"
                       element={
                         <ProtectedRoute>
@@ -267,6 +289,22 @@ const App = () => (
                       element={
                         <ProtectedRoute>
                           <AdminTicket />
+                        </ProtectedRoute>
+                      }
+                    />
+                    <Route
+                      path="/admin/services"
+                      element={
+                        <ProtectedRoute>
+                          <AdminServices />
+                        </ProtectedRoute>
+                      }
+                    />
+                    <Route
+                      path="/admin/services/:id"
+                      element={
+                        <ProtectedRoute>
+                          <AdminServiceRequest />
                         </ProtectedRoute>
                       }
                     />

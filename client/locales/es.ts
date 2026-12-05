@@ -74,6 +74,7 @@ export const es = {
       "Es posible que haya una nueva versiÃ³n de la aplicaciÃ³n disponible. Por favor, actualice la pÃ¡gina.",
   },
   nav: {
+    services: "Servicios",
     home: "Inicio",
     apps: "Aplicaciones",
     games: "Juegos",
@@ -1418,7 +1419,101 @@ export const es = {
     sendReply: "Enviar",
     description: "DescripciÃ³n",
   },
+  services: {
+    title: "Servicios",
+    subtitle: "Solicita revisiones de seguridad y sigue su progreso.",
+    securityTitle: "Seguridad",
+    securityDesc:
+      "Solicita una revisión de seguridad de tu repositorio de GitHub. Nuestro equipo realiza el escaneo y envía el informe al destino que elijas.",
+    request: "Solicitar revisión de seguridad",
+    myRequests: "Mis solicitudes",
+    noRequests: "Todavía no has solicitado ningún servicio.",
+    hourlyLimit: "Hasta 4 solicitudes por hora.",
+    typePentest: "Pentesting completo",
+    typePentestDesc:
+      "Prueba el servicio que se ejecuta en otro dispositivo, normalmente un sitio web.",
+    typeDependencies: "Escaneo de dependencias",
+    typeDependenciesDesc:
+      "Encuentra dependencias vulnerables o desactualizadas y sugiere actualizaciones.",
+    typeCode: "Escaneo de código",
+    typeCodeDesc:
+      "Revisa el código en busca de posibles vulnerabilidades de seguridad.",
+    typeCrypto: "Escaneo criptográfico",
+    typeCryptoDesc:
+      "Encuentra protocolos, certificados, claves y algoritmos débiles.",
+    statusPending: "Pendiente",
+    statusInProgress: "En curso",
+    statusCompleted: "Completada",
+    statusRejected: "Rechazada",
+    statusCancelled: "Cancelada",
+    agents: "Número de agentes",
+    agentsShort: "{count} agentes",
+    agentsHelp: "Más agentes pueden mejorar los resultados. Elige entre 1 y 300.",
+    agentsAuto: "Automático — un agente por paquete",
+    agentsAutoHelp: "El escaneo de dependencias siempre usa un agente por paquete.",
+    model: "Modelo",
+    modelHelp:
+      "Los modelos más grandes pueden identificar mejores actualizaciones de dependencias.",
+    targetUrl: "URL de destino",
+    targetUrlPlaceholder: "https://ejemplo.com",
+    targetUrlHelp:
+      "El servicio a probar. Nuestro equipo escanea desde sus propios dispositivos.",
+    reportDestination: "Destino del informe",
+    reportEmail: "Correo electrónico",
+    reportGithub: "GitHub",
+    reportEmailLabel: "Correo para el informe",
+    reportEmailPlaceholder: "tu@ejemplo.com",
+    reportGithubType: "Tipo de informe de GitHub",
+    githubIssues: "Issues",
+    githubAdvisories: "Avisos de seguridad",
+    authorization:
+      "Confirmo que soy propietario de este repositorio y estoy autorizado a solicitar esta revisión de seguridad.",
+    reportNotice:
+      "Nuestro equipo enviará el informe al destino que seleccionaste y luego marcará la solicitud como completada.",
+    submit: "Enviar solicitud",
+    requestCreated: "Solicitud de servicio de seguridad enviada.",
+    requestFailed: "No se pudo enviar la solicitud.",
+    loadFailed: "No se pudieron cargar las solicitudes de servicio.",
+    githubAccount: "Cuenta de GitHub",
+    connectGithub: "Conectar GitHub",
+    githubRequired:
+      "Conecta una cuenta de GitHub antes de solicitar este servicio.",
+    githubRelink:
+      "Vuelve a vincular tu cuenta de GitHub para que tu perfil se muestre al equipo.",
+    limitReached:
+      "Puedes enviar hasta 4 solicitudes de servicio por hora. Inténtalo de nuevo en {minutes} minutos.",
+    repository: "Repositorio de GitHub",
+    repositoryPlaceholder: "https://github.com/usuario/repositorio",
+    scanType: "Tipo de escaneo",
+    dialogDesc:
+      "Nuestro equipo realiza el escaneo en sus propios dispositivos y envía el informe al destino que elijas.",
+    requestDetails: "Detalles de la solicitud de servicio",
+    requestInfo: "Detalles de la solicitud",
+    progress: "Progreso",
+    createdAt: "Creada",
+    backToServices: "Volver a Servicios",
+    notFound: "No se pudo encontrar esta solicitud de servicio.",
+    cancelRequest: "Cancelar solicitud",
+    cancelSuccess: "Solicitud de servicio cancelada.",
+    cancelFailed: "No se pudo cancelar la solicitud.",
+  },
   admin: {
+    servicesTitle: "Solicitudes de servicio",
+    servicesDesc:
+      "Revisa las solicitudes de servicio de seguridad y actualiza su estado.",
+    allStatuses: "Todos los estados",
+    serviceRequests: "Solicitudes",
+    noServiceRequests: "No se encontraron solicitudes de servicio.",
+    unknownUser: "Usuario desconocido",
+    backToServices: "Volver a las solicitudes de servicio",
+    requestedBy: "Solicitado por",
+    updateStatus: "Actualizar estado",
+    serviceStatusHelp:
+      "Entrega el informe manualmente y luego marca la solicitud como completada.",
+    terminalStatus: "Esta solicitud está cerrada y no se puede cambiar.",
+    markAs: "Marcar como",
+    statusUpdated: "Estado actualizado.",
+    statusUpdateFailed: "No se pudo actualizar el estado.",
     title: "Panel de control de administraciÃ³n",
     subtitle:
       "Selecciona una aplicaciÃ³n para gestionar los recursos del sistema.",
@@ -2512,6 +2607,8 @@ export const es = {
     gradientEnd: "Fin",
   },
   titles: {
+    services: "Servicios",
+    adminServices: "Servicios de administración",
     apps: "Aplicaciones",
     games: "Juegos",
     storage: "Almacenamiento",
