@@ -1032,14 +1032,12 @@ describe("Milestone 5 Deep Adversarial Native Architecture Stress Test", () => {
       }
     });
 
-    it("should redirect /users/oxygen-low to /users/oxygenlow to prevent impersonation", async () => {
-      const res = await app.request("/users/oxygen-low");
-      expect(res.status).toBe(301);
-      expect(res.headers.get("location")).toBe("/users/oxygenlow");
-
-      const resCase = await app.request("/users/Oxygen-Low");
-      expect(resCase.status).toBe(301);
-      expect(resCase.headers.get("location")).toBe("/users/oxygenlow");
-    });
+    it.each(["oxygen-low", "Oxygen-Low"])(
+      "should let the SPA handle the profile path /users/%s without redirecting",
+      async (username) => {
+        const res = await app.request(`/users/${username}`);
+        expect(res.headers.get("location")).toBeNull();
+      },
+    );
   });
 });

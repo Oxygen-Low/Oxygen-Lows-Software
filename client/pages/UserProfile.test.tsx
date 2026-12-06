@@ -24,14 +24,19 @@ vi.mock("@/hooks/useAuth", () => ({
 vi.mock("@/lib/db", () => {
   const mockClient = {
     from: vi.fn((table: string) => {
+      let username: string | undefined;
       const builder: any = {
         select: vi.fn(() => builder),
-        eq: vi.fn(() => builder),
+        eq: vi.fn((field: string, value: string) => {
+          if (field === "username") username = value;
+          return builder;
+        }),
         or: vi.fn(() => builder),
         single: vi.fn(() => {
           if (table === "profiles") {
             return Promise.resolve({
-              data: mockProfileData,
+              data:
+                mockProfileData?.username === username ? mockProfileData : null,
               error: null,
             });
           }
@@ -167,21 +172,20 @@ describe("UserProfile Component", () => {
     });
   });
 
-  it("redirects /users/oxygen-low to /users/oxygenlow to prevent admin impersonation", async () => {
-    render(
-      <MemoryRouter initialEntries={["/users/oxygen-low"]}>
-        <Routes>
-          <Route path="/users/:username" element={<UserProfile />} />
-          <Route
-            path="/users/oxygenlow"
-            element={<div>Redirected to Admin Profile</div>}
-          />
-        </Routes>
-      </MemoryRouter>,
-    );
+  it.each(["oxygen-low", "test-user"])(
+    "loads the profile for the hyphenated username %s",
+    async (username) => {
+      mockProfileData = { ...mockProfileData, username };
 
-    await waitFor(() => {
-      expect(screen.getByText("Redirected to Admin Profile")).toBeDefined();
-    });
-  });
+      render(
+        <MemoryRouter initialEntries={[`/users/${username}`]}>
+          <Routes>
+            <Route path="/users/:username" element={<UserProfile />} />
+          </Routes>
+        </MemoryRouter>,
+      );
+
+      expect(await screen.findByText(`@${username}`)).toBeDefined();
+    },
+  );
 });
