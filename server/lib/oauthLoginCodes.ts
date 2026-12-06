@@ -11,6 +11,7 @@ const MAX_PENDING_CODES = 5000;
 
 interface PendingCode {
   userId: string;
+  method: "google" | "github" | "native";
   expiresAt: number;
 }
 
@@ -24,7 +25,10 @@ function purgeExpired(now: number) {
   }
 }
 
-export function createOAuthLoginCode(userId: string | number): string {
+export function createOAuthLoginCode(
+  userId: string | number,
+  method: PendingCode["method"] = "native",
+): string {
   const now = Date.now();
   purgeExpired(now);
   if (pendingCodes.size >= MAX_PENDING_CODES) {
@@ -34,13 +38,14 @@ export function createOAuthLoginCode(userId: string | number): string {
   const code = crypto.randomBytes(32).toString("base64url");
   pendingCodes.set(code, {
     userId: String(userId),
+    method,
     expiresAt: now + CODE_TTL_MS,
   });
   return code;
 }
 
-/** Returns the user id bound to the code and invalidates it (single use). */
-export function consumeOAuthLoginCode(code: unknown): string | null {
+/** Returns the sign-in bound to the code and invalidates it (single use). */
+export function consumeOAuthLoginCode(code: unknown): Omit<PendingCode, "expiresAt"> | null {
   if (typeof code !== "string" || code.length < 16 || code.length > 256) {
     return null;
   }
@@ -48,5 +53,5 @@ export function consumeOAuthLoginCode(code: unknown): string | null {
   if (!entry) return null;
   pendingCodes.delete(code);
   if (entry.expiresAt <= Date.now()) return null;
-  return entry.userId;
+  return { userId: entry.userId, method: entry.method };
 }

@@ -1,6 +1,8 @@
-import { describe, it, expect, beforeEach } from "vitest";
+import { describe, it, expect, beforeEach, vi } from "vitest";
 import { Hono } from "hono";
+import { verifyAuthenticationResponse } from "@simplewebauthn/server";
 import { authRouter } from "./auth.ts";
+import { getUserActivity } from "../lib/userActivity.ts";
 import {
   saveUserPasskey,
   getUserPasskeys,
@@ -18,6 +20,11 @@ import {
 
 const app = new Hono();
 app.route("/api/auth", authRouter);
+
+vi.mock("@simplewebauthn/server", async (original) => ({
+  ...(await original<typeof import("@simplewebauthn/server")>()),
+  verifyAuthenticationResponse: vi.fn(),
+}));
 
 describe("Passkeys (WebAuthn) API & Lib", () => {
   const uniqueSuffix = Date.now().toString().slice(-6);
@@ -202,6 +209,42 @@ describe("Passkeys (WebAuthn) API & Lib", () => {
     // Verify deletion
     const afterDelete = findUserByPasskeyId(mockCredId);
     expect(afterDelete).toBeNull();
+  });
+
+  it("records a successful passkey sign-in", async () => {
+    const credentialId = `login-passkey-${uniqueSuffix}`;
+    saveUserPasskey(userId, {
+      id: credentialId,
+      name: "Test passkey",
+      publicKey: Buffer.from("test-key").toString("base64url"),
+      counter: 0,
+      createdAt: new Date().toISOString(),
+      lastUsedAt: null,
+    });
+    const challenge = `login-challenge-${uniqueSuffix}`;
+    saveChallenge(challenge);
+    vi.mocked(verifyAuthenticationResponse).mockResolvedValueOnce({
+      verified: true,
+      authenticationInfo: {
+        credentialID: credentialId,
+        newCounter: 1,
+        userVerified: true,
+        credentialDeviceType: "singleDevice",
+        credentialBackedUp: false,
+        origin: "http://localhost:3000",
+        rpID: "localhost",
+      },
+    });
+    const response = await app.request("/api/auth/passkey/login-verify", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", host: "localhost:3000" },
+      body: JSON.stringify({ response: {
+        id: credentialId,
+        response: { clientDataJSON: Buffer.from(JSON.stringify({ challenge })).toString("base64url") },
+      } }),
+    });
+    expect(response.status).toBe(200);
+    expect(getUserActivity(userId)).toMatchObject({ login_count: 2, last_login_method: "passkey" });
   });
 
   it("should handle challenges with TTL and consume correctly", () => {

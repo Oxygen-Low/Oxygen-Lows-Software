@@ -8,6 +8,7 @@ export interface QuickSignInSession {
   status: "pending" | "approved" | "rejected" | "expired";
   ip: string;
   userAgent: string;
+  loginRecorded?: boolean;
   authData?: {
     user: any;
     token: string;

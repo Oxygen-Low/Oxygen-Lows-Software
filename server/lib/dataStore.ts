@@ -372,7 +372,7 @@ export function readJsonFile<T = any>(filePath: string, defaultValue: T): T {
   }
 }
 
-function writeJsonFile(filePath: string, data: any) {
+export function writeJsonFile(filePath: string, data: any) {
   const safePath = assertSafeDataPath(filePath);
   ensureDir(path.dirname(safePath));
   const tempPath = `${safePath}.${Date.now()}.${Math.random().toString(36).substring(2, 8)}.tmp`;

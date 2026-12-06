@@ -49,6 +49,7 @@ import {
   type StoredPasskey,
 } from "../lib/passkeys.ts";
 import { rateLimiter } from "../lib/rateLimiter.ts";
+import { recordUserLogin } from "../lib/userActivity.ts";
 import {
   createOAuthLoginCode,
   consumeOAuthLoginCode,
@@ -219,6 +220,7 @@ authRouter.post("/register", async (c) => {
     });
 
     const token = generateToken(user);
+    recordUserLogin(user.id, "password");
     const session = {
       access_token: token,
       token_type: "bearer",
@@ -280,6 +282,7 @@ authRouter.post("/login", async (c) => {
     }
 
     const token = generateToken(user);
+    recordUserLogin(user.id, "password");
     const session = {
       access_token: token,
       token_type: "bearer",
@@ -401,9 +404,9 @@ authRouter.get("/session", async (c) => {
 authRouter.post("/oauth/exchange", oauthExchangeLimiter, async (c) => {
   try {
     const body = await c.req.json().catch(() => ({}));
-    const userId = consumeOAuthLoginCode(body?.code);
-    const dbUser = userId ? getUserById(userId) : null;
-    if (!userId || !dbUser) {
+    const login = consumeOAuthLoginCode(body?.code);
+    const dbUser = login ? getUserById(login.userId) : null;
+    if (!login || !dbUser) {
       return c.json(
         { session: null, user: null, error: "Invalid or expired code" },
         400,
@@ -421,6 +424,7 @@ authRouter.post("/oauth/exchange", oauthExchangeLimiter, async (c) => {
 
     const profile = getProfileByUserId(user.id);
     const oauth = getUserOAuthStatus(user.id);
+    recordUserLogin(login.userId, login.method);
     return c.json({
       session: { access_token: token, token_type: "bearer", user },
       user: { ...user, profile, oauth },
@@ -718,7 +722,7 @@ authRouter.get("/oauth/google/callback", async (c) => {
         return c.redirect(`${authBase}?error=oauth_not_linked`);
       }
 
-      const loginCode = createOAuthLoginCode(linkedUser.id);
+      const loginCode = createOAuthLoginCode(linkedUser.id, "google");
       const safeReturnTo = getSafeReturnTo(state.returnTo);
       const targetBase = getSafeRedirectBase(authBase, "/auth");
       return c.redirect(
@@ -1040,7 +1044,7 @@ authRouter.get("/oauth/github/callback", async (c) => {
         });
       } catch {}
 
-      const loginCode = createOAuthLoginCode(linkedUser.id);
+      const loginCode = createOAuthLoginCode(linkedUser.id, "github");
       const safeReturnTo = getSafeReturnTo(state.returnTo);
       const targetBase = getSafeRedirectBase(authBase, "/auth");
       return c.redirect(
@@ -1148,6 +1152,9 @@ authRouter.get("/quick-sign-in/poll", quickSignInLimiter, async (c) => {
     }
 
     if (session.status === "approved" && session.authData) {
+      if (!session.loginRecorded) {
+        session.loginRecorded = recordUserLogin(String(session.authData.user.id), "quick-sign-in");
+      }
       return c.json({
         status: "approved",
         session: session.authData.session,
@@ -1541,6 +1548,7 @@ authRouter.post("/passkey/login-verify", async (c) => {
     );
 
     const token = generateToken(user);
+    recordUserLogin(String(user.id), "passkey");
     const session = {
       access_token: token,
       token_type: "bearer",

@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { DATA_DIR } from "../lib/dataStore.ts";
+import { getUserActivity } from "../lib/userActivity.ts";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { Hono } from "hono";
 import { authRouter, getSafeReturnTo, sanitizeOAuthError } from "./auth.ts";
@@ -28,6 +29,9 @@ describe("authRouter", () => {
     expect(json.token).toBeDefined();
     expect(json.token.startsWith("ol_")).toBe(true);
     expect(json.user.username).toBe(`reguser_${uniqueSuffix}`);
+    expect(getUserActivity(json.user.id)).toMatchObject({
+      login_count: 1, last_login_method: "password", last_login_at: expect.any(String),
+    });
   });
 
   it("should reject registration with invalid fields or duplicate username", async () => {
@@ -79,6 +83,7 @@ describe("authRouter", () => {
     expect(sessionRes.status).toBe(200);
     const sessionJson = await sessionRes.json();
     expect(sessionJson.user.username).toBe(`reguser_${uniqueSuffix}`);
+    expect(getUserActivity(json.user.id)).toMatchObject({ login_count: 2, last_login_method: "password" });
   });
 
   it("should reject invalid login credentials", async () => {
@@ -320,6 +325,15 @@ describe("authRouter", () => {
         expect(loginLoc).toContain("/auth?oauth_code=");
         expect(loginLoc).not.toContain("oauth_token");
         expect(loginLoc).not.toContain("requires_unlock");
+        expect(getUserActivity(testUserId).login_count).toBe(1);
+        const googleCode = new URL(loginLoc, "https://example.com").searchParams.get("oauth_code");
+        const exchange = await app.request("/api/auth/oauth/exchange", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ code: googleCode }),
+        });
+        expect(exchange.status).toBe(200);
+        expect(getUserActivity(testUserId)).toMatchObject({ login_count: 2, last_login_method: "google" });
 
         // 4. Login test for unlinked account (NO SIGN UP WITH GOOGLE)
         const unlinkedSub = `unlinked_sub_${oauthSuffix}`;
@@ -678,6 +692,16 @@ describe("authRouter", () => {
         expect(loginLoc).toContain("/auth?oauth_code=");
         expect(loginLoc).not.toContain("oauth_token");
         expect(loginLoc).not.toContain("requires_unlock");
+
+        expect(getUserActivity(testUserId).login_count).toBe(1);
+        const githubCode = new URL(loginLoc, "https://example.com").searchParams.get("oauth_code");
+        const exchange = await app.request("/api/auth/oauth/exchange", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ code: githubCode }),
+        });
+        expect(exchange.status).toBe(200);
+        expect(getUserActivity(testUserId)).toMatchObject({ login_count: 2, last_login_method: "github" });
 
         // 4. Login test for unlinked account
         const unlinkedId = `unlinked_${oauthSuffix}`;

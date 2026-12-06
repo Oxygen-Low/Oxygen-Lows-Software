@@ -1510,7 +1510,22 @@ export const es = {
     cancelSuccess: "Solicitud de servicio cancelada.",
     cancelFailed: "No se pudo cancelar la solicitud.",
   },
+  adminUsers: {
+    subtitle: "Consulta las cuentas registradas, los proveedores conectados y la actividad reciente.",
+    search: "Buscar usuarios", searchPlaceholder: "Nombre de usuario, correo o ID",
+    filters: { provider: "Proveedor", status: "Estado de la cuenta", sort: "Ordenar por", pageSize: "Filas por página" },
+    options: { all: "Todos", github: "GitHub", google: "Google", both: "Ambos proveedores", none: "Sin proveedor", active: "Activa", suspended: "Suspendida", created_desc: "Cuentas más recientes", created_asc: "Cuentas más antiguas", last_active_desc: "Actividad más reciente", last_login_desc: "Inicio de sesión más reciente", last_login_asc: "Inicio de sesión más antiguo", username_asc: "Nombre de usuario A–Z", username_desc: "Nombre de usuario Z–A" },
+    columns: { user: "Usuario", email: "Correo electrónico", github: "GitHub", google: "Google", joined: "Registro", lastActive: "Última actividad", lastLogin: "Último inicio de sesión", signIns: "Inicios de sesión registrados" },
+    stats: { totalUsers: "Total de usuarios", newLast7Days: "Registrados en los últimos 7 días", activeLast7Days: "Activos en los últimos 7 días", noRecordedSignIn: "Sin inicio de sesión registrado", githubConnected: "GitHub conectado", googleConnected: "Google conectado", bothConnected: "Ambos conectados" },
+    activityHint: "La actividad se basa en solicitudes autenticadas y se registra como máximo una vez por hora entre inicios de sesión. Es posible que no se haya registrado la actividad anterior.",
+    connected: "Conectado", notConnected: "No conectado", notRecorded: "Sin registro",
+    admin: "Administrador", user: "Usuario", loading: "Cargando usuarios…", empty: "No se encontraron usuarios.",
+    forbidden: "Se requieren permisos de administrador para ver a los usuarios.", loadError: "No se pudieron cargar los usuarios.", retry: "Reintentar",
+    showing: "Mostrando {start}–{end} de {total}", previous: "Anterior", next: "Siguiente",
+  },
   admin: {
+    usersTitle: "Usuarios",
+    usersDesc: "Consulta las cuentas registradas, los proveedores conectados y la actividad reciente.",
     servicesTitle: "Solicitudes de servicio",
     servicesDesc:
       "Revisa las solicitudes de servicio de seguridad y actualiza su estado.",
@@ -2620,6 +2635,7 @@ export const es = {
     gradientEnd: "Fin",
   },
   titles: {
+    adminUsers: "Administración de usuarios",
     services: "Servicios",
     adminServices: "Servicios de administración",
     apps: "Aplicaciones",

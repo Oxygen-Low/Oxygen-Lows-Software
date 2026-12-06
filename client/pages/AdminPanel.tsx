@@ -1,8 +1,9 @@
 import { useNavigate, Link } from "react-router-dom";
-import { LifeBuoy, ScanLine, ShieldCheck, ClipboardList, Bell, ShieldBan } from "lucide-react";
+import { LifeBuoy, ScanLine, ShieldCheck, ClipboardList, Bell, ShieldBan, Users } from "lucide-react";
 import { Layout } from "@/components/Layout";
 import { useTranslation } from "@/contexts/LanguageContext";
 import { usePageTitle } from "@/hooks/usePageTitle";
+import { useAuth } from "@/hooks/useAuth";
 import {
   Card,
   CardHeader,
@@ -14,6 +15,8 @@ import {
 export default function AdminPanel() {
   const navigate = useNavigate();
   const { t } = useTranslation();
+  const { session } = useAuth();
+  const isAdmin = session?.user.role === "admin" || String(session?.user.id) === "1";
   usePageTitle(t("titles.admin", undefined, "Admin Panel"), {
     description: t(
       "admin.subtitle",
@@ -23,6 +26,13 @@ export default function AdminPanel() {
   });
 
   const apps = [
+    ...(isAdmin ? [{
+      title: t("admin.usersTitle"),
+      description: t("admin.usersDesc"),
+      icon: Users,
+      href: "/admin/users",
+      color: "text-indigo-500",
+    }] : []),
     {
       title: t("admin.bannedIpsTitle", undefined, "Banned IPs"),
       description: t(

@@ -101,6 +101,7 @@ const AdminVerification = lazyWithRetry(
 );
 const AdminSurveys = lazyWithRetry(() => import("./pages/AdminSurveys"));
 const AdminPanel = lazyWithRetry(() => import("./pages/AdminPanel"));
+const AdminUsers = lazyWithRetry(() => import("./pages/AdminUsers"));
 const Notifications = lazyWithRetry(() => import("./pages/Notifications"));
 const AdminNotifications = lazyWithRetry(
   () => import("./pages/AdminNotifications"),
@@ -315,6 +316,10 @@ const App = () => (
                           <AdminSurveys />
                         </ProtectedRoute>
                       }
+                    />
+                    <Route
+                      path="/admin/users"
+                      element={<ProtectedRoute><AdminUsers /></ProtectedRoute>}
                     />
                     <Route
                       path="/admin/notifications"

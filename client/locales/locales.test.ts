@@ -31,6 +31,27 @@ describe("All Locales Verification", () => {
     { code: "ru", name: "Russian", flag: "🇷🇺", countryCode: "ru", dict: ru },
   ];
 
+  it("provides the admin user directory labels in all locales", () => {
+    function leafKeys(dictionary: Record<string, unknown>, prefix = ""): string[] {
+      return Object.entries(dictionary).flatMap(([key, value]) =>
+        typeof value === "string" ? [`${prefix}${key}`] :
+          leafKeys(value as Record<string, unknown>, `${prefix}${key}.`),
+      );
+    }
+
+    const keys = ["admin.usersTitle", "admin.usersDesc", "titles.adminUsers", ...leafKeys(en.adminUsers, "adminUsers.")];
+    for (const { dict } of allLocales) {
+      for (const key of keys) {
+        const value = key.split(".").reduce<unknown>((node, segment) =>
+          (node as Record<string, unknown> | undefined)?.[segment], dict);
+        expect(value, key).toEqual(expect.any(String));
+      }
+      for (const field of ["start", "end", "total"]) {
+        expect(dict.adminUsers.showing).toContain(`{${field}}`);
+      }
+    }
+  });
+
   it("provides every character review label in every locale", () => {
     for (const { dict } of allLocales) {
       for (const key of Object.keys(en.characters.aiReview)) {

@@ -2,6 +2,7 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { DATA_DIR, getUserById } from "./dataStore.ts";
+import { touchUserActivity } from "./userActivity.ts";
 
 export function getSecretKey(): string {
   if (process.env.AUTH_SECRET) {
@@ -183,6 +184,7 @@ export async function resolveUserFromToken(token: string) {
         String(user.id) === "1" || String(localPayload.userId) === "1"
           ? "admin"
           : user.role || "user";
+      touchUserActivity(localPayload.userId);
       return {
         id: user.id,
         email: user.email,

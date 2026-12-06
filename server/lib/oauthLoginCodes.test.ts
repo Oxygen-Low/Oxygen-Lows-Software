@@ -46,11 +46,10 @@ describe("oauthLoginCodes - Security Mitigation Tests", () => {
   });
 
   describe("consumeOAuthLoginCode - Single-Use Enforcement", () => {
-    it("should consume a valid code and return the user ID", () => {
-      const code = createOAuthLoginCode("user789");
-      const userId = consumeOAuthLoginCode(code);
-      
-      expect(userId).toBe("user789");
+    it("should consume a valid code and return the user ID and sign-in method", () => {
+      const code = createOAuthLoginCode("user789", "google");
+
+      expect(consumeOAuthLoginCode(code)).toEqual({ userId: "user789", method: "google" });
     });
 
     it("should reject reuse of the same code (single-use enforcement)", () => {
@@ -58,7 +57,7 @@ describe("oauthLoginCodes - Security Mitigation Tests", () => {
       
       // First consumption should succeed
       const userId1 = consumeOAuthLoginCode(code);
-      expect(userId1).toBe("user999");
+      expect(userId1?.userId).toBe("user999");
       
       // Second consumption should fail (code already consumed)
       const userId2 = consumeOAuthLoginCode(code);
@@ -103,7 +102,7 @@ describe("oauthLoginCodes - Security Mitigation Tests", () => {
       vi.advanceTimersByTime(59 * 1000);
       
       const userId = consumeOAuthLoginCode(code);
-      expect(userId).toBe("user_valid");
+      expect(userId?.userId).toBe("user_valid");
     });
 
     it("should reject a code at exactly the expiration boundary", () => {
@@ -127,8 +126,8 @@ describe("oauthLoginCodes - Security Mitigation Tests", () => {
       const userId1 = consumeOAuthLoginCode(code1);
       const userId2 = consumeOAuthLoginCode(code2);
       
-      expect(userId1).toBe("user_a");
-      expect(userId2).toBe("user_b");
+      expect(userId1?.userId).toBe("user_a");
+      expect(userId2?.userId).toBe("user_b");
     });
 
     it("should prevent code guessing through brute force (high entropy)", () => {
@@ -163,7 +162,7 @@ describe("oauthLoginCodes - Security Mitigation Tests", () => {
       // All codes should be consumable with correct user IDs
       for (let i = 0; i < 50; i++) {
         const userId = consumeOAuthLoginCode(codes[i]);
-        expect(userId).toBe(`concurrent_user_${i}`);
+        expect(userId?.userId).toBe(`concurrent_user_${i}`);
       }
     });
   });
@@ -183,7 +182,7 @@ describe("oauthLoginCodes - Security Mitigation Tests", () => {
       
       // The new code should still work
       const userId = consumeOAuthLoginCode(newCode);
-      expect(userId).toBe("user_new");
+      expect(userId?.userId).toBe("user_new");
     });
 
     it("should enforce maximum pending codes limit", () => {
@@ -210,7 +209,7 @@ describe("oauthLoginCodes - Security Mitigation Tests", () => {
       // Verify the code works immediately
       vi.advanceTimersByTime(0);
       const userId1 = consumeOAuthLoginCode(code);
-      expect(userId1).toBe("oauth_user");
+      expect(userId1?.userId).toBe("oauth_user");
       
       // Create another code and verify it expires
       const code2 = createOAuthLoginCode("oauth_user_2");
@@ -229,7 +228,7 @@ describe("oauthLoginCodes - Security Mitigation Tests", () => {
       
       // Legitimate client exchanges the code first
       const legitimateUserId = consumeOAuthLoginCode(code);
-      expect(legitimateUserId).toBe(userId);
+      expect(legitimateUserId?.userId).toBe(userId);
       
       // Attacker tries to replay the intercepted code
       const attackerUserId = consumeOAuthLoginCode(interceptedCode);
@@ -264,7 +263,7 @@ describe("oauthLoginCodes - Security Mitigation Tests", () => {
       
       // The code should be consumable
       const userId = consumeOAuthLoginCode(code);
-      expect(userId).toBe("user_hash");
+      expect(userId?.userId).toBe("user_hash");
       
       // A slightly modified code should not work
       const modifiedCode = code.slice(0, -1) + "X";
@@ -277,8 +276,8 @@ describe("oauthLoginCodes - Security Mitigation Tests", () => {
       const code2 = createOAuthLoginCode("user_timing_2");
       
       // Both valid codes should succeed
-      expect(consumeOAuthLoginCode(code1)).toBe("user_timing_1");
-      expect(consumeOAuthLoginCode(code2)).toBe("user_timing_2");
+      expect(consumeOAuthLoginCode(code1)?.userId).toBe("user_timing_1");
+      expect(consumeOAuthLoginCode(code2)?.userId).toBe("user_timing_2");
       
       // Invalid codes should fail consistently
       expect(consumeOAuthLoginCode("invalid_code_aaaaaaaaaaaaaaaa")).toBeNull();

@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach } from "vitest";
 import { Hono } from "hono";
 import { authRouter } from "./auth.ts";
 import { clearAllQuickSignInSessions } from "../lib/quickSignIn.ts";
+import { getUserActivity } from "../lib/userActivity.ts";
 
 const app = new Hono();
 app.route("/api/auth", authRouter);
@@ -80,6 +81,7 @@ describe("Quick Sign In API", () => {
     expect(approveRes.status).toBe(200);
     const approveData = await approveRes.json();
     expect(approveData.success).toBe(true);
+    expect(getUserActivity(regData.user.id).login_count).toBe(1);
 
     // 6. Unauthenticated device polls again and receives authenticated session & token
     const pollApprovedRes = await app.request(
@@ -91,6 +93,8 @@ describe("Quick Sign In API", () => {
     expect(pollApprovedData.token).toBeDefined();
     expect(pollApprovedData.token.startsWith("ol_")).toBe(true);
     expect(pollApprovedData.user.email).toBe(userEmail);
+    await app.request(`/api/auth/quick-sign-in/poll?sessionId=${createData.sessionId}`);
+    expect(getUserActivity(regData.user.id)).toMatchObject({ login_count: 2, last_login_method: "quick-sign-in" });
   });
 
   it("should handle rejection of a quick sign-in code", async () => {
