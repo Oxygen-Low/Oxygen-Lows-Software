@@ -77,10 +77,9 @@ export default function UserProfile() {
         .eq("username", username)
         .single();
 
-      if (profileError) {
-        if (profileError.code === "PGRST116") {
-          setError(t("userProfile.userNotFound", undefined, "User not found"));
-        } else {
+      if (profileError || !profileData) {
+        setProfile(null);
+        if (profileError && profileError.code !== "PGRST116") {
           setError(profileError.message);
         }
         return;

@@ -4,6 +4,7 @@ import { render, screen, waitFor, cleanup } from "@testing-library/react";
 import { MemoryRouter, Routes, Route } from "react-router-dom";
 import UserProfile from "./UserProfile";
 import { useAuth } from "@/hooks/useAuth";
+import { supabase } from "@/lib/db";
 
 let mockProfileData: any = {
   user_id: "user-123",
@@ -105,6 +106,22 @@ describe("UserProfile Component", () => {
       );
       expect(flagImg).not.toBeNull();
     });
+  });
+
+  it("shows User not found when the profile query returns no row and no error", async () => {
+    mockProfileData = null;
+
+    render(
+      <MemoryRouter initialEntries={["/users/missing"]}>
+        <Routes>
+          <Route path="/users/:username" element={<UserProfile />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findByText("User not found")).toBeDefined();
+    expect(supabase.from).toHaveBeenCalledTimes(1);
+    expect(supabase.from).toHaveBeenCalledWith("profiles");
   });
 
   it("renders user profile with additional cosmetic languages and flags", async () => {
