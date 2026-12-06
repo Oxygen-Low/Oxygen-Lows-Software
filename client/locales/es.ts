@@ -690,6 +690,19 @@ export const es = {
     webmasterTitle: "Webmaster",
     webmasterDesc:
       "EnvÃ­a sitios web y mapas del sitio para ser rastreados e indexados.",
+    webmasterDomainsTitle: "Dominios",
+    webmasterMyDomains: "Mis dominios",
+    webmasterAllDomains: "Todos los dominios",
+    webmasterMyDomainsDesc:
+      "Dominios de tu cuenta. Verifica registros DNS, inicia rastreos y revisa las páginas indexadas.",
+    webmasterAllDomainsDesc:
+      "Todos los dominios almacenados en este servidor, incluidos los enviados por otros usuarios.",
+    webmasterNoOwnedDomains: "Todavía no has añadido ningún dominio",
+    webmasterNoOwnedDomainsDesc:
+      "Usa el formulario de arriba o el botón Añadir dominio para registrar uno.",
+    webmasterNoDomains: "Todavía no hay dominios almacenados",
+    webmasterNoDomainsDesc:
+      "Los dominios enviados por cualquier usuario aparecerán aquí.",
     modelsTitle: "Modelos",
     modelsDesc:
       "Añade proveedores de IA, conecta modelos locales y gestiona claves API cifradas.",

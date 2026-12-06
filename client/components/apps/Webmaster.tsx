@@ -38,9 +38,12 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Badge } from "@/components/ui/badge";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useAuth } from "@/hooks/useAuth";
 import { useTranslation } from "@/contexts/LanguageContext";
 import { toast } from "sonner";
+
+type SiteScope = "mine" | "all";
 
 interface SiteLog {
   timestamp: string;
@@ -97,6 +100,13 @@ export function WebmasterApp() {
   const [sites, setSites] = useState<WebmasterSite[]>([]);
   const [stats, setStats] = useState<WebmasterStats | null>(null);
   const [loading, setLoading] = useState(true);
+
+  // Admin view: switch between domains owned by this account and every stored domain.
+  const [siteScope, setSiteScope] = useState<SiteScope>("mine");
+  const ownedSites = user?.id
+    ? sites.filter((site) => String(site.userId) === String(user.id))
+    : sites;
+  const visibleSites = isAdmin && siteScope === "all" ? sites : ownedSites;
 
   // User submission form state
   const [urlInput, setUrlInput] = useState("");
@@ -572,28 +582,72 @@ export function WebmasterApp() {
           {/* Sites List */}
           <Card className="border-border bg-card shadow-sm">
             <CardHeader className="p-5 pb-3">
-              <CardTitle className="text-lg flex items-center gap-2">
-                <Globe className="w-5 h-5 text-cyan-500" />
-                Your Websites
-              </CardTitle>
-              <CardDescription className="text-xs">
-                Manage your domains, verify DNS records, and track crawler status.
-              </CardDescription>
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                <div className="space-y-1">
+                  <CardTitle className="text-lg flex items-center gap-2">
+                    <Globe className="w-5 h-5 text-cyan-500" />
+                    {isAdmin ? t("apps.webmasterDomainsTitle") : "Your Websites"}
+                  </CardTitle>
+                  <CardDescription className="text-xs">
+                    {isAdmin
+                      ? siteScope === "all"
+                        ? t("apps.webmasterAllDomainsDesc")
+                        : t("apps.webmasterMyDomainsDesc")
+                      : "Manage your domains, verify DNS records, and track crawler status."}
+                  </CardDescription>
+                </div>
+                {isAdmin && (
+                  <Tabs
+                    value={siteScope}
+                    onValueChange={(value) => setSiteScope(value as SiteScope)}
+                    className="shrink-0"
+                  >
+                    <TabsList className="h-8">
+                      <TabsTrigger value="mine" className="text-xs gap-1.5 px-2.5 py-1">
+                        <Globe className="w-3.5 h-3.5" />
+                        {t("apps.webmasterMyDomains")}
+                        <Badge variant="secondary" className="h-4 px-1.5 text-[10px]">
+                          {ownedSites.length}
+                        </Badge>
+                      </TabsTrigger>
+                      <TabsTrigger value="all" className="text-xs gap-1.5 px-2.5 py-1">
+                        <Layers className="w-3.5 h-3.5" />
+                        {t("apps.webmasterAllDomains")}
+                        <Badge variant="secondary" className="h-4 px-1.5 text-[10px]">
+                          {sites.length}
+                        </Badge>
+                      </TabsTrigger>
+                    </TabsList>
+                  </Tabs>
+                )}
+              </div>
             </CardHeader>
             <CardContent className="p-5 pt-0">
               {loading && sites.length === 0 ? (
                 <div className="py-12 flex justify-center items-center text-muted-foreground">
                   <RotateCw className="w-6 h-6 animate-spin text-cyan-500" />
                 </div>
-              ) : sites.length === 0 ? (
+              ) : visibleSites.length === 0 ? (
                 <div className="text-center py-12 text-muted-foreground space-y-2">
                   <Globe className="w-10 h-10 mx-auto text-muted-foreground/50" />
-                  <p className="text-sm font-medium">No websites submitted yet</p>
-                  <p className="text-xs">Use the submission form above to add your first website.</p>
+                  <p className="text-sm font-medium">
+                    {isAdmin
+                      ? siteScope === "all"
+                        ? t("apps.webmasterNoDomains")
+                        : t("apps.webmasterNoOwnedDomains")
+                      : "No websites submitted yet"}
+                  </p>
+                  <p className="text-xs">
+                    {isAdmin
+                      ? siteScope === "all"
+                        ? t("apps.webmasterNoDomainsDesc")
+                        : t("apps.webmasterNoOwnedDomainsDesc")
+                      : "Use the submission form above to add your first website."}
+                  </p>
                 </div>
               ) : (
                 <div className="divide-y divide-border border rounded-lg overflow-hidden">
-                  {sites.map((site) => {
+                  {visibleSites.map((site) => {
                     const isUnverified = !site.verified;
                     return (
                       <div

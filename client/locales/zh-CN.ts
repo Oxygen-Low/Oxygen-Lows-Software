@@ -659,6 +659,18 @@ export const zhCN = {
     webmasterTitle: "ç½‘ç«™ç®¡ç†å‘˜",
     webmasterDesc:
       "æäº¤ç½‘ç«™ä¸Žç½‘ç«™åœ°å›¾ä»¥è¿›è¡Œçˆ¬å–å’Œç´¢å¼•ã€‚",
+    webmasterDomainsTitle: "域名",
+    webmasterMyDomains: "我的域名",
+    webmasterAllDomains: "所有域名",
+    webmasterMyDomainsDesc:
+      "你的账户拥有的域名。验证 DNS 记录、触发抓取并查看已索引的页面。",
+    webmasterAllDomainsDesc:
+      "此服务器上存储的所有域名，包括其他用户提交的域名。",
+    webmasterNoOwnedDomains: "你还没有添加任何域名",
+    webmasterNoOwnedDomainsDesc:
+      "使用上方的提交表单或“添加域名”按钮进行注册。",
+    webmasterNoDomains: "尚未存储任何域名",
+    webmasterNoDomainsDesc: "任何用户提交的域名都会显示在这里。",
     modelsTitle: "æ¨¡åž‹",
     modelsDesc:
       "添加 AI 提供商、追加本地模型并管理加密的 API 密鑰。",

@@ -650,6 +650,19 @@ export const en = {
     webmasterTitle: "Webmaster",
     webmasterDesc:
       "Submit websites and sitemaps to be crawled and indexed.",
+    webmasterDomainsTitle: "Domains",
+    webmasterMyDomains: "My Domains",
+    webmasterAllDomains: "All Domains",
+    webmasterMyDomainsDesc:
+      "Domains owned by your account. Verify DNS records, trigger crawls, and review indexed pages.",
+    webmasterAllDomainsDesc:
+      "All domains stored on this server, including domains submitted by other users.",
+    webmasterNoOwnedDomains: "You haven't added any domains yet",
+    webmasterNoOwnedDomainsDesc:
+      "Use the submission form above or the Add Domain button to register one.",
+    webmasterNoDomains: "No domains stored yet",
+    webmasterNoDomainsDesc:
+      "Domains submitted by any user will appear here.",
     modelsTitle: "Models",
     modelsDesc:
       "Add AI providers, connect local models, and manage encrypted API keys.",

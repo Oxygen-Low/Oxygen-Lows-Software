@@ -683,6 +683,19 @@ export const ko = {
     webmasterTitle: "ì›¹ë§ˆìŠ¤í„°",
     webmasterDesc:
       "í¬ë¡¤ë§í•˜ê³  ìƒ‰ì¸í™”í•  ì›¹ì‚¬ì´íŠ¸ ë° ì‚¬ì´íŠ¸ë§µì„ ì œì¶œí•˜ì„¸ìš”.",
+    webmasterDomainsTitle: "도메인",
+    webmasterMyDomains: "내 도메인",
+    webmasterAllDomains: "모든 도메인",
+    webmasterMyDomainsDesc:
+      "내 계정이 소유한 도메인입니다. DNS 레코드를 확인하고 크롤링을 실행하며 색인된 페이지를 검토하세요.",
+    webmasterAllDomainsDesc:
+      "다른 사용자가 제출한 도메인을 포함해 이 서버에 저장된 모든 도메인입니다.",
+    webmasterNoOwnedDomains: "아직 추가한 도메인이 없습니다",
+    webmasterNoOwnedDomainsDesc:
+      "위의 제출 양식이나 '도메인 추가' 버튼으로 등록하세요.",
+    webmasterNoDomains: "저장된 도메인이 없습니다",
+    webmasterNoDomainsDesc:
+      "사용자가 제출한 도메인이 여기에 표시됩니다.",
     modelsTitle: "ëª¨ë¸",
     modelsDesc:
       "AI 제공업체를 추가하고, 로컈 모델에 연결하며, 암호화된 API 키를 관리하세요.",

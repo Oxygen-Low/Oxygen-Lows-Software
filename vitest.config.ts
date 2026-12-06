@@ -1,6 +1,7 @@
 import { defineConfig } from "vitest/config";
 import react from "@vitejs/plugin-react";
 import path from "node:path";
+import os from "node:os";
 
 export default defineConfig({
   plugins: [react()],
@@ -15,6 +16,14 @@ export default defineConfig({
     css: false,
     pool: "threads",
     isolate: true,
+    env: {
+      // Keep crawler/webmaster tests away from the real Data/ directory.
+      OXYLOW_CRAWLER_DATA_DIR: path.join(
+        os.tmpdir(),
+        "oxylow-crawler-tests",
+        String(process.pid),
+      ),
+    },
     exclude: [
       "**/node_modules/**",
       "**/dist/**",

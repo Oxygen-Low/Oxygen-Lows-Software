@@ -687,6 +687,19 @@ export const ja = {
     webmasterTitle: "ã‚¦ã‚§ãƒ–ãƒžã‚¹ã‚¿ãƒ¼",
     webmasterDesc:
       "ã‚¯ãƒ­ãƒ¼ãƒ«ãŠã‚ˆã³ã‚¤ãƒ³ãƒ‡ãƒƒã‚¯ã‚¹ç™»éŒ²ã™ã‚‹ã‚¦ã‚§ãƒ–ã‚µã‚¤ãƒˆã¨ã‚µã‚¤ãƒˆãƒžãƒƒãƒ—ã‚’é€ä¿¡ã—ã¾ã™ã€‚",
+    webmasterDomainsTitle: "ドメイン",
+    webmasterMyDomains: "マイドメイン",
+    webmasterAllDomains: "すべてのドメイン",
+    webmasterMyDomainsDesc:
+      "あなたのアカウントが所有するドメインです。DNS レコードの確認、クロールの実行、インデックス済みページの確認ができます。",
+    webmasterAllDomainsDesc:
+      "他のユーザーが送信したドメインを含む、このサーバーに保存されているすべてのドメインです。",
+    webmasterNoOwnedDomains: "まだドメインを追加していません",
+    webmasterNoOwnedDomainsDesc:
+      "上の送信フォームまたは「ドメインを追加」ボタンから登録してください。",
+    webmasterNoDomains: "保存されているドメインはまだありません",
+    webmasterNoDomainsDesc:
+      "ユーザーが送信したドメインがここに表示されます。",
     modelsTitle: "ãƒ¢ãƒ‡ãƒ«",
     modelsDesc:
       "AIプロバイダーを追加し、ローカルモデルに接続して、暗号化されたAPIキーを管理します。",

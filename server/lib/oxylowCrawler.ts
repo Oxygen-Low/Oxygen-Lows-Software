@@ -6,7 +6,11 @@ import { lookup, resolveTxt } from "node:dns/promises";
 import { isPrivateIP, assertPublicHostname } from "./safeAiUrl.ts";
 import { removeHtmlElementBlocks, stripHtmlTags } from "./htmlText.ts";
 
-export const DATA_DIR = path.join(process.cwd(), "Data");
+// Tests set OXYLOW_CRAWLER_DATA_DIR so crawler/site data never touches the real Data directory.
+const crawlerDataDirOverride = process.env.OXYLOW_CRAWLER_DATA_DIR?.trim();
+export const DATA_DIR = crawlerDataDirOverride
+  ? path.resolve(crawlerDataDirOverride)
+  : path.join(process.cwd(), "Data");
 export const SITES_FILE = path.join(DATA_DIR, "webmaster_sites.json");
 export const INDEX_FILE = path.join(DATA_DIR, "oxylow_index.json");
 
