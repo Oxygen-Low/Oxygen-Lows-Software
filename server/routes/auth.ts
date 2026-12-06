@@ -23,6 +23,7 @@ import {
 } from "../lib/auth.ts";
 import {
   createQuickSignInSession,
+  QuickSignInCapacityError,
   getQuickSignInById,
   getQuickSignInByCode,
   approveQuickSignInSession,
@@ -49,6 +50,7 @@ import {
   type StoredPasskey,
 } from "../lib/passkeys.ts";
 import { rateLimiter } from "../lib/rateLimiter.ts";
+import { getClientIp } from "../lib/clientIp.ts";
 import {
   createOAuthLoginCode,
   consumeOAuthLoginCode,
@@ -1111,11 +1113,9 @@ authRouter.post(
  */
 authRouter.post("/quick-sign-in/create", quickSignInLimiter, async (c) => {
   try {
-    const rawIp =
-      c.req.header("x-forwarded-for") ||
-      c.req.header("x-real-ip") ||
-      "127.0.0.1";
-    const ip = rawIp.split(",")[0].trim();
+    // SECURITY: use the validated, trust-boundary-aware client IP rather than
+    // raw caller-controlled forwarding headers.
+    const ip = getClientIp(c);
     const userAgent = c.req.header("user-agent") || "Unknown Device";
 
     const session = createQuickSignInSession({ ip, userAgent });
@@ -1125,10 +1125,15 @@ authRouter.post("/quick-sign-in/create", quickSignInLimiter, async (c) => {
       expiresAt: session.expiresAt,
     });
   } catch (err: any) {
-    return c.json(
-      { error: err.message || "Failed to create quick sign-in session" },
-      500,
-    );
+    if (err instanceof QuickSignInCapacityError) {
+      c.header("Retry-After", "60");
+      return c.json(
+        { error: "Quick sign-in is temporarily unavailable. Please try again later." },
+        503,
+      );
+    }
+    console.error("Failed to create quick sign-in session:", err);
+    return c.json({ error: "Failed to create quick sign-in session" }, 500);
   }
 });
 
