@@ -475,7 +475,6 @@ export function initUserFolder(
   ensureDir(path.join(userDir, "public_assets"));
   ensureDir(path.join(userDir, "vpn"));
   ensureDir(path.join(userDir, "support"));
-  ensureDir(path.join(userDir, "services"));
   ensureDir(path.join(userDir, "friends"));
   ensureDir(path.join(userDir, "defender"));
   ensureDir(path.join(userDir, "models"));
@@ -563,7 +562,6 @@ export function initUserFolder(
   writeJsonFile(path.join(userDir, "encrypted_api", "grants.json"), []);
   writeJsonFile(path.join(userDir, "support", "tickets.json"), []);
   writeJsonFile(path.join(userDir, "support", "messages.json"), []);
-  writeJsonFile(path.join(userDir, "services", "requests.json"), []);
   writeJsonFile(path.join(userDir, "friends", "follows.json"), []);
   writeJsonFile(path.join(userDir, "friends", "blocks.json"), []);
   writeJsonFile(path.join(userDir, "public_assets", "assets.json"), []);
@@ -755,12 +753,7 @@ export function getUserByOAuthProvider(
 export function linkUserOAuth(
   userId: string | number,
   provider: string,
-  data: {
-    id: string;
-    email: string;
-    login?: string;
-    html_url?: string;
-  },
+  data: { id: string; email: string },
 ) {
   const existing = getUserByOAuthProvider(provider, data.id);
   if (existing && String(existing.id) !== String(userId)) {
@@ -775,17 +768,10 @@ export function linkUserOAuth(
   if (!user.oauth) {
     user.oauth = {};
   }
-  const existingLink = user.oauth[provider];
-  const sameAccount =
-    existingLink && String(existingLink.id) === String(data.id);
   user.oauth[provider] = {
-    ...(sameAccount ? existingLink : {}),
     id: data.id,
-    email: data.email || (sameAccount ? existingLink.email : ""),
-    ...(data.login ? { login: data.login } : {}),
-    ...(data.html_url ? { html_url: data.html_url } : {}),
-    linked_at:
-      (sameAccount && existingLink.linked_at) || new Date().toISOString(),
+    email: data.email,
+    linked_at: new Date().toISOString(),
   };
   user.updated_at = new Date().toISOString();
   writeJsonFile(userPath, user);
@@ -831,21 +817,13 @@ export function getUserOAuthStatus(userId: string | number) {
   }
   const result: Record<
     string,
-    {
-      linked: boolean;
-      email?: string;
-      login?: string;
-      html_url?: string;
-      linked_at?: string;
-    }
+    { linked: boolean; email?: string; linked_at?: string }
   > = {};
   for (const [provider, info] of Object.entries<any>(user.oauth)) {
     if (info && info.id) {
       result[provider] = {
         linked: true,
         email: info.email,
-        login: info.login,
-        html_url: info.html_url,
         linked_at: info.linked_at,
       };
     }
@@ -972,9 +950,6 @@ export function getTableFilePath(
         break;
       case "support_messages":
         filePath = path.join(userDir, "support", "messages.json");
-        break;
-      case "service_requests":
-        filePath = path.join(userDir, "services", "requests.json");
         break;
       case "follows":
         filePath = path.join(userDir, "friends", "follows.json");

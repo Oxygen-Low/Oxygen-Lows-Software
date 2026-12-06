@@ -1,5 +1,5 @@
 import { useNavigate, Link } from "react-router-dom";
-import { LifeBuoy, ScanLine, ShieldCheck, ClipboardList, Bell, ShieldBan, Users } from "lucide-react";
+import { LifeBuoy, ShieldCheck, ClipboardList, Bell, ShieldBan, Users } from "lucide-react";
 import { Layout } from "@/components/Layout";
 import { useTranslation } from "@/contexts/LanguageContext";
 import { usePageTitle } from "@/hooks/usePageTitle";
@@ -65,17 +65,6 @@ export default function AdminPanel() {
       icon: LifeBuoy,
       href: "/admin/support",
       color: "text-blue-500",
-    },
-    {
-      title: t("admin.servicesTitle", undefined, "Service Requests"),
-      description: t(
-        "admin.servicesDesc",
-        undefined,
-        "Review security service requests and update their status.",
-      ),
-      icon: ScanLine,
-      href: "/admin/services",
-      color: "text-emerald-500",
     },
     {
       title: t("admin.verificationTitle", undefined, "Asset Verification"),

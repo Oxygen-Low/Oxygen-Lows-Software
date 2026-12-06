@@ -1021,8 +1021,6 @@ authRouter.get("/oauth/github/callback", async (c) => {
       linkUserOAuth(targetUserId, "github", {
         id: githubId,
         email: githubEmail,
-        login: githubUser.login ? String(githubUser.login) : undefined,
-        html_url: githubUser.html_url ? String(githubUser.html_url) : undefined,
       });
 
       return c.redirect(`${securityBase}?oauth=linked&provider=github`);
@@ -1033,19 +1031,6 @@ authRouter.get("/oauth/github/callback", async (c) => {
       if (!linkedUser) {
         return c.redirect(`${authBase}?error=oauth_not_linked&provider=github`);
       }
-
-      // Backfill the public GitHub profile fields (login/html_url) for links
-      // created before those fields were stored. No access token is persisted.
-      try {
-        linkUserOAuth(linkedUser.id, "github", {
-          id: githubId,
-          email: githubEmail,
-          login: githubUser.login ? String(githubUser.login) : undefined,
-          html_url: githubUser.html_url
-            ? String(githubUser.html_url)
-            : undefined,
-        });
-      } catch {}
 
       const loginCode = createOAuthLoginCode(linkedUser.id, "github");
       const safeReturnTo = getSafeReturnTo(state.returnTo);
