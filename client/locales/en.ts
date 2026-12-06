@@ -190,6 +190,8 @@ export const en = {
     fillArea: "Fill Area",
     languageUpdated: "Language updated",
     profileSaved: "Profile saved successfully",
+    profileSaveFailed: "Could not save profile changes.",
+    usernameTaken: "This username is already taken.",
     invalidFileName: "Invalid file name",
     changePassword: "Change Password",
     additionalLanguages: "Additional Languages",

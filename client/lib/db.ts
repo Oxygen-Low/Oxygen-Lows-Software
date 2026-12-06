@@ -238,9 +238,11 @@ export class LocalQueryBuilder implements PromiseLike<any> {
 
       const json = await res.json();
       if (!res.ok || json.error) {
+        const error = new Error(json.error || `HTTP error ${res.status}`);
+        if (typeof json.code === "string") Object.assign(error, { code: json.code });
         return {
           data: null,
-          error: new Error(json.error || `HTTP error ${res.status}`),
+          error,
           count: null,
         };
       }

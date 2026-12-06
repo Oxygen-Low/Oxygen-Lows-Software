@@ -231,6 +231,8 @@ export const es = {
     fillArea: "Llenar Ã¡rea",
     languageUpdated: "Idioma actualizado",
     profileSaved: "Perfil guardado con Ã©xito",
+    profileSaveFailed: "No se pudieron guardar los cambios del perfil.",
+    usernameTaken: "Este nombre de usuario ya está en uso.",
     invalidFileName: "Nombre de archivo no vÃ¡lido",
     changePassword: "Cambiar contraseÃ±a",
     additionalLanguages: "Idiomas adicionales",

@@ -32,7 +32,13 @@ import {
 import { Switch } from "@/components/ui/switch";
 import { initiatePollinationsOAuth } from "@/services/pollinationsAuth";
 import { useToast } from "@/hooks/use-toast";
-import { db, supabase } from "@/lib/db";
+import {
+  db,
+  getAuthenticatedClient,
+  notifyAuthListeners,
+  supabase,
+} from "@/lib/db";
+import { getLocalSession, setLocalSession } from "@/lib/localSession";
 import { storage } from "@/lib/storage";
 import { cn } from "@/lib/utils";
 import Cropper, { Area } from "react-easy-crop";
@@ -149,6 +155,7 @@ export default function Account() {
   const [usernameInput, setUsernameInput] = useState("");
   const [displayNameInput, setDisplayNameInput] = useState("");
   const [bioInput, setBioInput] = useState("");
+  const [savingProfile, setSavingProfile] = useState(false);
   const [additionalLanguages, setAdditionalLanguages] = useState<string[]>([]);
   const [selectedAddLanguage, setSelectedAddLanguage] = useState<string>("");
 
@@ -519,23 +526,74 @@ export default function Account() {
   };
 
   const handleSaveProfile = async () => {
+    if (!session || savingProfile) return;
+    setSavingProfile(true);
     try {
-      const { error } = await supabase.from("profiles").upsert({
-        user_id: session?.user?.id,
-        username: usernameInput,
-        display_name: displayNameInput,
-        bio: bioInput,
-        language: language,
-        additional_languages: additionalLanguages,
-      });
-      if (error) throw error;
+      const { data, error } = await getAuthenticatedClient(session.access_token)
+        .from("profiles")
+        .upsert({
+          user_id: session.user.id,
+          ...(usernameInput !== (profile?.username ?? "") && {
+            username: usernameInput,
+          }),
+          display_name: displayNameInput,
+          bio: bioInput,
+          language,
+          additional_languages: additionalLanguages,
+        });
+      if (error || !data) throw error ?? new Error();
+      setProfile(data);
+      setUsernameInput((input) =>
+        input === usernameInput ? data.username : input,
+      );
+
+      const currentSession = getLocalSession();
+      if (
+        currentSession?.access_token === session.access_token &&
+        currentSession.user.username !== data.username
+      ) {
+        const updatedSession = {
+          ...currentSession,
+          user: {
+            ...currentSession.user,
+            username: data.username,
+            user_metadata: {
+              ...currentSession.user.user_metadata,
+              username: data.username,
+              full_name: data.username,
+            },
+          },
+        };
+        setLocalSession(updatedSession);
+        notifyAuthListeners("USER_UPDATED", updatedSession);
+      }
       toast({ title: t("common.success", undefined, "Success") });
     } catch (e: any) {
+      let description = t(
+        "account.profileSaveFailed",
+        undefined,
+        "Could not save profile changes.",
+      );
+      if (e?.code === "username_length") {
+        description = t(
+          "auth.usernameLength",
+          undefined,
+          "Username must be at least 3 characters long",
+        );
+      } else if (e?.code === "username_taken") {
+        description = t(
+          "account.usernameTaken",
+          undefined,
+          "This username is already taken.",
+        );
+      }
       toast({
         title: t("common.error", undefined, "Error"),
-        description: e.message,
+        description,
         variant: "destructive",
       });
+    } finally {
+      setSavingProfile(false);
     }
   };
 
@@ -844,7 +902,11 @@ export default function Account() {
                     className="w-full min-h-[100px] bg-slate-950 border-slate-800 rounded-lg p-3 text-sm text-white focus:outline-none focus:border-cyan-500 transition"
                   />
                 </div>
-                <Button onClick={handleSaveProfile} className="bg-cyan-600">
+                <Button
+                  onClick={handleSaveProfile}
+                  disabled={savingProfile}
+                  className="bg-cyan-600"
+                >
                   {t("account.saveChanges", undefined, "Save Changes")}
                 </Button>
               </CardContent>

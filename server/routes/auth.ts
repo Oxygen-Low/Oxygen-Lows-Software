@@ -207,6 +207,9 @@ authRouter.post("/register", async (c) => {
     }
 
     const userId = getNextUserId();
+    if (userId !== "1" && cleanUsername.toLowerCase() === "oxygenlow") {
+      return c.json({ error: "Username is already taken" }, 400);
+    }
     const authSalt = generateSalt();
     const authVerifier = hashAuthVerifier(tokenInput, authSalt);
     const role = String(userId) === "1" ? "admin" : "user";

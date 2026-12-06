@@ -176,6 +176,49 @@ describe("Account Component", () => {
     expect(screen.getByText("No additional languages added.")).toBeDefined();
   });
 
+  it("shows the saved username immediately", async () => {
+    const { getAuthenticatedClient, supabase } = await import("@/lib/db");
+    const profile = {
+      user_id: "u",
+      username: "oldname",
+      display_name: "Test User",
+    };
+    const upsert = vi.fn().mockResolvedValue({
+      data: { ...profile, username: "newname" },
+      error: null,
+    });
+    vi.mocked(getAuthenticatedClient).mockReturnValueOnce({
+      from: () => ({ upsert }),
+    } as any);
+    const originalFrom = vi.mocked(supabase.from).getMockImplementation()!;
+    vi.mocked(supabase.from).mockImplementation((table) => {
+      const builder = originalFrom(table);
+      if (table === "profiles") {
+        vi.mocked(builder.single).mockResolvedValue({
+          data: profile,
+          error: null,
+          count: null,
+        });
+      }
+      return builder;
+    });
+
+    try {
+      renderAccount();
+      await screen.findByText("@oldname");
+      fireEvent.change(screen.getByLabelText("Username"), {
+        target: { value: "newname" },
+      });
+      fireEvent.click(screen.getByRole("button", { name: "Save Changes" }));
+      expect(await screen.findByText("@newname")).toBeDefined();
+      expect(upsert).toHaveBeenCalledWith(
+        expect.objectContaining({ username: "newname" }),
+      );
+    } finally {
+      vi.mocked(supabase.from).mockImplementation(originalFrom);
+    }
+  });
+
   it("renders profile picture with null crop_data without throwing error", async () => {
     const { supabase } = await import("@/lib/db");
     const { storage } = await import("@/lib/storage");

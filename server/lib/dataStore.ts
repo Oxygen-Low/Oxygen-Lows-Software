@@ -711,11 +711,15 @@ export function getUserById(userId: string | number) {
   }
 }
 
-export function getUserByUsernameOrEmail(identifier: string) {
+export function getUserByUsernameOrEmail(
+  identifier: string,
+  excludeUserId?: string,
+) {
   if (!identifier) return null;
   const clean = identifier.trim().toLowerCase();
   const userIds = getAllUserIds();
   for (const id of userIds) {
+    if (id === excludeUserId) continue;
     const user = getUserById(id);
     if (
       user &&
@@ -871,6 +875,9 @@ export function getProfileByUserId(userId: string | number) {
   if (rel.startsWith("..") || path.isAbsolute(rel)) return null;
 
   const data = readJsonFile(target, null);
+  // The account record is authoritative if a rename was interrupted.
+  const username = data && getUserById(userIdStr)?.username;
+  if (username) data.username = username;
   profileCache.set(userIdStr, { data, timestamp: now });
   return data;
 }
@@ -1319,6 +1326,65 @@ function sanitizePreferences(pref: any): any {
   return allRows;
 }
 
+export class ProfileUsernameError extends Error {
+  constructor(
+    readonly code: "username_length" | "username_taken",
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+function saveProfileRow(table: string, userId: string, row: any) {
+  const profilePath = path.join(DATA_DIR, userId, "profile.json");
+  const existing = readJsonFile(profilePath, null);
+  const user = getUserById(userId);
+  let username = user?.username ?? existing?.username;
+  let renamedUser;
+
+  if (
+    table === "profiles" &&
+    Object.prototype.hasOwnProperty.call(row, "username") &&
+    row.username !== username
+  ) {
+    const requested = typeof row.username === "string" ? row.username.trim() : "";
+    if (requested.length < 3) {
+      throw new ProfileUsernameError(
+        "username_length",
+        "Username must be at least 3 characters long",
+      );
+    }
+    const lower = requested.toLowerCase();
+    if (
+      lower === "oxygen-low" ||
+      (lower === "oxygenlow" &&
+        userId !== "1" &&
+        (typeof username !== "string" || lower !== username.toLowerCase())) ||
+      getUserByUsernameOrEmail(requested, userId)
+    ) {
+      throw new ProfileUsernameError("username_taken", "Username is already taken");
+    }
+    username = requested;
+    if (user && requested !== user.username) {
+      renamedUser = { ...user, username, updated_at: row.updated_at };
+    }
+  }
+
+  const updated = { ...existing, ...row, user_id: userId, username };
+  writeJsonFile(profilePath, updated);
+  invalidateProfileCache(userId);
+  if (renamedUser) {
+    try {
+      writeJsonFile(path.join(DATA_DIR, userId, "user.json"), renamedUser);
+    } catch (error) {
+      if (existing) writeJsonFile(profilePath, existing);
+      else fs.unlinkSync(profilePath);
+      throw error;
+    }
+  }
+  return updated;
+}
+
 /**
  * Saves rows for a table and specific userId.
  */
@@ -1340,11 +1406,7 @@ export function saveTableRows(
     return;
   const userIdStr = String(userId);
   if (normTable === "profiles" || normTable === "profile_pictures") {
-    const profilePath = path.join(DATA_DIR, userIdStr, "profile.json");
-    const existing = readJsonFile(profilePath, {});
-    writeJsonFile(profilePath, { ...existing, ...(rows[0] || {}) });
-    invalidateProfileCache(userIdStr);
-    return;
+    return saveProfileRow(normTable, userIdStr, rows[0] || {});
   }
 
   if (normTable === "user_preferences") {
@@ -1637,7 +1699,8 @@ export function insertTable(
       normTable === "user_preferences"
         ? prepared.map((r) => normalizeUserPreferences(r))
         : prepared;
-    saveTableRows(table, userIdStr, rowData);
+    const saved = saveTableRows(table, userIdStr, rowData);
+    if (saved && rowData.length > 0) rowData[0].username = saved.username;
     return Array.isArray(data) ? rowData : rowData[0];
   }
 
@@ -1721,20 +1784,9 @@ export function updateTable(
         normTable === "user_preferences"
           ? normalizeUserPreferences(data || {})
           : data || {};
-      if (normTable === "profiles") {
-        const user = getUserById(userIdStr);
-        if (user && user.username) {
-          patchData.username = user.username;
-        } else if (
-          patchData.username &&
-          patchData.username.toLowerCase() === "oxygen-low"
-        ) {
-          delete patchData.username;
-        }
-      }
       const updated = { ...existing, ...patchData, updated_at: now };
-      saveTableRows(table, userIdStr, [updated]);
-      return [updated];
+      const saved = saveTableRows(table, userIdStr, [updated]);
+      return [saved ?? updated];
     }
 
     const existing = getTableRows(table, userIdStr);
@@ -1808,20 +1860,9 @@ export function upsertTable(
       normTable === "user_preferences"
         ? normalizeUserPreferences(items[0] || {})
         : items[0] || {};
-    if (normTable === "profiles") {
-      const user = getUserById(userIdStr);
-      if (user && user.username) {
-        patchData.username = user.username;
-      } else if (
-        patchData.username &&
-        patchData.username.toLowerCase() === "oxygen-low"
-      ) {
-        delete patchData.username;
-      }
-    }
     const updated = { ...existing, ...patchData, updated_at: now };
-    saveTableRows(table, userIdStr, [updated]);
-    return Array.isArray(data) ? [updated] : updated;
+    const saved = saveTableRows(table, userIdStr, [updated]) ?? updated;
+    return Array.isArray(data) ? [saved] : saved;
   }
 
   const existing = getTableRows(table, userIdStr);

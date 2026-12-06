@@ -5,9 +5,11 @@ import { getUserActivity } from "../lib/userActivity.ts";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { Hono } from "hono";
 import { authRouter, getSafeReturnTo, sanitizeOAuthError } from "./auth.ts";
+import { dataRouter } from "./data.ts";
 
 const app = new Hono();
 app.route("/api/auth", authRouter);
+app.route("/api/data", dataRouter);
 
 describe("authRouter", () => {
   const uniqueSuffix = Date.now().toString().slice(-6);
@@ -96,6 +98,91 @@ describe("authRouter", () => {
       }),
     });
     expect(res.status).toBe(400);
+  });
+
+  it("persists a profile rename across the public profile and sign-in records", async () => {
+    const original = `before_${uniqueSuffix}`;
+    const renamed = `After_${uniqueSuffix}`;
+    const email = `${original}@example.com`;
+    const authToken = "test-client-derived-token";
+    const post = (route: string, body: unknown, token?: string) =>
+      app.request(route, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          ...(token && { Authorization: `Bearer ${token}` }),
+        },
+        body: JSON.stringify(body),
+      });
+
+    const registration = await post("/api/auth/register", {
+      username: original,
+      email,
+      authToken,
+    });
+    expect(registration.status).toBe(200);
+    const { user, token } = await registration.json();
+    const save = (data: object, table = "profiles") =>
+      post("/api/data/upsert", { table, data }, token);
+    const publicProfile = async (username: string) => {
+      const res = await post("/api/data/query", {
+        table: "profiles",
+        single: true,
+        filters: [{ field: "username", operator: "eq", value: username }],
+      });
+      return (await res.json()).data;
+    };
+
+    try {
+      for (const [username, code] of [
+        [` REGUSER_${uniqueSuffix} `, "username_taken"],
+        ["Oxygen-Low", "username_taken"],
+        ["  a ", "username_length"],
+      ]) {
+        const rejected = await save({ username, bio: "discard this" });
+        expect(rejected.status).toBe(400);
+        expect(await rejected.json()).toMatchObject({ code });
+      }
+      expect(await publicProfile(original)).toMatchObject({ bio: "" });
+
+      const saved = await save({ username: ` ${renamed} `, bio: "Updated bio" });
+      expect(saved.status).toBe(200);
+      expect((await saved.json()).data).toMatchObject({
+        username: renamed,
+        bio: "Updated bio",
+      });
+      expect(await publicProfile(original)).toBeNull();
+
+      await save({ show_email: true });
+      await save({ username: original }, "profile_pictures");
+      expect(await publicProfile(renamed)).toMatchObject({
+        username: renamed,
+        user_id: user.id,
+        bio: "Updated bio",
+        show_email: true,
+      });
+
+      const session = await app.request("/api/auth/session", {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      expect((await session.json()).user).toMatchObject({
+        id: user.id,
+        username: renamed,
+      });
+
+      for (const login of [renamed.toLowerCase(), email]) {
+        const res = await post("/api/auth/login", { login, authToken });
+        expect(res.status).toBe(200);
+        expect((await res.json()).user).toMatchObject({
+          id: user.id,
+          username: renamed,
+        });
+      }
+      const oldLogin = await post("/api/auth/login", { login: original, authToken });
+      expect(oldLogin.status).toBe(400);
+    } finally {
+      fs.rmSync(path.join(DATA_DIR, user.id), { recursive: true, force: true });
+    }
   });
 
   it("rejects account takeover through unauthenticated migration", async () => {

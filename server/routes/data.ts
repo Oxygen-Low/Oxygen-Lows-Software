@@ -1,4 +1,4 @@
-import { Hono } from "hono";
+import { Hono, type Context } from "hono";
 import {
   queryTable,
   insertTable,
@@ -6,11 +6,20 @@ import {
   upsertTable,
   deleteTable,
   callRpc,
+  ProfileUsernameError,
 } from "../lib/dataStore.ts";
 import { localAuthMiddleware, resolveUserFromToken } from "../lib/auth.ts";
 import { transformRecordPayload } from "../lib/dataEncryption.ts";
 
 export const dataRouter = new Hono<{ Variables: { dataBody: Record<string, any> } }>();
+
+function mutationError(c: Context, error: unknown, fallback: string) {
+  if (error instanceof ProfileUsernameError) {
+    return c.json({ data: null, error: error.message, code: error.code }, 400);
+  }
+  console.error(fallback, error);
+  return c.json({ data: null, error: fallback }, 500);
+}
 
 // Internal global/auth tables must only be accessed by their dedicated routers.
 const PUBLIC_TABLES = new Set(["profiles", "profile_pictures", "public_assets", "public_characters", "follows", "public_asset_likes", "public_character_likes"]);
@@ -155,8 +164,8 @@ dataRouter.post("/insert", localAuthMiddleware, async (c) => {
       data: transformRecordPayload(userId, table, result, "decrypt"),
       error: null,
     });
-  } catch (err: any) {
-    return c.json({ data: null, error: err.message || "Insert failed" }, 500);
+  } catch (err) {
+    return mutationError(c, err, "Insert failed");
   }
 });
 
@@ -176,8 +185,8 @@ dataRouter.post("/update", localAuthMiddleware, async (c) => {
       data: transformRecordPayload(userId, table, result, "decrypt"),
       error: null,
     });
-  } catch (err: any) {
-    return c.json({ data: null, error: err.message || "Update failed" }, 500);
+  } catch (err) {
+    return mutationError(c, err, "Update failed");
   }
 });
 
@@ -197,8 +206,8 @@ dataRouter.post("/upsert", localAuthMiddleware, async (c) => {
       data: transformRecordPayload(userId, table, result, "decrypt"),
       error: null,
     });
-  } catch (err: any) {
-    return c.json({ data: null, error: err.message || "Upsert failed" }, 500);
+  } catch (err) {
+    return mutationError(c, err, "Upsert failed");
   }
 });
 
