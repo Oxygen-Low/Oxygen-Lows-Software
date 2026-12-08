@@ -11,6 +11,7 @@ import {
   Image as ImageIcon,
   Type,
   Square,
+  Gauge,
   Layers,
   Edit2,
   Check,
@@ -57,6 +58,8 @@ export const LayersPanel: React.FC<LayersPanelProps> = ({
         return <Type className="w-3.5 h-3.5 text-cyan-400 shrink-0" />;
       case "shape":
         return <Square className="w-3.5 h-3.5 text-amber-400 shrink-0" />;
+      case "bar":
+        return <Gauge className="w-3.5 h-3.5 text-emerald-400 shrink-0" />;
     }
   };
 

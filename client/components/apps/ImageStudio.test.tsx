@@ -157,6 +157,7 @@ describe("ImageStudioApp", () => {
     expect(screen.getByText("Uploads")).toBeDefined();
     expect(screen.getByText("Text")).toBeDefined();
     expect(screen.getByText("Shapes")).toBeDefined();
+    expect(screen.getByText("Bars")).toBeDefined();
     expect(screen.getByText("Background")).toBeDefined();
     expect(screen.getByText("Layers")).toBeDefined();
   });
@@ -201,6 +202,41 @@ describe("ImageStudioApp", () => {
     // Check Layers tab
     fireEvent.click(screen.getByText("Layers"));
     expect(screen.getByText("Circle")).toBeDefined();
+  });
+
+  it("allows adding a circular progress bar and shows fillness settings", async () => {
+    render(
+      <BrowserRouter>
+        <ImageStudioApp />
+      </BrowserRouter>,
+    );
+
+    // Switch to Bars tab
+    fireEvent.click(screen.getByText("Bars"));
+    expect(screen.getByText("Circle Bar")).toBeDefined();
+    expect(
+      screen.getByText("Circular outline that drains anticlockwise"),
+    ).toBeDefined();
+
+    // Add a bar and open its settings
+    fireEvent.click(screen.getByText("Circle Bar"));
+    expect(screen.getByText("Bar Settings")).toBeDefined();
+
+    fireEvent.click(screen.getByText("Bar Settings"));
+    expect(screen.getByText("Fillness")).toBeDefined();
+    expect(screen.getAllByText("75%").length).toBeGreaterThan(0);
+    expect(screen.getByText("Show Track")).toBeDefined();
+
+    await waitFor(() => {
+      const saved = JSON.parse(
+        localStorage.getItem("image_studio_active_project") || "{}",
+      );
+      expect(
+        saved.layers?.some(
+          (layer: { type: string }) => layer.type === "bar",
+        ),
+      ).toBe(true);
+    });
   });
 
   it("supports changing canvas background types and colors", () => {

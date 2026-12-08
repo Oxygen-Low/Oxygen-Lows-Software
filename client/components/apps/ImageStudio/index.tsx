@@ -12,6 +12,8 @@ import {
   TextLayer,
   ShapeLayer,
   ShapeType,
+  BarLayer,
+  BarType,
   CanvasBackground,
   DEFAULT_FILTERS,
   LayerAlignment,
@@ -416,6 +418,40 @@ export function ImageStudioApp() {
       strokeColor,
       strokeWidth,
       cornerRadius: 16,
+    };
+
+    setProject((prev) => ({
+      ...prev,
+      layers: [...prev.layers, newLayer],
+      selectedLayerId: newLayer.id,
+    }));
+  };
+
+  // Add Bar layer
+  const handleAddBar = (barType: BarType) => {
+    const width = 320;
+    const height = 320;
+
+    const newLayer: BarLayer = {
+      id: `bar-${Date.now()}`,
+      type: "bar",
+      name: t("imageStudio.circleBar", undefined, "Circle Bar"),
+      barType,
+      x: Math.round((project.width - width) / 2),
+      y: Math.round((project.height - height) / 2),
+      width,
+      height,
+      rotation: 0,
+      opacity: 1,
+      isLocked: false,
+      isVisible: true,
+      fillness: 75,
+      thickness: 24,
+      fillColor: "#22d3ee",
+      trackColor: "#334155",
+      showTrack: true,
+      roundedCaps: true,
+      fillDirection: "clockwise",
     };
 
     setProject((prev) => ({
@@ -886,6 +922,7 @@ export function ImageStudioApp() {
           onAddTextLayer={handleAddTextLayer}
           onAddCustomFont={addCustomFont}
           onAddShape={handleAddShape}
+          onAddBar={handleAddBar}
           onChangeBackground={handleChangeBackground}
           onSelectLayer={handleSelectLayer}
           onToggleVisibility={handleToggleVisibility}

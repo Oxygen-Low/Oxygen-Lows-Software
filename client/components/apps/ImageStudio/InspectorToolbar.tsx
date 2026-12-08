@@ -26,6 +26,7 @@ import {
   Layers,
   LayoutGrid,
   SunMedium,
+  Gauge,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -56,6 +57,7 @@ import {
   ImageLayer,
   TextLayer,
   ShapeLayer,
+  BarLayer,
   DEFAULT_FILTERS,
   SYSTEM_FONTS,
   CustomFont,
@@ -502,10 +504,12 @@ export const InspectorToolbar: React.FC<InspectorToolbarProps> = ({
   const isImage = layer.type === "image";
   const isText = layer.type === "text";
   const isShape = layer.type === "shape";
+  const isBar = layer.type === "bar";
 
   const imgLayer = isImage ? (layer as ImageLayer) : null;
   const textLayer = isText ? (layer as TextLayer) : null;
   const shapeLayer = isShape ? (layer as ShapeLayer) : null;
+  const barLayer = isBar ? (layer as BarLayer) : null;
 
   return (
     <div className="h-12 border-b border-border bg-card/95 backdrop-blur px-3 flex items-center justify-between gap-2 overflow-x-auto text-xs shrink-0 z-20">
@@ -1223,6 +1227,190 @@ export const InspectorToolbar: React.FC<InspectorToolbarProps> = ({
                 </PopoverContent>
               </Popover>
             )}
+          </div>
+        )}
+
+        {/* BAR SPECIFIC CONTROLS */}
+        {isBar && barLayer && (
+          <div className="flex items-center gap-1.5">
+            <Popover>
+              <PopoverTrigger asChild>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="h-8 gap-1.5 text-xs border-border bg-background"
+                >
+                  <Gauge className="w-3.5 h-3.5 text-cyan-400" />
+                  <span>
+                    {t("imageStudio.barSettings", undefined, "Bar Settings")}
+                  </span>
+                  <span className="text-[10px] font-mono text-muted-foreground">
+                    {Math.round(barLayer.fillness)}%
+                  </span>
+                </Button>
+              </PopoverTrigger>
+              <PopoverContent className="w-80 p-3 bg-popover border-border space-y-3">
+                <div className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                  {t("imageStudio.circleBar", undefined, "Circle Bar")}
+                </div>
+
+                {/* Fillness */}
+                <div className="space-y-1">
+                  <div className="flex justify-between text-xs text-muted-foreground">
+                    <span>{t("imageStudio.fillness", undefined, "Fillness")}</span>
+                    <span className="font-mono text-foreground">
+                      {Math.round(barLayer.fillness)}%
+                    </span>
+                  </div>
+                  <Slider
+                    value={[barLayer.fillness]}
+                    min={0}
+                    max={100}
+                    step={1}
+                    onValueChange={([val]) =>
+                      onUpdateLayer(barLayer.id, { fillness: val })
+                    }
+                  />
+                </div>
+
+                {/* Thickness */}
+                <div className="space-y-1">
+                  <div className="flex justify-between text-xs text-muted-foreground">
+                    <span>{t("imageStudio.thickness", undefined, "Thickness")}</span>
+                    <span className="font-mono">{barLayer.thickness}px</span>
+                  </div>
+                  <Slider
+                    value={[barLayer.thickness]}
+                    min={1}
+                    max={80}
+                    step={1}
+                    onValueChange={([val]) =>
+                      onUpdateLayer(barLayer.id, { thickness: val })
+                    }
+                  />
+                </div>
+
+                {/* Colors */}
+                <div className="grid grid-cols-2 gap-2 pt-2 border-t border-border">
+                  <label className="space-y-1">
+                    <span className="block text-[11px] text-muted-foreground">
+                      {t("imageStudio.progressColor", undefined, "Progress Color")}
+                    </span>
+                    <div className="flex items-center gap-1.5">
+                      <input
+                        type="color"
+                        value={barLayer.fillColor}
+                        onChange={(e) =>
+                          onUpdateLayer(barLayer.id, { fillColor: e.target.value })
+                        }
+                        className="w-7 h-7 rounded border border-border cursor-pointer bg-transparent"
+                      />
+                      <Input
+                        value={barLayer.fillColor}
+                        onChange={(e) =>
+                          onUpdateLayer(barLayer.id, { fillColor: e.target.value })
+                        }
+                        className="h-7 text-[11px] font-mono bg-background px-1"
+                      />
+                    </div>
+                  </label>
+                  <label className="space-y-1">
+                    <span className="block text-[11px] text-muted-foreground">
+                      {t("imageStudio.trackColor", undefined, "Track Color")}
+                    </span>
+                    <div className="flex items-center gap-1.5">
+                      <input
+                        type="color"
+                        value={barLayer.trackColor}
+                        onChange={(e) =>
+                          onUpdateLayer(barLayer.id, { trackColor: e.target.value })
+                        }
+                        className="w-7 h-7 rounded border border-border cursor-pointer bg-transparent"
+                      />
+                      <Input
+                        value={barLayer.trackColor}
+                        onChange={(e) =>
+                          onUpdateLayer(barLayer.id, { trackColor: e.target.value })
+                        }
+                        className="h-7 text-[11px] font-mono bg-background px-1"
+                      />
+                    </div>
+                  </label>
+                </div>
+
+                {/* Toggles */}
+                <div className="space-y-1.5 pt-2 border-t border-border">
+                  <label className="flex items-center justify-between text-[11px] text-muted-foreground cursor-pointer">
+                    <span>{t("imageStudio.showTrack", undefined, "Show Track")}</span>
+                    <input
+                      type="checkbox"
+                      checked={barLayer.showTrack}
+                      onChange={(e) =>
+                        onUpdateLayer(barLayer.id, { showTrack: e.target.checked })
+                      }
+                      className="w-4 h-4 accent-primary cursor-pointer"
+                    />
+                  </label>
+                  <label className="flex items-center justify-between text-[11px] text-muted-foreground cursor-pointer">
+                    <span>{t("imageStudio.roundedCaps", undefined, "Rounded Caps")}</span>
+                    <input
+                      type="checkbox"
+                      checked={barLayer.roundedCaps}
+                      onChange={(e) =>
+                        onUpdateLayer(barLayer.id, {
+                          roundedCaps: e.target.checked,
+                        })
+                      }
+                      className="w-4 h-4 accent-primary cursor-pointer"
+                    />
+                  </label>
+                </div>
+
+                {/* Fill direction */}
+                <div className="space-y-1 pt-2 border-t border-border">
+                  <div className="text-[11px] text-muted-foreground">
+                    {t("imageStudio.fillDirection", undefined, "Fill Direction")}
+                  </div>
+                  <div className="grid grid-cols-2 gap-1 p-1 bg-card/60 rounded border border-border text-xs">
+                    <button
+                      onClick={() =>
+                        onUpdateLayer(barLayer.id, {
+                          fillDirection: "clockwise",
+                        })
+                      }
+                      className={`py-1 rounded font-medium ${
+                        barLayer.fillDirection !== "anticlockwise"
+                          ? "bg-primary text-primary-foreground"
+                          : "text-muted-foreground hover:text-foreground"
+                      }`}
+                    >
+                      {t("imageStudio.clockwise", undefined, "Clockwise")}
+                    </button>
+                    <button
+                      onClick={() =>
+                        onUpdateLayer(barLayer.id, {
+                          fillDirection: "anticlockwise",
+                        })
+                      }
+                      className={`py-1 rounded font-medium ${
+                        barLayer.fillDirection === "anticlockwise"
+                          ? "bg-primary text-primary-foreground"
+                          : "text-muted-foreground hover:text-foreground"
+                      }`}
+                    >
+                      {t("imageStudio.anticlockwise", undefined, "Anticlockwise")}
+                    </button>
+                  </div>
+                  <p className="text-[10px] leading-snug text-muted-foreground/80">
+                    {t(
+                      "imageStudio.fillDirectionHint",
+                      undefined,
+                      "The bar fills in this direction and drains in the opposite direction.",
+                    )}
+                  </p>
+                </div>
+              </PopoverContent>
+            </Popover>
           </div>
         )}
       </div>

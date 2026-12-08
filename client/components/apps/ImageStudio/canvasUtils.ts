@@ -4,6 +4,7 @@ import {
   ImageLayer,
   TextLayer,
   ShapeLayer,
+  BarLayer,
   ImageFilters,
 } from "./types";
 
@@ -261,6 +262,44 @@ export function drawShape(
       ctx.stroke();
     }
   }
+}
+
+export function drawBar(
+  ctx: CanvasRenderingContext2D,
+  layer: BarLayer,
+) {
+  const thickness = Math.max(1, layer.thickness || 1);
+  const inset = thickness / 2;
+
+  // Keep the outline inside the layer's bounding box.
+  const rx = Math.max(0.5, layer.width / 2 - inset);
+  const ry = Math.max(0.5, layer.height / 2 - inset);
+
+  ctx.lineWidth = thickness;
+  ctx.lineCap = layer.roundedCaps ? "round" : "butt";
+
+  // Full circular track behind the progress arc.
+  if (layer.showTrack && layer.trackColor && layer.trackColor !== "transparent") {
+    ctx.beginPath();
+    ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
+    ctx.strokeStyle = layer.trackColor;
+    ctx.stroke();
+  }
+
+  const fillness = Math.max(0, Math.min(100, layer.fillness ?? 0));
+  if (fillness <= 0 || !layer.fillColor || layer.fillColor === "transparent") {
+    return;
+  }
+
+  const anticlockwise = layer.fillDirection === "anticlockwise";
+  const startAngle = -Math.PI / 2; // start at 12 o'clock
+  const sweep = Math.PI * 2 * (fillness / 100);
+  const endAngle = anticlockwise ? startAngle - sweep : startAngle + sweep;
+
+  ctx.beginPath();
+  ctx.ellipse(0, 0, rx, ry, 0, startAngle, endAngle, anticlockwise);
+  ctx.strokeStyle = layer.fillColor;
+  ctx.stroke();
 }
 
 export function drawText(
@@ -535,6 +574,8 @@ export function drawLayer(
     drawText(ctx, layer as TextLayer);
   } else if (layer.type === "shape") {
     drawShape(ctx, layer as ShapeLayer);
+  } else if (layer.type === "bar") {
+    drawBar(ctx, layer as BarLayer);
   }
 
   ctx.restore();

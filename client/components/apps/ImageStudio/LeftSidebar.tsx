@@ -6,12 +6,14 @@ import {
   Palette,
   Layers,
   LayoutTemplate,
+  Gauge,
   ChevronLeft,
   ChevronRight,
 } from "lucide-react";
 import { UploadsPanel } from "./UploadsPanel";
 import { TextPanel } from "./TextPanel";
 import { ShapesPanel } from "./ShapesPanel";
+import { BarsPanel } from "./BarsPanel";
 import { BackgroundPanel } from "./BackgroundPanel";
 import { LayersPanel } from "./LayersPanel";
 import { TemplatesPanel } from "./TemplatesPanel";
@@ -19,6 +21,7 @@ import {
   CanvasProject,
   CanvasLayer,
   ShapeType,
+  BarType,
   CanvasBackground,
   CustomFont,
   StudioTemplate,
@@ -29,6 +32,7 @@ type ActiveTab =
   | "uploads"
   | "text"
   | "shapes"
+  | "bars"
   | "background"
   | "layers"
   | "templates";
@@ -53,6 +57,7 @@ interface LeftSidebarProps {
     format?: string,
   ) => Promise<string>;
   onAddShape: (shapeType: ShapeType) => void;
+  onAddBar: (barType: BarType) => void;
   onChangeBackground: (bg: CanvasBackground) => void;
   onSelectLayer: (id: string | null) => void;
   onToggleVisibility: (id: string) => void;
@@ -72,6 +77,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
   onAddTextLayer,
   onAddCustomFont,
   onAddShape,
+  onAddBar,
   onChangeBackground,
   onSelectLayer,
   onToggleVisibility,
@@ -107,6 +113,11 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
       id: "shapes",
       label: t("imageStudio.shapes", undefined, "Shapes"),
       icon: <Square className="w-5 h-5" />,
+    },
+    {
+      id: "bars",
+      label: t("imageStudio.bars", undefined, "Bars"),
+      icon: <Gauge className="w-5 h-5" />,
     },
     {
       id: "background",
@@ -192,6 +203,8 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
           )}
 
           {activeTab === "shapes" && <ShapesPanel onAddShape={onAddShape} />}
+
+          {activeTab === "bars" && <BarsPanel onAddBar={onAddBar} />}
 
           {activeTab === "background" && (
             <BackgroundPanel

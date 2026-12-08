@@ -1,4 +1,8 @@
-export type LayerType = "image" | "text" | "shape";
+export type LayerType = "image" | "text" | "shape" | "bar";
+
+export type BarType = "circle";
+
+export type BarFillDirection = "clockwise" | "anticlockwise";
 
 export type ShapeType =
   | "rectangle"
@@ -90,7 +94,19 @@ export interface ShapeLayer extends BaseLayer {
   cornerRadius?: number; // for rounded rectangles
 }
 
-export type CanvasLayer = ImageLayer | TextLayer | ShapeLayer;
+export interface BarLayer extends BaseLayer {
+  type: "bar";
+  barType: BarType;
+  fillness: number; // 0 - 100 %, how full the bar is
+  thickness: number; // outline thickness in px
+  fillColor: string;
+  trackColor: string;
+  showTrack: boolean;
+  roundedCaps: boolean;
+  fillDirection: BarFillDirection; // direction the filled part grows in
+}
+
+export type CanvasLayer = ImageLayer | TextLayer | ShapeLayer | BarLayer;
 
 export interface GradientConfig {
   type: "linear" | "radial";

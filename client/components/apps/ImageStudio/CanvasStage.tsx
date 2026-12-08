@@ -358,7 +358,10 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
 
     // Resizing handles
     let { x, y, width, height } = layerStart;
-    const isShiftPressed = e.shiftKey || selectedLayer.type === "image";
+    const isShiftPressed =
+      e.shiftKey ||
+      selectedLayer.type === "image" ||
+      selectedLayer.type === "bar";
     const aspectRatio = layerStart.width / Math.max(1, layerStart.height);
 
     if (dragMode === "resize-se") {
