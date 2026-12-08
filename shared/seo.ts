@@ -122,7 +122,7 @@ export const ALL_INTERNAL_NAV_LINKS: InternalLinkItem[] = [
   {
     href: "/games/chess",
     label: "Chess",
-    description: "Play chess against AI",
+    description: "Play chess against AI or online with a friend",
   },
   {
     href: "/games/minesweeper",

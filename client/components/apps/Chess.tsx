@@ -25,7 +25,13 @@ import {
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { useTranslation } from "@/contexts/LanguageContext";
-import { ChessRtcManager, ChessRtcMessage } from "@/services/chessRtc";
+import {
+  ChessOnlineApiError,
+  ChessOnlineManager,
+  ChessOnlineState,
+  ChessResultReason,
+  ChessRole,
+} from "@/services/chessOnline";
 
 // Piece values for simple evaluation
 const PIECE_VALUES: Record<string, number> = {
@@ -92,9 +98,53 @@ interface ChatMessage {
 }
 
 function formatClockTime(seconds: number): string {
-  const m = Math.floor(Math.max(0, seconds) / 60);
-  const s = Math.max(0, seconds) % 60;
+  const totalSeconds = Math.floor(Math.max(0, seconds));
+  const m = Math.floor(totalSeconds / 60);
+  const s = totalSeconds % 60;
   return `${m}:${s < 10 ? "0" : ""}${s}`;
+}
+
+function formatOnlineResult(
+  result: { winner: "w" | "b" | null; reason: ChessResultReason },
+  t: (key: any, params?: any, fallback?: string) => string,
+): string {
+  switch (result.reason) {
+    case "checkmate":
+      return result.winner === "w"
+        ? t("games.chessWhiteWins")
+        : t("games.chessBlackWins");
+    case "resign":
+      return result.winner === "w"
+        ? t("games.chessWhiteWinsResign")
+        : t("games.chessBlackWinsResign");
+    case "timeout":
+      return result.winner === "w"
+        ? t("games.chessTimeWhiteWins")
+        : t("games.chessTimeBlackWins");
+    case "stalemate":
+      return t("games.chessDrawStalemate");
+    case "repetition":
+      return t("games.chessDrawRepetition");
+    case "insufficient":
+      return t("games.chessDrawMaterial");
+    default:
+      return t("games.chessDraw");
+  }
+}
+
+function roomUrl(roomId: string | null) {
+  if (typeof window === "undefined") return;
+  const url = new URL(window.location.href);
+  if (roomId) {
+    url.searchParams.set("room", roomId);
+  } else {
+    url.searchParams.delete("room");
+  }
+  window.history.replaceState(
+    {},
+    "",
+    `${url.pathname}${url.search}${url.hash}`,
+  );
 }
 
 export function ChessApp() {
@@ -110,11 +160,15 @@ export function ChessApp() {
   const [isGameOver, setIsGameOver] = useState<boolean>(false);
   const [boardWidth, setBoardWidth] = useState(400);
   const [moveFrom, setMoveFrom] = useState<string | null>(null);
-  const [optionSquares, setOptionSquares] = useState<Record<string, React.CSSProperties>>({});
+  const [optionSquares, setOptionSquares] = useState<
+    Record<string, React.CSSProperties>
+  >({});
   const containerRef = useRef<HTMLDivElement>(null);
 
   // Online Multiplayer State
-  const [onlineState, setOnlineState] = useState<"lobby" | "waiting" | "playing">("lobby");
+  const [onlineState, setOnlineState] = useState<
+    "lobby" | "waiting" | "playing"
+  >("lobby");
   const [colorPref, setColorPref] = useState<"w" | "b" | "random">("random");
   const [timeControl, setTimeControl] = useState<number>(5); // minutes (0 = untimed)
   const [roomId, setRoomId] = useState<string>("");
@@ -124,11 +178,15 @@ export function ChessApp() {
   const [copiedLink, setCopiedLink] = useState<boolean>(false);
 
   const [onlineMyColor, setOnlineMyColor] = useState<"w" | "b">("w");
-  const [onlineOpponentColor, setOnlineOpponentColor] = useState<"w" | "b">("b");
+  const [onlineOpponentColor, setOnlineOpponentColor] = useState<"w" | "b">(
+    "b",
+  );
   const [whiteClock, setWhiteClock] = useState<number>(300);
   const [blackClock, setBlackClock] = useState<number>(300);
   const [isPeerConnected, setIsPeerConnected] = useState<boolean>(false);
-  const [reconnectCountdown, setReconnectCountdown] = useState<number | null>(null);
+  const [isOnlineConnected, setIsOnlineConnected] = useState<boolean>(false);
+  const [onlineRoom, setOnlineRoom] = useState<ChessOnlineState | null>(null);
+  const [clockNow, setClockNow] = useState<number>(Date.now());
 
   // Interactive In-Game Dialog States
   const [incomingDrawOffer, setIncomingDrawOffer] = useState<boolean>(false);
@@ -137,7 +195,9 @@ export function ChessApp() {
   const [takebackPending, setTakebackPending] = useState<boolean>(false);
   const [incomingRematch, setIncomingRematch] = useState<boolean>(false);
   const [rematchPending, setRematchPending] = useState<boolean>(false);
-  const [notificationBanner, setNotificationBanner] = useState<string | null>(null);
+  const [notificationBanner, setNotificationBanner] = useState<string | null>(
+    null,
+  );
 
   // In-Game Chat
   const [activeSideTab, setActiveSideTab] = useState<"moves" | "chat">("moves");
@@ -146,7 +206,14 @@ export function ChessApp() {
   const [hasUnreadChat, setHasUnreadChat] = useState<boolean>(false);
   const chatBottomRef = useRef<HTMLDivElement>(null);
 
-  const rtcRef = useRef<ChessRtcManager | null>(null);
+  const onlineRef = useRef<ChessOnlineManager | null>(null);
+  const onlineRoomRef = useRef<ChessOnlineState | null>(null);
+  const onlineReceivedAtRef = useRef<number>(0);
+  const lastChatCountRef = useRef<number>(0);
+  const activeSideTabRef = useRef(activeSideTab);
+  const notificationTimerRef = useRef<number | null>(null);
+  const inviteHandledRef = useRef(false);
+  activeSideTabRef.current = activeSideTab;
 
   // Board Resizing
   useEffect(() => {
@@ -198,210 +265,175 @@ export function ChessApp() {
     [t],
   );
 
+  // AI status text. Online status is driven by the authoritative server state.
   useEffect(() => {
-    updateStatus(game);
-  }, [updateStatus, game]);
+    if (mode === "ai") updateStatus(game);
+  }, [updateStatus, game, mode]);
 
-  // Chess Clock countdown in Online mode
+  // Local ticker so the online clocks move smoothly between server snapshots.
   useEffect(() => {
     if (
       mode !== "online" ||
       onlineState !== "playing" ||
-      isGameOver ||
-      timeControl === 0 ||
-      reconnectCountdown !== null
+      !onlineRoom ||
+      onlineRoom.status !== "playing" ||
+      onlineRoom.timeLimit === 0
     ) {
       return;
     }
+    setClockNow(Date.now());
+    const timer = window.setInterval(() => setClockNow(Date.now()), 500);
+    return () => window.clearInterval(timer);
+  }, [mode, onlineState, onlineRoom?.status, onlineRoom?.timeLimit]);
 
-    const timer = setInterval(() => {
-      if (game.turn() === "w") {
-        setWhiteClock((prev) => {
-          if (prev <= 1) {
-            clearInterval(timer);
-            setIsGameOver(true);
-            setGameStatus(t("games.chessTimeBlackWins"));
-            return 0;
-          }
-          return prev - 1;
-        });
-      } else {
-        setBlackClock((prev) => {
-          if (prev <= 1) {
-            clearInterval(timer);
-            setIsGameOver(true);
-            setGameStatus(t("games.chessTimeWhiteWins"));
-            return 0;
-          }
-          return prev - 1;
-        });
+  const showNotification = useCallback((text: string) => {
+    setNotificationBanner(text);
+    if (notificationTimerRef.current !== null) {
+      window.clearTimeout(notificationTimerRef.current);
+    }
+    notificationTimerRef.current = window.setTimeout(() => {
+      setNotificationBanner(null);
+      notificationTimerRef.current = null;
+    }, 4000);
+  }, []);
+
+  useEffect(
+    () => () => {
+      if (notificationTimerRef.current !== null) {
+        window.clearTimeout(notificationTimerRef.current);
       }
-    }, 1000);
+    },
+    [],
+  );
 
-    return () => clearInterval(timer);
-  }, [mode, onlineState, isGameOver, game, timeControl, reconnectCountdown, t]);
+  // Apply a full room snapshot broadcast by the server.
+  const applyOnlineState = useCallback(
+    (state: ChessOnlineState) => {
+      if (!state) return;
+      const role: ChessRole = onlineRef.current?.getRole() ?? "host";
+      const myColor = role === "host" ? state.hostColor : state.guestColor;
+      const opponentColor = myColor === "w" ? "b" : "w";
+      const previous = onlineRoomRef.current;
 
-  // Handle incoming RTC message
-  const handleRtcMessage = useCallback(
-    (msg: ChessRtcMessage) => {
-      switch (msg.type) {
-        case "move": {
-          try {
-            const gameCopy = new Chess();
-            if (msg.fen) {
-              gameCopy.load(msg.fen);
-            } else {
-              if (game.history().length > 0) {
-                gameCopy.loadPgn(game.pgn());
-              }
-              gameCopy.move({
-                from: msg.from,
-                to: msg.to,
-                promotion: msg.promotion,
-              });
-            }
-            setGame(gameCopy);
-            updateStatus(gameCopy);
+      let nextGame: Chess;
+      try {
+        nextGame = new Chess();
+        nextGame.load(state.fen);
+      } catch (err) {
+        console.error("Failed to load the online position", err);
+        return;
+      }
 
-            if (typeof msg.whiteClock === "number") setWhiteClock(msg.whiteClock);
-            if (typeof msg.blackClock === "number") setBlackClock(msg.blackClock);
-          } catch (e) {
-            console.error("Error applying opponent move", e);
-          }
-          break;
+      onlineRoomRef.current = state;
+      onlineReceivedAtRef.current = Date.now();
+      setOnlineRoom(state);
+      setGame(nextGame);
+      setOnlineMyColor(myColor);
+      setOnlineOpponentColor(opponentColor);
+      setWhiteClock(Math.ceil(state.whiteTimeMs / 1000));
+      setBlackClock(Math.ceil(state.blackTimeMs / 1000));
+      setOnlineState(state.status === "waiting" ? "waiting" : "playing");
+      setIsPeerConnected(
+        role === "host" ? state.connected.guest : state.connected.host,
+      );
+
+      if (state.status === "finished" && state.result) {
+        setIsGameOver(true);
+        setGameStatus(formatOnlineResult(state.result, t));
+      } else {
+        setIsGameOver(false);
+        let statusText =
+          state.turn === "w"
+            ? t("games.chessWhiteToMove")
+            : t("games.chessBlackToMove");
+        if (state.check) statusText += ` - ${t("games.chessCheck")}`;
+        setGameStatus(statusText);
+      }
+
+      setIncomingDrawOffer(
+        state.drawOfferBy !== null && state.drawOfferBy !== myColor,
+      );
+      setDrawOfferPending(state.drawOfferBy === myColor);
+      setIncomingTakeback(
+        state.takebackOfferBy !== null && state.takebackOfferBy !== myColor,
+      );
+      setTakebackPending(state.takebackOfferBy === myColor);
+      setIncomingRematch(
+        state.rematchOfferBy !== null && state.rematchOfferBy !== myColor,
+      );
+      setRematchPending(state.rematchOfferBy === myColor);
+
+      const chat = state.chat.map((message) => ({
+        id: message.id,
+        sender:
+          message.sender === myColor ? ("me" as const) : ("opponent" as const),
+        text: message.text,
+        time: new Date(message.at).toLocaleTimeString([], {
+          hour: "2-digit",
+          minute: "2-digit",
+        }),
+      }));
+      setChatMessages(chat);
+      if (chat.length > lastChatCountRef.current) {
+        const newest = state.chat[state.chat.length - 1];
+        if (
+          newest &&
+          newest.sender !== myColor &&
+          activeSideTabRef.current !== "chat"
+        ) {
+          setHasUnreadChat(true);
         }
+      }
+      lastChatCountRef.current = chat.length;
 
-        case "chat": {
-          setChatMessages((prev) => [
-            ...prev,
-            {
-              id: msg.id || String(Date.now()),
-              sender: "opponent",
-              text: msg.text,
-              time: msg.time || new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
-            },
-          ]);
-          if (activeSideTab !== "chat") {
-            setHasUnreadChat(true);
-          }
-          break;
+      // The opponent answered one of our offers.
+      if (previous) {
+        if (
+          previous.drawOfferBy === myColor &&
+          state.drawOfferBy === null &&
+          previous.status === "playing" &&
+          state.status === "playing"
+        ) {
+          showNotification(t("games.chessDrawDeclined"));
         }
-
-        case "draw_offer": {
-          setIncomingDrawOffer(true);
-          break;
+        if (
+          previous.takebackOfferBy === myColor &&
+          state.takebackOfferBy === null &&
+          previous.status === "playing" &&
+          state.status === "playing" &&
+          state.history.length === previous.history.length
+        ) {
+          showNotification(t("games.chessTakebackDeclined"));
         }
-
-        case "draw_response": {
-          setDrawOfferPending(false);
-          if (msg.accepted) {
-            setIsGameOver(true);
-            setGameStatus(t("games.chessDraw"));
-          } else {
-            setNotificationBanner(t("games.chessDrawDeclined"));
-            setTimeout(() => setNotificationBanner(null), 4000);
-          }
-          break;
-        }
-
-        case "resign": {
-          setIsGameOver(true);
-          const winnerText =
-            onlineMyColor === "w"
-              ? t("games.chessWhiteWins") + ` (${t("games.chessOpponent")} ${t("games.chessResigned")})`
-              : t("games.chessBlackWins") + ` (${t("games.chessOpponent")} ${t("games.chessResigned")})`;
-          setGameStatus(winnerText);
-          break;
-        }
-
-        case "takeback_offer": {
-          setIncomingTakeback(true);
-          break;
-        }
-
-        case "takeback_response": {
-          setTakebackPending(false);
-          if (msg.accepted) {
-            // Undo last two moves (or one move) to restore player's turn
-            const gameCopy = new Chess();
-            if (game.history().length > 0) {
-              gameCopy.loadPgn(game.pgn());
-              gameCopy.undo();
-              if (gameCopy.turn() !== onlineMyColor) {
-                gameCopy.undo();
-              }
-            }
-            setGame(gameCopy);
-            updateStatus(gameCopy);
-          } else {
-            setNotificationBanner(t("games.chessTakebackDeclined"));
-            setTimeout(() => setNotificationBanner(null), 4000);
-          }
-          break;
-        }
-
-        case "rematch_offer": {
-          setIncomingRematch(true);
-          break;
-        }
-
-        case "rematch_response": {
-          setRematchPending(false);
-          if (msg.accepted) {
-            // Start rematch, swap colors
-            const newMyColor = onlineMyColor === "w" ? "b" : "w";
-            const newOppColor = newMyColor === "w" ? "b" : "w";
-            setOnlineMyColor(newMyColor);
-            setOnlineOpponentColor(newOppColor);
-
-            const newGame = new Chess();
-            setGame(newGame);
-            updateStatus(newGame);
-            setIsGameOver(false);
-            setWhiteClock(timeControl * 60);
-            setBlackClock(timeControl * 60);
-            setMoveFrom(null);
-            setOptionSquares({});
-            setNotificationBanner(null);
-          }
-          break;
+        if (state.round !== previous.round) {
+          setMoveFrom(null);
+          setOptionSquares({});
+          setNotificationBanner(null);
         }
       }
     },
-    [game, activeSideTab, onlineMyColor, timeControl, t, updateStatus],
+    [t, showNotification],
   );
 
-  // Initialize WebRTC Manager
+  const applyOnlineStateRef = useRef(applyOnlineState);
   useEffect(() => {
-    const rtc = new ChessRtcManager({
-      onConnected: () => {
-        setIsPeerConnected(true);
-        setReconnectCountdown(null);
-        setOnlineState("playing");
-      },
-      onDisconnected: () => {
-        setIsPeerConnected(false);
-        setReconnectCountdown(null);
-        // If match was active, award win to remaining player
-        setIsGameOver(true);
-        setGameStatus(t("games.chessOpponentDisconnected"));
-      },
-      onReconnecting: (seconds) => {
-        setIsPeerConnected(false);
-        setReconnectCountdown(seconds);
-      },
-      onMessage: handleRtcMessage,
-      onError: (err) => {
-        setErrorMessage(err);
-      },
-    });
+    applyOnlineStateRef.current = applyOnlineState;
+  }, [applyOnlineState]);
 
-    rtcRef.current = rtc;
+  // Server-hosted connection manager (SSE + HTTP actions).
+  useEffect(() => {
+    const manager = new ChessOnlineManager({
+      onState: (state) => applyOnlineStateRef.current(state),
+      onConnectionChange: (connected) => setIsOnlineConnected(connected),
+      onError: (message) => setErrorMessage(message),
+    });
+    onlineRef.current = manager;
 
     return () => {
-      rtc.cleanup();
+      manager.cleanup();
+      onlineRef.current = null;
     };
-  }, [handleRtcMessage, t]);
+  }, []);
 
   // Scroll chat to bottom
   useEffect(() => {
@@ -411,9 +443,71 @@ export function ChessApp() {
     }
   }, [chatMessages, activeSideTab]);
 
+  const onlineErrorMessage = useCallback(
+    (err: unknown): string => {
+      const code = err instanceof ChessOnlineApiError ? err.code : "";
+      switch (code) {
+        case "room_not_found":
+          return t("games.chessErrorRoomNotFound");
+        case "room_full":
+          return t("games.chessErrorRoomFull");
+        case "rate_limited":
+          return t("games.chessErrorRateLimited");
+        default:
+          return (err as Error)?.message || t("games.chessErrorGeneric");
+      }
+    },
+    [t],
+  );
+
+  const sendOnlineAction = useCallback(
+    (action: Record<string, unknown>) => {
+      const manager = onlineRef.current;
+      if (!manager) return;
+      manager.sendAction(action).catch((err) => {
+        const apiError = err instanceof ChessOnlineApiError ? err : null;
+        if (apiError?.state) applyOnlineStateRef.current(apiError.state);
+        if (apiError?.code !== "no_offer") {
+          showNotification(onlineErrorMessage(err));
+        }
+      });
+    },
+    [onlineErrorMessage, showNotification],
+  );
+
   // Execute Move
   const makeMove = useCallback(
     (move: any) => {
+      if (mode === "online") {
+        if (
+          !onlineRef.current ||
+          !onlineRoom ||
+          onlineRoom.status !== "playing" ||
+          isGameOver ||
+          onlineRoom.turn !== onlineMyColor
+        ) {
+          return false;
+        }
+
+        if (typeof move === "string") return false;
+        const payload = {
+          from: move.from,
+          to: move.to,
+          ...(move.promotion ? { promotion: move.promotion } : {}),
+        };
+
+        onlineRef.current.sendMove(payload).catch((err) => {
+          const apiError = err instanceof ChessOnlineApiError ? err : null;
+          if (apiError?.state) applyOnlineStateRef.current(apiError.state);
+          if (apiError?.code === "invalid_move") {
+            showNotification(t("games.chessInvalidMove"));
+          } else if (apiError?.code === "not_your_turn") {
+            showNotification(t("games.chessOpponentTurn"));
+          }
+        });
+        return true;
+      }
+
       try {
         const gameCopy = new Chess();
         if (game.history().length > 0) {
@@ -424,21 +518,6 @@ export function ChessApp() {
         if (result) {
           setGame(gameCopy);
           updateStatus(gameCopy);
-
-          // If Online, broadcast move to opponent
-          if (mode === "online" && onlineState === "playing") {
-            rtcRef.current?.sendMessage({
-              type: "move",
-              from: result.from,
-              to: result.to,
-              promotion: result.promotion,
-              san: result.san,
-              fen: gameCopy.fen(),
-              whiteClock,
-              blackClock,
-            });
-          }
-
           return true;
         }
       } catch {
@@ -446,7 +525,16 @@ export function ChessApp() {
       }
       return false;
     },
-    [game, mode, onlineState, whiteClock, blackClock, updateStatus],
+    [
+      game,
+      mode,
+      onlineRoom,
+      onlineMyColor,
+      isGameOver,
+      updateStatus,
+      showNotification,
+      t,
+    ],
   );
 
   // AI Move logic
@@ -469,60 +557,59 @@ export function ChessApp() {
     }
   }, [mode, game, isGameOver, makeMove, playerColor]);
 
-  // Online Matchmaking: Create Room
+  // Online: Create hosted lobby
   const handleCreateRoom = async () => {
-    if (!rtcRef.current) return;
+    if (!onlineRef.current) return;
     setIsConnecting(true);
     setErrorMessage("");
 
     try {
-      const res = await rtcRef.current.createRoom(colorPref, timeControl);
-      setRoomId(res.roomId);
-      setOnlineMyColor(res.yourColor);
-      setOnlineOpponentColor(res.yourColor === "w" ? "b" : "w");
-      setWhiteClock(timeControl * 60);
-      setBlackClock(timeControl * 60);
-
-      const newGame = new Chess();
-      setGame(newGame);
-      updateStatus(newGame);
-      setIsGameOver(false);
+      const session = await onlineRef.current.createRoom(
+        colorPref,
+        timeControl,
+      );
+      setRoomId(session.roomId);
+      setJoinCodeInput(session.roomId);
+      setTimeControl(session.timeLimit);
       setChatMessages([]);
-
-      setOnlineState("waiting");
-    } catch (err: any) {
-      setErrorMessage(err?.message || "Failed to create room");
+      lastChatCountRef.current = 0;
+      setMoveFrom(null);
+      setOptionSquares({});
+      setNotificationBanner(null);
+      setOnlineState(
+        session.state?.status === "playing" ? "playing" : "waiting",
+      );
+      roomUrl(session.roomId);
+    } catch (err) {
+      setErrorMessage(onlineErrorMessage(err));
     } finally {
       setIsConnecting(false);
     }
   };
 
-  // Online Matchmaking: Join Room
-  const handleJoinRoom = async () => {
-    if (!rtcRef.current || !joinCodeInput.trim()) return;
+  // Online: Join or resume a hosted lobby
+  const handleJoinRoom = async (codeOverride?: string) => {
+    const cleanCode = (codeOverride ?? joinCodeInput).trim().toUpperCase();
+    if (!onlineRef.current || !cleanCode) return;
     setIsConnecting(true);
     setErrorMessage("");
 
     try {
-      const cleanCode = joinCodeInput.trim().toUpperCase();
-      const res = await rtcRef.current.joinRoom(cleanCode);
-      setRoomId(res.roomId);
-      setOnlineMyColor(res.yourColor);
-      setOnlineOpponentColor(res.opponentColor);
-      setTimeControl(res.timeLimit);
-      setWhiteClock(res.timeLimit * 60);
-      setBlackClock(res.timeLimit * 60);
-
-      const newGame = new Chess();
-      setGame(newGame);
-      updateStatus(newGame);
-      setIsGameOver(false);
+      const session = await onlineRef.current.joinRoom(cleanCode);
+      setRoomId(session.roomId);
+      setJoinCodeInput(session.roomId);
+      setTimeControl(session.timeLimit);
       setChatMessages([]);
-
-      setOnlineState("playing");
-      setIsPeerConnected(true);
-    } catch (err: any) {
-      setErrorMessage(err?.message || "Failed to join room");
+      lastChatCountRef.current = 0;
+      setMoveFrom(null);
+      setOptionSquares({});
+      setNotificationBanner(null);
+      setOnlineState(
+        session.state?.status === "waiting" ? "waiting" : "playing",
+      );
+      roomUrl(session.roomId);
+    } catch (err) {
+      setErrorMessage(onlineErrorMessage(err));
     } finally {
       setIsConnecting(false);
     }
@@ -530,106 +617,97 @@ export function ChessApp() {
 
   // Leave room and return to lobby
   const handleLeaveOnlineRoom = () => {
-    rtcRef.current?.cleanup();
+    void onlineRef.current?.leaveRoom();
+    onlineRoomRef.current = null;
+    lastChatCountRef.current = 0;
+    setOnlineRoom(null);
     setOnlineState("lobby");
     setRoomId("");
     setIsPeerConnected(false);
-    setReconnectCountdown(null);
+    setIsOnlineConnected(false);
     setNotificationBanner(null);
     setIncomingDrawOffer(false);
+    setDrawOfferPending(false);
     setIncomingTakeback(false);
+    setTakebackPending(false);
     setIncomingRematch(false);
+    setRematchPending(false);
+    setChatMessages([]);
+    setHasUnreadChat(false);
+    roomUrl(null);
+
     const newGame = new Chess();
     setGame(newGame);
-    updateStatus(newGame);
     setIsGameOver(false);
+    setGameStatus("");
   };
 
-  // Copy room link
+  // Copy invite link
   const handleCopyLink = () => {
-    const url = `${window.location.origin}${window.location.pathname}?room=${roomId}`;
-    navigator.clipboard.writeText(url);
+    const url = new URL(window.location.href);
+    url.searchParams.set("room", roomId);
+    navigator.clipboard.writeText(url.toString()).catch(() => {});
     setCopiedLink(true);
     setTimeout(() => setCopiedLink(false), 2500);
   };
 
   // In-Game Online Actions: Draw
   const handleOfferDraw = () => {
-    if (isGameOver || !isPeerConnected || drawOfferPending) return;
+    if (
+      isGameOver ||
+      drawOfferPending ||
+      !onlineRoom ||
+      onlineRoom.status !== "playing"
+    ) {
+      return;
+    }
     setDrawOfferPending(true);
-    rtcRef.current?.sendMessage({ type: "draw_offer" });
+    sendOnlineAction({ action: "draw_offer" });
   };
 
   const handleRespondDraw = (accepted: boolean) => {
     setIncomingDrawOffer(false);
-    rtcRef.current?.sendMessage({ type: "draw_response", accepted });
-    if (accepted) {
-      setIsGameOver(true);
-      setGameStatus(t("games.chessDraw"));
-    }
+    sendOnlineAction({ action: "draw_response", accepted });
   };
 
   // In-Game Online Actions: Resign
   const handleResign = () => {
-    if (isGameOver || !isPeerConnected) return;
+    if (isGameOver || !onlineRef.current?.isActive()) return;
     if (window.confirm(t("games.chessResignConfirm"))) {
-      rtcRef.current?.sendMessage({ type: "resign" });
-      setIsGameOver(true);
-      const winner =
-        onlineMyColor === "w" ? t("games.chessBlackWins") : t("games.chessWhiteWins");
-      setGameStatus(`${winner} (${t("games.chessYou")} ${t("games.chessResigned")})`);
+      sendOnlineAction({ action: "resign" });
     }
   };
 
   // In-Game Online Actions: Takeback
   const handleRequestTakeback = () => {
-    if (isGameOver || !isPeerConnected || takebackPending) return;
+    if (
+      isGameOver ||
+      takebackPending ||
+      !onlineRoom ||
+      onlineRoom.status !== "playing" ||
+      onlineRoom.history.length === 0
+    ) {
+      return;
+    }
     setTakebackPending(true);
-    rtcRef.current?.sendMessage({ type: "takeback_offer" });
+    sendOnlineAction({ action: "takeback_offer" });
   };
 
   const handleRespondTakeback = (accepted: boolean) => {
     setIncomingTakeback(false);
-    rtcRef.current?.sendMessage({ type: "takeback_response", accepted });
-    if (accepted) {
-      const gameCopy = new Chess();
-      if (game.history().length > 0) {
-        gameCopy.loadPgn(game.pgn());
-        gameCopy.undo();
-        if (gameCopy.turn() === onlineMyColor) {
-          gameCopy.undo();
-        }
-      }
-      setGame(gameCopy);
-      updateStatus(gameCopy);
-    }
+    sendOnlineAction({ action: "takeback_response", accepted });
   };
 
   // In-Game Online Actions: Rematch
   const handleOfferRematch = () => {
-    if (!isPeerConnected || rematchPending) return;
+    if (rematchPending || onlineRoom?.status !== "finished") return;
     setRematchPending(true);
-    rtcRef.current?.sendMessage({ type: "rematch_offer" });
+    sendOnlineAction({ action: "rematch_offer" });
   };
 
   const handleRespondRematch = (accepted: boolean) => {
     setIncomingRematch(false);
-    rtcRef.current?.sendMessage({ type: "rematch_response", accepted });
-    if (accepted) {
-      const newMyColor = onlineMyColor === "w" ? "b" : "w";
-      const newOppColor = newMyColor === "w" ? "b" : "w";
-      setOnlineMyColor(newMyColor);
-      setOnlineOpponentColor(newOppColor);
-
-      const newGame = new Chess();
-      setGame(newGame);
-      updateStatus(newGame);
-      setIsGameOver(false);
-      setWhiteClock(timeControl * 60);
-      setBlackClock(timeControl * 60);
-      setMoveFrom(null);
-      setOptionSquares({});
-    }
+    sendOnlineAction({ action: "rematch_response", accepted });
   };
 
   // In-Game Online Actions: Send Chat
@@ -638,27 +716,25 @@ export function ChessApp() {
     const text = chatInput.trim();
     if (!text) return;
 
-    const time = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-    const msgId = String(Date.now());
-
-    rtcRef.current?.sendMessage({
-      type: "chat",
-      id: msgId,
-      text,
-      time,
-    });
-
-    setChatMessages((prev) => [
-      ...prev,
-      {
-        id: msgId,
-        sender: "me",
-        text,
-        time,
-      },
-    ]);
+    sendOnlineAction({ action: "chat", text });
     setChatInput("");
   };
+
+  // Invite links open the game directly as an online room.
+  useEffect(() => {
+    if (inviteHandledRef.current) return;
+    const roomParam = new URLSearchParams(window.location.search)
+      .get("room")
+      ?.trim()
+      .toUpperCase();
+    if (!roomParam) return;
+    inviteHandledRef.current = true;
+    setMode("online");
+    setJoinCodeInput(roomParam);
+    void handleJoinRoom(roomParam);
+    // Runs once on mount; handleJoinRoom only reads refs and explicit args.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // Drag & Drop Handling
   function onPieceDrop({
@@ -675,7 +751,7 @@ export function ChessApp() {
       !targetSquare ||
       game.turn() !== activeColor ||
       isGameOver ||
-      (mode === "online" && reconnectCountdown !== null)
+      (mode === "online" && (!onlineRoom || onlineRoom.status !== "playing"))
     ) {
       return false;
     }
@@ -704,7 +780,7 @@ export function ChessApp() {
     if (
       isGameOver ||
       game.turn() !== activeColor ||
-      (mode === "online" && reconnectCountdown !== null)
+      (mode === "online" && (!onlineRoom || onlineRoom.status !== "playing"))
     ) {
       return false;
     }
@@ -744,7 +820,7 @@ export function ChessApp() {
     if (
       game.turn() !== activeColor ||
       isGameOver ||
-      (mode === "online" && reconnectCountdown !== null)
+      (mode === "online" && (!onlineRoom || onlineRoom.status !== "playing"))
     ) {
       return;
     }
@@ -794,6 +870,30 @@ export function ChessApp() {
     setMoveFrom(null);
     setOptionSquares({});
   }
+
+  // Live display clocks. The server stores the remaining time at the start of
+  // the current turn; the local ticker only helps the numbers move smoothly.
+  const onlineClockFor = (baseSeconds: number, color: "w" | "b") => {
+    if (
+      mode !== "online" ||
+      !onlineRoom ||
+      onlineRoom.status !== "playing" ||
+      onlineRoom.timeLimit === 0 ||
+      !onlineRoom.turnStartedAt ||
+      onlineRoom.turn !== color
+    ) {
+      return baseSeconds;
+    }
+    const estimatedServerNow =
+      onlineRoom.serverNow + (clockNow - onlineReceivedAtRef.current);
+    const elapsedSeconds =
+      Math.max(0, estimatedServerNow - onlineRoom.turnStartedAt) / 1000;
+    return Math.max(0, baseSeconds - elapsedSeconds);
+  };
+  const displayWhiteClock = onlineClockFor(whiteClock, "w");
+  const displayBlackClock = onlineClockFor(blackClock, "b");
+  const displayedHistory =
+    mode === "online" ? (onlineRoom?.history ?? []) : game.history();
 
   return (
     <div className="flex flex-col items-center justify-center p-4 max-w-5xl mx-auto h-full w-full">
@@ -923,7 +1023,9 @@ export function ChessApp() {
                             : "text-slate-300 hover:bg-slate-800"
                         }`}
                       >
-                        {mins === 0 ? t("games.chessUntimed") : `${mins} ${t("games.chessMinutes")}`}
+                        {mins === 0
+                          ? t("games.chessUntimed")
+                          : `${mins} ${t("games.chessMinutes")}`}
                       </Button>
                     ))}
                   </div>
@@ -952,7 +1054,9 @@ export function ChessApp() {
             <div>
               <div className="flex items-center gap-2 mb-4 text-purple-400">
                 <Users className="w-5 h-5" />
-                <h3 className="text-xl font-bold text-white">{t("games.chessJoinGame")}</h3>
+                <h3 className="text-xl font-bold text-white">
+                  {t("games.chessJoinGame")}
+                </h3>
               </div>
 
               <div className="flex flex-col gap-4 mb-6">
@@ -964,18 +1068,22 @@ export function ChessApp() {
                     placeholder={t("games.chessEnterCode")}
                     value={joinCodeInput}
                     maxLength={6}
-                    onChange={(e) => setJoinCodeInput(e.target.value.toUpperCase())}
+                    onChange={(e) =>
+                      setJoinCodeInput(e.target.value.toUpperCase())
+                    }
                     className="bg-slate-950 border-slate-700 text-white font-mono text-center tracking-widest text-lg uppercase py-5"
                   />
                 </div>
                 {errorMessage && (
-                  <p className="text-sm text-red-400 font-medium">{errorMessage}</p>
+                  <p className="text-sm text-red-400 font-medium">
+                    {errorMessage}
+                  </p>
                 )}
               </div>
             </div>
 
             <Button
-              onClick={handleJoinRoom}
+              onClick={() => handleJoinRoom()}
               disabled={isConnecting || !joinCodeInput.trim()}
               className="w-full bg-purple-600 hover:bg-purple-500 text-white font-semibold py-5"
             >
@@ -989,6 +1097,10 @@ export function ChessApp() {
               )}
             </Button>
           </Card>
+
+          <p className="md:col-span-2 text-center text-xs text-slate-500">
+            {t("games.chessServerHostedHint")}
+          </p>
         </div>
       )}
 
@@ -1017,7 +1129,11 @@ export function ChessApp() {
               variant="outline"
               className="flex-1 border-slate-700 hover:bg-slate-800 text-white gap-2"
             >
-              {copiedLink ? <Check className="w-4 h-4 text-green-400" /> : <Copy className="w-4 h-4" />}
+              {copiedLink ? (
+                <Check className="w-4 h-4 text-green-400" />
+              ) : (
+                <Copy className="w-4 h-4" />
+              )}
               {copiedLink ? t("games.chessCopied") : t("games.chessCopyLink")}
             </Button>
             <Button
@@ -1077,18 +1193,28 @@ export function ChessApp() {
                   ) : game.isCheck() ? (
                     <AlertTriangle className="w-6 h-6 text-red-500 shrink-0" />
                   ) : null}
-                  <p className="text-base font-semibold text-white">{gameStatus}</p>
+                  <p className="text-base font-semibold text-white">
+                    {gameStatus}
+                  </p>
                 </div>
 
-                {/* Reconnection Countdown Banner */}
-                {reconnectCountdown !== null && (
+                {/* Server / opponent connection banner */}
+                {mode === "online" && !isOnlineConnected && (
                   <div className="bg-red-950/60 border border-red-700/50 rounded-lg p-3 text-sm text-red-300 flex items-center gap-2">
                     <Loader2 className="w-4 h-4 animate-spin shrink-0" />
-                    <span>
-                      {t("games.chessReconnecting").replace("{seconds}", String(reconnectCountdown))}
-                    </span>
+                    <span>{t("games.chessServerReconnecting")}</span>
                   </div>
                 )}
+                {mode === "online" &&
+                  isOnlineConnected &&
+                  !isPeerConnected &&
+                  onlineRoom?.status === "playing" &&
+                  !isGameOver && (
+                    <div className="bg-amber-950/60 border border-amber-700/50 rounded-lg p-3 text-sm text-amber-300 flex items-center gap-2">
+                      <AlertTriangle className="w-4 h-4 shrink-0" />
+                      <span>{t("games.chessOpponentDisconnectedWaiting")}</span>
+                    </div>
+                  )}
 
                 {/* Notification Alert Banner */}
                 {notificationBanner && (
@@ -1214,7 +1340,11 @@ export function ChessApp() {
                       <div className="grid grid-cols-3 gap-2">
                         <Button
                           onClick={handleOfferDraw}
-                          disabled={drawOfferPending || !isPeerConnected}
+                          disabled={
+                            drawOfferPending ||
+                            !onlineRoom ||
+                            onlineRoom.status !== "playing"
+                          }
                           variant="outline"
                           size="sm"
                           className="border-slate-700 text-slate-300 hover:bg-slate-800 text-xs flex items-center gap-1.5"
@@ -1224,7 +1354,12 @@ export function ChessApp() {
                         </Button>
                         <Button
                           onClick={handleRequestTakeback}
-                          disabled={takebackPending || !isPeerConnected}
+                          disabled={
+                            takebackPending ||
+                            !onlineRoom ||
+                            onlineRoom.status !== "playing" ||
+                            onlineRoom.history.length === 0
+                          }
                           variant="outline"
                           size="sm"
                           className="border-slate-700 text-slate-300 hover:bg-slate-800 text-xs flex items-center gap-1.5"
@@ -1234,7 +1369,9 @@ export function ChessApp() {
                         </Button>
                         <Button
                           onClick={handleResign}
-                          disabled={!isPeerConnected}
+                          disabled={
+                            !onlineRoom || onlineRoom.status !== "playing"
+                          }
                           variant="outline"
                           size="sm"
                           className="border-red-900/50 text-red-400 hover:bg-red-950/50 text-xs flex items-center gap-1.5"
@@ -1247,11 +1384,15 @@ export function ChessApp() {
                       <div className="flex gap-2">
                         <Button
                           onClick={handleOfferRematch}
-                          disabled={rematchPending || !isPeerConnected}
+                          disabled={
+                            rematchPending || onlineRoom?.status !== "finished"
+                          }
                           className="flex-1 bg-cyan-600 hover:bg-cyan-500 text-white text-xs flex items-center justify-center gap-2"
                         >
                           <RotateCcw className="w-4 h-4" />
-                          {rematchPending ? t("games.chessConnecting") : t("games.chessRematch")}
+                          {rematchPending
+                            ? t("games.chessConnecting")
+                            : t("games.chessRematch")}
                         </Button>
                         <Button
                           onClick={handleLeaveOnlineRoom}
@@ -1306,14 +1447,13 @@ export function ChessApp() {
 
                     {activeSideTab === "moves" ? (
                       <div className="flex-1 overflow-y-auto pr-2 custom-scrollbar">
-                        {game.history().length === 0 ? (
+                        {displayedHistory.length === 0 ? (
                           <p className="text-slate-600 text-center italic mt-12">
                             {t("games.chessNoMoves")}
                           </p>
                         ) : (
                           <div className="grid grid-cols-2 gap-x-4 gap-y-2 text-sm">
-                            {game
-                              .history()
+                            {displayedHistory
                               .reduce((result: any[], move, index) => {
                                 if (index % 2 === 0) {
                                   result.push([move]);
@@ -1350,7 +1490,9 @@ export function ChessApp() {
                               <div
                                 key={msg.id}
                                 className={`flex flex-col ${
-                                  msg.sender === "me" ? "items-end" : "items-start"
+                                  msg.sender === "me"
+                                    ? "items-end"
+                                    : "items-start"
                                 }`}
                               >
                                 <div
@@ -1371,7 +1513,10 @@ export function ChessApp() {
                           <div ref={chatBottomRef} />
                         </div>
 
-                        <form onSubmit={handleSendChat} className="flex gap-2 mt-2 pt-2 border-t border-slate-800">
+                        <form
+                          onSubmit={handleSendChat}
+                          className="flex gap-2 mt-2 pt-2 border-t border-slate-800"
+                        >
                           <Input
                             placeholder={t("games.chessChatPlaceholder")}
                             value={chatInput}
@@ -1396,14 +1541,13 @@ export function ChessApp() {
                       {t("games.chessMoveHistory")}
                     </h3>
                     <div className="h-48 overflow-y-auto pr-2 custom-scrollbar">
-                      {game.history().length === 0 ? (
+                      {displayedHistory.length === 0 ? (
                         <p className="text-slate-600 text-center italic mt-10">
                           {t("games.chessNoMoves")}
                         </p>
                       ) : (
                         <div className="grid grid-cols-2 gap-x-4 gap-y-2 text-sm">
-                          {game
-                            .history()
+                          {displayedHistory
                             .reduce((result: any[], move, index) => {
                               if (index % 2 === 0) {
                                 result.push([move]);
@@ -1457,10 +1601,12 @@ export function ChessApp() {
                     {t("games.chessOpponent")}
                   </span>
                 </div>
-                {timeControl > 0 && (
+                {onlineRoom && onlineRoom.timeLimit > 0 && (
                   <div
                     className={`flex items-center gap-1.5 px-2.5 py-1 rounded-md font-mono text-sm font-bold ${
-                      (onlineOpponentColor === "w" ? whiteClock : blackClock) < 30
+                      (onlineOpponentColor === "w"
+                        ? displayWhiteClock
+                        : displayBlackClock) < 30
                         ? "bg-red-500/20 text-red-400 animate-pulse"
                         : game.turn() === onlineOpponentColor
                           ? "bg-cyan-500/20 text-cyan-300"
@@ -1468,7 +1614,11 @@ export function ChessApp() {
                     }`}
                   >
                     <Clock className="w-3.5 h-3.5" />
-                    {formatClockTime(onlineOpponentColor === "w" ? whiteClock : blackClock)}
+                    {formatClockTime(
+                      onlineOpponentColor === "w"
+                        ? displayWhiteClock
+                        : displayBlackClock,
+                    )}
                   </div>
                 )}
               </div>
@@ -1521,10 +1671,12 @@ export function ChessApp() {
                     {t("games.chessYou")}
                   </span>
                 </div>
-                {timeControl > 0 && (
+                {onlineRoom && onlineRoom.timeLimit > 0 && (
                   <div
                     className={`flex items-center gap-1.5 px-2.5 py-1 rounded-md font-mono text-sm font-bold ${
-                      (onlineMyColor === "w" ? whiteClock : blackClock) < 30
+                      (onlineMyColor === "w"
+                        ? displayWhiteClock
+                        : displayBlackClock) < 30
                         ? "bg-red-500/20 text-red-400 animate-pulse"
                         : game.turn() === onlineMyColor
                           ? "bg-cyan-500/20 text-cyan-300"
@@ -1532,7 +1684,11 @@ export function ChessApp() {
                     }`}
                   >
                     <Clock className="w-3.5 h-3.5" />
-                    {formatClockTime(onlineMyColor === "w" ? whiteClock : blackClock)}
+                    {formatClockTime(
+                      onlineMyColor === "w"
+                        ? displayWhiteClock
+                        : displayBlackClock,
+                    )}
                   </div>
                 )}
               </div>

@@ -1,6 +1,13 @@
 /** @vitest-environment jsdom */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { render, screen, fireEvent, waitFor, cleanup, act } from "@testing-library/react";
+import {
+  render,
+  screen,
+  fireEvent,
+  waitFor,
+  cleanup,
+  act,
+} from "@testing-library/react";
 import { ChessApp } from "./Chess";
 import { LanguageProvider } from "@/contexts/LanguageContext";
 
@@ -9,6 +16,36 @@ global.ResizeObserver = class {
   unobserve() {}
   disconnect() {}
 };
+
+const START_FEN = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
+
+function makeState(overrides: Record<string, unknown> = {}) {
+  return {
+    roomId: "ABC123",
+    revision: 1,
+    status: "playing",
+    hostColor: "w",
+    guestColor: "b",
+    timeLimit: 5,
+    fen: START_FEN,
+    pgn: "",
+    history: [],
+    turn: "w",
+    check: false,
+    result: null,
+    whiteTimeMs: 300000,
+    blackTimeMs: 300000,
+    turnStartedAt: Date.now(),
+    serverNow: Date.now(),
+    drawOfferBy: null,
+    takebackOfferBy: null,
+    rematchOfferBy: null,
+    chat: [],
+    connected: { host: true, guest: true },
+    round: 1,
+    ...overrides,
+  };
+}
 
 beforeEach(() => {
   window.Element.prototype.getBoundingClientRect = () => ({
@@ -22,6 +59,9 @@ beforeEach(() => {
     y: 0,
     toJSON: () => {},
   });
+  localStorage.clear();
+  (globalThis as any).EventSource = undefined;
+  window.history.replaceState({}, "", "/");
 });
 
 describe("ChessApp Component", () => {
@@ -32,6 +72,7 @@ describe("ChessApp Component", () => {
   afterEach(() => {
     cleanup();
     vi.useRealTimers();
+    vi.restoreAllMocks();
   });
 
   it("renders ChessApp header, status, control buttons, and move history", () => {
@@ -147,18 +188,24 @@ describe("ChessApp Component", () => {
     expect(screen.getByPlaceholderText(/Enter 6-character/i)).toBeDefined();
   });
 
-  it("creates a room and shows waiting screen with room code", async () => {
+  it("creates a hosted room and shows the waiting screen with an invite code", async () => {
     const mockRoomId = "XYZ789";
     global.fetch = vi.fn().mockImplementation(async (url: string) => {
-      if (url.includes("/api/chess/room/create")) {
+      if (String(url).includes("/api/chess/room/create")) {
         return {
           ok: true,
           json: async () => ({
             roomId: mockRoomId,
-            hostColor: "w",
-            guestColor: "b",
+            role: "host",
+            token: "host-token",
+            color: "w",
+            opponentColor: "b",
             timeLimit: 5,
-            peerId: "host_1",
+            state: makeState({
+              roomId: mockRoomId,
+              status: "waiting",
+              turnStartedAt: null,
+            }),
           }),
         };
       }
@@ -173,30 +220,39 @@ describe("ChessApp Component", () => {
 
     fireEvent.click(screen.getByRole("button", { name: /Play Online/i }));
 
-    const createBtn = screen.getAllByRole("button", { name: /Create Game/i })[0];
+    const createBtn = screen.getAllByRole("button", {
+      name: /Create Game/i,
+    })[0];
     await act(async () => {
       fireEvent.click(createBtn);
     });
 
-    expect(screen.getByText("Waiting for opponent to connect...")).toBeDefined();
+    expect(
+      screen.getByText("Waiting for opponent to connect..."),
+    ).toBeDefined();
     expect(screen.getByText(mockRoomId)).toBeDefined();
     expect(screen.getByRole("button", { name: /Copy Link/i })).toBeDefined();
     expect(screen.getByRole("button", { name: /Leave Room/i })).toBeDefined();
+    // The host seat is stored so the game can be resumed after a refresh.
+    expect(localStorage.getItem(`chess.online.seat.${mockRoomId}`)).toContain(
+      "host-token",
+    );
   });
 
-  it("joins a room and enters playing state with clocks and in-game controls", async () => {
+  it("joins a hosted room and enters the playing view", async () => {
     const mockRoomId = "ABC123";
     global.fetch = vi.fn().mockImplementation(async (url: string) => {
-      if (url.includes("/api/chess/room/join")) {
+      if (String(url).includes("/api/chess/room/join")) {
         return {
           ok: true,
           json: async () => ({
             roomId: mockRoomId,
-            yourColor: "b",
+            role: "guest",
+            token: "guest-token",
+            color: "b",
             opponentColor: "w",
             timeLimit: 5,
-            isHost: false,
-            status: "playing",
+            state: makeState({ roomId: mockRoomId }),
           }),
         };
       }
@@ -212,9 +268,9 @@ describe("ChessApp Component", () => {
     fireEvent.click(screen.getByRole("button", { name: /Play Online/i }));
 
     const codeInput = screen.getByPlaceholderText(/Enter 6-character/i);
-    fireEvent.change(codeInput, { target: { value: "ABC123" } });
+    fireEvent.change(codeInput, { target: { value: mockRoomId } });
 
-    const joinBtn = screen.getByRole("button", { name: /Join/i });
+    const joinBtn = screen.getByRole("button", { name: /^Join$/i });
     await act(async () => {
       fireEvent.click(joinBtn);
     });
@@ -227,5 +283,74 @@ describe("ChessApp Component", () => {
     expect(screen.getByText("You")).toBeDefined();
     expect(screen.getByText("Opponent")).toBeDefined();
   });
-});
 
+  it("auto-joins the room from an invite link query parameter", async () => {
+    const mockRoomId = "INV123";
+    window.history.replaceState({}, "", `/?room=${mockRoomId}`);
+    global.fetch = vi.fn().mockImplementation(async (url: string) => {
+      if (String(url).includes("/api/chess/room/join")) {
+        return {
+          ok: true,
+          json: async () => ({
+            roomId: mockRoomId,
+            role: "guest",
+            token: "guest-token",
+            color: "w",
+            opponentColor: "b",
+            timeLimit: 0,
+            state: makeState({ roomId: mockRoomId, timeLimit: 0 }),
+          }),
+        };
+      }
+      return { ok: true, json: async () => ({}) };
+    });
+
+    render(
+      <LanguageProvider>
+        <ChessApp />
+      </LanguageProvider>,
+    );
+
+    await waitFor(() => {
+      expect(global.fetch).toHaveBeenCalledWith(
+        "/api/chess/room/join",
+        expect.objectContaining({
+          method: "POST",
+          body: expect.stringContaining(mockRoomId),
+        }),
+      );
+    });
+
+    await waitFor(() => {
+      expect(screen.getByText("Offer Draw")).toBeDefined();
+    });
+  });
+
+  it("shows a friendly error when the invite code is unknown", async () => {
+    global.fetch = vi.fn().mockImplementation(async () => ({
+      ok: false,
+      json: async () => ({
+        error: "Room not found",
+        code: "room_not_found",
+      }),
+    }));
+
+    render(
+      <LanguageProvider>
+        <ChessApp />
+      </LanguageProvider>,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: /Play Online/i }));
+    const codeInput = screen.getByPlaceholderText(/Enter 6-character/i);
+    fireEvent.change(codeInput, { target: { value: "ZZZZZZ" } });
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: /^Join$/i }));
+    });
+
+    expect(
+      screen.getByText("Room not found. Check the invite code."),
+    ).toBeDefined();
+  });
+});

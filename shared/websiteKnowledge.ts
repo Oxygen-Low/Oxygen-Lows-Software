@@ -59,7 +59,7 @@ When users ask what they can do on OxygenLow.com, ask about the website or platf
   - Create, refine, manage, and import training datasets (Standard instruction/input/output and Post-Training DPO prompt/chosen/rejected) using AI generation or HuggingFace Hub imports, with Parquet and JSONL storage and export.
 
 ### 3. Classic & Retro Games (/games)
-- **Chess** (/games/chess): Singleplayer chess against an AI opponent with customizable difficulty levels.
+- **Chess** (/games/chess): Play chess against the AI or a friend online. Online lobbies are hosted on the server and shared with a 6-character room code or invite link, with optional time controls, in-game chat, draw/takeback offers, and rematches.
 - **Minesweeper** (/games/minesweeper): Classic puzzle game with customizable grid sizes, mine counts, flags, and timer tracking.
 - **Solitaire** (/games/solitaire): Classic Klondike Solitaire card game with move tracking and scoring.
 - **Texas Hold'em Poker** (/games/poker): Heads-Up Texas Hold'em against an AI opponent with betting rounds.
