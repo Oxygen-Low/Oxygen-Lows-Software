@@ -1341,12 +1341,14 @@ export const InspectorToolbar: React.FC<InspectorToolbarProps> = ({
                 {/* Toggles */}
                 <div className="space-y-1.5 pt-2 border-t border-border">
                   <label className="flex items-center justify-between text-[11px] text-muted-foreground cursor-pointer">
-                    <span>{t("imageStudio.showTrack", undefined, "Show Track")}</span>
+                    <span>
+                      {t("imageStudio.transparentBack", undefined, "Transparent Back")}
+                    </span>
                     <input
                       type="checkbox"
-                      checked={barLayer.showTrack}
+                      checked={!barLayer.showTrack}
                       onChange={(e) =>
-                        onUpdateLayer(barLayer.id, { showTrack: e.target.checked })
+                        onUpdateLayer(barLayer.id, { showTrack: !e.target.checked })
                       }
                       className="w-4 h-4 accent-primary cursor-pointer"
                     />

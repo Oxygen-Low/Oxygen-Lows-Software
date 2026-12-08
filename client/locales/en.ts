@@ -2496,7 +2496,7 @@ export const en = {
     thickness: "Thickness",
     progressColor: "Progress Color",
     trackColor: "Track Color",
-    showTrack: "Show Track",
+    transparentBack: "Transparent Back",
     roundedCaps: "Rounded Caps",
     fillDirection: "Fill Direction",
     clockwise: "Clockwise",

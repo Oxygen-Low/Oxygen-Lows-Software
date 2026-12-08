@@ -225,7 +225,7 @@ describe("ImageStudioApp", () => {
     fireEvent.click(screen.getByText("Bar Settings"));
     expect(screen.getByText("Fillness")).toBeDefined();
     expect(screen.getAllByText("75%").length).toBeGreaterThan(0);
-    expect(screen.getByText("Show Track")).toBeDefined();
+    expect(screen.getByText("Transparent Back")).toBeDefined();
 
     await waitFor(() => {
       const saved = JSON.parse(

@@ -2549,7 +2549,7 @@ export const es = {
     thickness: "Grosor",
     progressColor: "Color de progreso",
     trackColor: "Color de pista",
-    showTrack: "Mostrar pista",
+    transparentBack: "Fondo transparente",
     roundedCaps: "Extremos redondeados",
     fillDirection: "Dirección de llenado",
     clockwise: "Horario",
