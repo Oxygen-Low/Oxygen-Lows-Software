@@ -2,6 +2,7 @@
 import { render, screen, fireEvent, cleanup, waitFor } from "@testing-library/react";
 import { vi, describe, it, expect, beforeEach, afterEach } from "vitest";
 import { ImageStudioApp } from "./ImageStudio";
+import type { ImageLayer } from "./ImageStudio/types";
 import * as authHook from "@/hooks/useAuth";
 import * as themeHook from "@/hooks/useTheme";
 import { BrowserRouter } from "react-router-dom";
@@ -467,6 +468,70 @@ describe("ImageStudioApp", () => {
       "text-1",
       expect.objectContaining({
         charColors: expect.any(Object),
+      }),
+    );
+
+    unmount();
+  });
+
+  it("allows tinting image layers with a color and strength", async () => {
+    const mockUpdateLayer = vi.fn();
+    const imageLayer: ImageLayer = {
+      id: "img-tint-1",
+      type: "image",
+      name: "Tintable Image",
+      src: "https://example.com/tint.png",
+      naturalWidth: 400,
+      naturalHeight: 300,
+      x: 0,
+      y: 0,
+      width: 400,
+      height: 300,
+      rotation: 0,
+      opacity: 1,
+      isLocked: false,
+      isVisible: true,
+      flipH: false,
+      flipV: false,
+      filters: {
+        brightness: 100,
+        contrast: 100,
+        saturation: 100,
+        blur: 0,
+        grayscale: 0,
+        sepia: 0,
+        invert: 0,
+      },
+    };
+
+    const { InspectorToolbar } = await import("./ImageStudio/InspectorToolbar");
+
+    const { unmount } = render(
+      <InspectorToolbar
+        layer={imageLayer}
+        customFonts={[]}
+        onUpdateLayer={mockUpdateLayer}
+        onBringForward={vi.fn()}
+        onSendBackward={vi.fn()}
+        onBringToFront={vi.fn()}
+        onSendToBack={vi.fn()}
+        onDuplicateLayer={vi.fn()}
+        onDeleteLayer={vi.fn()}
+      />,
+    );
+
+    fireEvent.click(screen.getByText("Tint"));
+
+    expect(await screen.findByText("Image Tint")).toBeDefined();
+    expect(screen.getByText("Strength")).toBeDefined();
+
+    fireEvent.click(screen.getByTitle("#22c55e"));
+
+    expect(mockUpdateLayer).toHaveBeenCalledWith(
+      "img-tint-1",
+      expect.objectContaining({
+        tintColor: "#22c55e",
+        tintStrength: 60,
       }),
     );
 

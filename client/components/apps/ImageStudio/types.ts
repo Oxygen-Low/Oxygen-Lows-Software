@@ -58,7 +58,12 @@ export interface ImageLayer extends BaseLayer {
   flipH: boolean;
   flipV: boolean;
   filters: ImageFilters;
+  tintColor?: string; // hex color used to tint the image
+  tintStrength?: number; // 0 - 100 %, default 0
 }
+
+export const DEFAULT_TINT_COLOR = "#38bdf8";
+export const DEFAULT_TINT_STRENGTH = 60;
 
 export interface TextLayer extends BaseLayer {
   type: "text";

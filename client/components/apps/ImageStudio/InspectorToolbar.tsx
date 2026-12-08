@@ -27,6 +27,7 @@ import {
   LayoutGrid,
   SunMedium,
   Gauge,
+  Droplets,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -59,6 +60,8 @@ import {
   ShapeLayer,
   BarLayer,
   DEFAULT_FILTERS,
+  DEFAULT_TINT_COLOR,
+  DEFAULT_TINT_STRENGTH,
   SYSTEM_FONTS,
   CustomFont,
   LayerAlignment,
@@ -482,6 +485,23 @@ const FILTER_PRESETS: { name: string; filters: ImageFilters }[] = [
   },
 ];
 
+const TINT_SWATCHES = [
+  "#f43f5e",
+  "#f97316",
+  "#facc15",
+  "#22c55e",
+  "#14b8a6",
+  "#22d3ee",
+  "#38bdf8",
+  "#3b82f6",
+  "#6366f1",
+  "#a855f7",
+  "#ec4899",
+  "#ffffff",
+  "#94a3b8",
+  "#000000",
+];
+
 export const InspectorToolbar: React.FC<InspectorToolbarProps> = ({
   layer,
   customFonts,
@@ -510,6 +530,26 @@ export const InspectorToolbar: React.FC<InspectorToolbarProps> = ({
   const textLayer = isText ? (layer as TextLayer) : null;
   const shapeLayer = isShape ? (layer as ShapeLayer) : null;
   const barLayer = isBar ? (layer as BarLayer) : null;
+
+  const tintStrength = imgLayer
+    ? Math.max(0, Math.min(100, imgLayer.tintStrength ?? 0))
+    : 0;
+  const tintColor = imgLayer?.tintColor || DEFAULT_TINT_COLOR;
+  const hasTint = Boolean(imgLayer?.tintColor) && tintStrength > 0;
+  const hasTintConfig = Boolean(imgLayer?.tintColor) || tintStrength > 0;
+
+  const applyTintColor = (color: string) => {
+    if (!imgLayer) return;
+    onUpdateLayer(imgLayer.id, {
+      tintColor: color,
+      tintStrength: tintStrength > 0 ? tintStrength : DEFAULT_TINT_STRENGTH,
+    });
+  };
+
+  const removeTint = () => {
+    if (!imgLayer) return;
+    onUpdateLayer(imgLayer.id, { tintColor: undefined, tintStrength: 0 });
+  };
 
   return (
     <div className="h-12 border-b border-border bg-card/95 backdrop-blur px-3 flex items-center justify-between gap-2 overflow-x-auto text-xs shrink-0 z-20">
@@ -991,6 +1031,145 @@ export const InspectorToolbar: React.FC<InspectorToolbarProps> = ({
                     />
                   </div>
                 </div>
+              </PopoverContent>
+            </Popover>
+
+            {/* Tint Popover */}
+            <Popover>
+              <PopoverTrigger asChild>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className={`h-8 gap-1.5 text-xs border-border bg-background ${
+                    hasTint ? "border-cyan-500/60 text-cyan-400 bg-cyan-950/20" : ""
+                  }`}
+                  title={t("imageStudio.tint", undefined, "Tint")}
+                >
+                  <Droplets className="w-3.5 h-3.5 text-cyan-400" />
+                  <span>{t("imageStudio.tint", undefined, "Tint")}</span>
+                  {hasTint && (
+                    <span className="ml-0.5 px-1.5 py-0.2 rounded-full bg-cyan-500/20 text-[10px] text-cyan-400 font-mono">
+                      {Math.round(tintStrength)}%
+                    </span>
+                  )}
+                </Button>
+              </PopoverTrigger>
+              <PopoverContent className="w-72 p-3 bg-popover border-border space-y-3">
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <div className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                      {t("imageStudio.imageTint", undefined, "Image Tint")}
+                    </div>
+                    <p className="text-[11px] text-muted-foreground">
+                      {t(
+                        "imageStudio.tintHint",
+                        undefined,
+                        "Wash the image with a color.",
+                      )}
+                    </p>
+                  </div>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={removeTint}
+                    disabled={!hasTintConfig}
+                    className="h-6 text-[11px] gap-1 hover:bg-accent text-muted-foreground hover:text-foreground disabled:opacity-40"
+                  >
+                    <RotateCcw className="w-3 h-3" />
+                    {t("imageStudio.reset", undefined, "Reset")}
+                  </Button>
+                </div>
+
+                {/* Tint color */}
+                <div className="flex items-center gap-2">
+                  <input
+                    type="color"
+                    value={tintColor}
+                    onChange={(e) => applyTintColor(e.target.value)}
+                    className="w-8 h-8 rounded border border-border cursor-pointer bg-transparent"
+                    title={t("imageStudio.tintColor", undefined, "Tint Color")}
+                  />
+                  <Input
+                    value={imgLayer.tintColor ?? ""}
+                    onChange={(e) => {
+                      const color = e.target.value;
+                      onUpdateLayer(imgLayer.id, {
+                        tintColor: color,
+                        tintStrength:
+                          tintStrength > 0 ? tintStrength : DEFAULT_TINT_STRENGTH,
+                      });
+                    }}
+                    placeholder={DEFAULT_TINT_COLOR}
+                    className="h-8 text-xs font-mono bg-background"
+                    aria-label={t(
+                      "imageStudio.tintColor",
+                      undefined,
+                      "Tint Color",
+                    )}
+                  />
+                </div>
+
+                {/* Quick color swatches */}
+                <div className="grid grid-cols-7 gap-1">
+                  {TINT_SWATCHES.map((color) => (
+                    <button
+                      key={color}
+                      type="button"
+                      onClick={() => applyTintColor(color)}
+                      className={`h-6 rounded border transition-all shadow-sm hover:scale-110 ${
+                        imgLayer.tintColor?.toLowerCase() === color
+                          ? "border-white ring-1 ring-white/70"
+                          : "border-border/80 hover:border-white"
+                      }`}
+                      style={{ backgroundColor: color }}
+                      title={color}
+                      aria-label={color}
+                    />
+                  ))}
+                </div>
+
+                {/* Tint strength */}
+                <div className="space-y-1 pt-2 border-t border-border">
+                  <div className="flex justify-between text-xs text-muted-foreground">
+                    <span>
+                      {t("imageStudio.tintStrength", undefined, "Strength")}
+                    </span>
+                    <span className="font-mono text-foreground">
+                      {Math.round(tintStrength)}%
+                    </span>
+                  </div>
+                  <Slider
+                    value={[tintStrength]}
+                    min={0}
+                    max={100}
+                    step={1}
+                    onValueChange={([val]) =>
+                      onUpdateLayer(imgLayer.id, {
+                        tintColor: imgLayer.tintColor || DEFAULT_TINT_COLOR,
+                        tintStrength: val,
+                      })
+                    }
+                  />
+                  <p className="text-[10px] leading-snug text-muted-foreground/80">
+                    {t(
+                      "imageStudio.tintStrengthHint",
+                      undefined,
+                      "0% keeps the original image colors.",
+                    )}
+                  </p>
+                </div>
+
+                {hasTintConfig && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={removeTint}
+                    className="w-full h-7 text-xs gap-1.5 border-border bg-background hover:bg-accent"
+                  >
+                    <Droplets className="w-3.5 h-3.5" />
+                    {t("imageStudio.removeTint", undefined, "Remove Tint")}
+                  </Button>
+                )}
               </PopoverContent>
             </Popover>
 

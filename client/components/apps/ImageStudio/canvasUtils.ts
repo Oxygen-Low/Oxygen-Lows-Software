@@ -8,13 +8,13 @@ import {
   ImageFilters,
 } from "./types";
 
-export function getFilterString(filters?: ImageFilters): string {
+export function getFilterString(filters?: ImageFilters, scale = 1): string {
   if (!filters) return "none";
   const parts: string[] = [];
   if (filters.brightness !== 100) parts.push(`brightness(${filters.brightness}%)`);
   if (filters.contrast !== 100) parts.push(`contrast(${filters.contrast}%)`);
   if (filters.saturation !== 100) parts.push(`saturate(${filters.saturation}%)`);
-  if (filters.blur > 0) parts.push(`blur(${filters.blur}px)`);
+  if (filters.blur > 0) parts.push(`blur(${filters.blur * scale}px)`);
   if (filters.grayscale > 0) parts.push(`grayscale(${filters.grayscale}%)`);
   if (filters.sepia > 0) parts.push(`sepia(${filters.sepia}%)`);
   if (filters.invert > 0) parts.push(`invert(${filters.invert}%)`);
@@ -507,6 +507,119 @@ export function getImageElement(src: string, onLoad?: () => void): HTMLImageElem
   return null;
 }
 
+let tintCanvasCache: HTMLCanvasElement | null = null;
+
+function getTintCanvas(width: number, height: number) {
+  if (typeof document === "undefined") return null;
+  if (!tintCanvasCache) {
+    tintCanvasCache = document.createElement("canvas");
+  }
+  if (tintCanvasCache.width !== width) tintCanvasCache.width = width;
+  if (tintCanvasCache.height !== height) tintCanvasCache.height = height;
+  const ctx = tintCanvasCache.getContext("2d");
+  if (!ctx) return null;
+
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.globalAlpha = 1;
+  ctx.globalCompositeOperation = "source-over";
+  ctx.filter = "none";
+  ctx.clearRect(0, 0, width, height);
+
+  return { canvas: tintCanvasCache, ctx };
+}
+
+function getContextScale(ctx: CanvasRenderingContext2D): number {
+  if (typeof ctx.getTransform !== "function") return 1;
+  try {
+    const transform = ctx.getTransform();
+    const scale = Math.max(
+      Math.hypot(transform.a, transform.b),
+      Math.hypot(transform.c, transform.d),
+    );
+    return Number.isFinite(scale) && scale > 0 ? scale : 1;
+  } catch {
+    return 1;
+  }
+}
+
+function drawImageLayer(
+  ctx: CanvasRenderingContext2D,
+  img: HTMLImageElement,
+  imgLayer: ImageLayer,
+) {
+  // Render the image at the effective output resolution (e.g. 2x/3x exports)
+  // so tinting doesn't rasterize it at the base canvas size first.
+  const outputScale = Math.min(4, Math.max(1, getContextScale(ctx)));
+  const filterStr = getFilterString(imgLayer.filters, outputScale);
+  const tintColor = imgLayer.tintColor?.trim();
+  const tintStrength = Math.max(0, Math.min(100, imgLayer.tintStrength ?? 0));
+
+  // No tint (or an incomplete color while typing): draw directly as before.
+  if (
+    !tintColor ||
+    tintStrength <= 0 ||
+    !/^#(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i.test(tintColor)
+  ) {
+    if (filterStr !== "none") ctx.filter = filterStr;
+    ctx.drawImage(
+      img,
+      -imgLayer.width / 2,
+      -imgLayer.height / 2,
+      imgLayer.width,
+      imgLayer.height,
+    );
+    return;
+  }
+
+  // Render the image (with filters) to an offscreen canvas so the tint only
+  // affects the image's own pixels, not the layers or background behind it.
+  const drawWidth = Math.max(1, imgLayer.width);
+  const drawHeight = Math.max(1, imgLayer.height);
+  const blur = Math.max(0, imgLayer.filters?.blur ?? 0);
+  // Leave room for blur bleed so the filter isn't clipped at the edges.
+  const padding = Math.ceil(blur * outputScale * 3);
+  const scaledWidth = drawWidth * outputScale;
+  const scaledHeight = drawHeight * outputScale;
+  const canvasWidth = Math.max(1, Math.ceil(scaledWidth + padding * 2));
+  const canvasHeight = Math.max(1, Math.ceil(scaledHeight + padding * 2));
+
+  const target = getTintCanvas(canvasWidth, canvasHeight);
+  if (!target) {
+    // Extremely defensive fallback: draw the image without the tint.
+    if (filterStr !== "none") ctx.filter = filterStr;
+    ctx.drawImage(
+      img,
+      -imgLayer.width / 2,
+      -imgLayer.height / 2,
+      imgLayer.width,
+      imgLayer.height,
+    );
+    return;
+  }
+
+  const { canvas: tintCanvas, ctx: tintCtx } = target;
+  if (filterStr !== "none") tintCtx.filter = filterStr;
+  tintCtx.drawImage(img, padding, padding, scaledWidth, scaledHeight);
+  tintCtx.filter = "none";
+
+  // source-atop keeps the image's transparency and paints the tint only over
+  // pixels that are actually part of the image.
+  tintCtx.globalCompositeOperation = "source-atop";
+  tintCtx.globalAlpha = tintStrength / 100;
+  tintCtx.fillStyle = tintColor;
+  tintCtx.fillRect(0, 0, canvasWidth, canvasHeight);
+  tintCtx.globalAlpha = 1;
+  tintCtx.globalCompositeOperation = "source-over";
+
+  ctx.drawImage(
+    tintCanvas,
+    -drawWidth / 2 - padding / outputScale,
+    -drawHeight / 2 - padding / outputScale,
+    canvasWidth / outputScale,
+    canvasHeight / outputScale,
+  );
+}
+
 export function drawLayer(
   ctx: CanvasRenderingContext2D,
   layer: CanvasLayer,
@@ -535,18 +648,7 @@ export function drawLayer(
       const scaleY = imgLayer.flipV ? -1 : 1;
       ctx.scale(scaleX, scaleY);
 
-      const filterStr = getFilterString(imgLayer.filters);
-      if (filterStr !== "none") {
-        ctx.filter = filterStr;
-      }
-
-      ctx.drawImage(
-        img,
-        -imgLayer.width / 2,
-        -imgLayer.height / 2,
-        imgLayer.width,
-        imgLayer.height,
-      );
+      drawImageLayer(ctx, img, imgLayer);
       ctx.restore();
     } else if (status === "error") {
       // Error state indicator
