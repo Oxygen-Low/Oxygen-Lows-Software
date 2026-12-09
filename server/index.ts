@@ -689,10 +689,16 @@ app.get("/.well-known/oauth-authorization-server", (c) => {
     {
       issuer: baseUrl,
       authorization_endpoint: `${baseUrl}/oauth/authorize`,
-      token_endpoint: `${baseUrl}/oauth/token`,
-      scopes_supported: ["read", "write"],
+      token_endpoint: `${baseUrl}/api/oauth/token`,
+      scopes_supported: [
+        "username",
+        "display_name",
+        "email",
+        "profile_picture",
+        "bio",
+      ],
       response_types_supported: ["code"],
-      grant_types_supported: ["authorization_code", "client_credentials"],
+      grant_types_supported: ["authorization_code"],
       agent_auth: {
         skill: "agent-registration",
         register_uri: `${baseUrl}/agent/auth`,
@@ -1007,6 +1013,290 @@ app.get("/api/openapi.json", (c) => {
           },
         },
       },
+      "/oauth/authorize": {
+        get: {
+          summary: "OAuth Authorization (Consent Screen)",
+          description:
+            "Browser-facing consent page for the authorization code flow. Redirect the user here with client_id, redirect_uri, scope, and a random state value.",
+          parameters: [
+            {
+              name: "client_id",
+              in: "query",
+              required: true,
+              schema: { type: "string", example: "ol_app_..." },
+            },
+            {
+              name: "redirect_uri",
+              in: "query",
+              required: true,
+              schema: { type: "string", format: "uri" },
+            },
+            {
+              name: "scope",
+              in: "query",
+              required: false,
+              schema: {
+                type: "string",
+                example: "username display_name email",
+              },
+            },
+            {
+              name: "state",
+              in: "query",
+              required: false,
+              description:
+                "Opaque CSRF value. Generate a random value, store it in the user's session, and verify it in the callback.",
+              schema: { type: "string" },
+            },
+          ],
+          responses: {
+            "200": { description: "Consent screen (HTML)" },
+          },
+        },
+      },
+      "/api/oauth/token": {
+        post: {
+          summary: "Exchange Authorization Code for Access Token",
+          description:
+            "Server-side only. Exchanges a short-lived authorization code for a 30-day bearer access token and the scoped user profile. Never call this from a browser: it requires the secret API key.",
+          requestBody: {
+            required: true,
+            content: {
+              "application/json": {
+                schema: {
+                  type: "object",
+                  required: [
+                    "grant_type",
+                    "client_id",
+                    "client_secret",
+                    "code",
+                  ],
+                  properties: {
+                    grant_type: {
+                      type: "string",
+                      enum: ["authorization_code"],
+                    },
+                    client_id: { type: "string", example: "ol_app_..." },
+                    client_secret: { type: "string", example: "ol_sec_..." },
+                    code: { type: "string", example: "ol_code_..." },
+                    redirect_uri: {
+                      type: "string",
+                      format: "uri",
+                      description:
+                        "The exact redirect URI used in the authorization request.",
+                    },
+                  },
+                },
+              },
+            },
+          },
+          responses: {
+            "200": {
+              description:
+                "Token response: access_token, token_type, expires_in, scope, user",
+            },
+            "400": {
+              description:
+                "invalid_request, invalid_grant, or unsupported_grant_type",
+            },
+            "401": { description: "invalid_client" },
+          },
+        },
+      },
+      "/api/oauth/userinfo": {
+        get: {
+          summary: "Get Authenticated User Profile",
+          description:
+            "Returns the user profile fields permitted by the token's granted scopes.",
+          security: [{ bearerAuth: [] }],
+          responses: {
+            "200": {
+              description:
+                "Scoped user profile (id plus granted scope fields)",
+            },
+            "401": {
+              description:
+                "invalid_token (missing, unknown, revoked, or expired)",
+            },
+          },
+        },
+      },
+      "/api/oauth/revoke": {
+        post: {
+          summary: "Revoke Access Token",
+          description:
+            "Invalidates an access token immediately. Send the token in the JSON body or as a Bearer authorization header.",
+          requestBody: {
+            content: {
+              "application/json": {
+                schema: {
+                  type: "object",
+                  properties: {
+                    token: { type: "string", example: "ol_at_..." },
+                  },
+                },
+              },
+            },
+          },
+          responses: {
+            "200": { description: "Revocation acknowledged (success: true)" },
+          },
+        },
+      },
+      "/api/oauth/authorize-details": {
+        get: {
+          summary: "Validate Authorization Request",
+          description:
+            "Validates client_id and redirect_uri against the registered app and returns app details, requested scopes, and whether the user already consented. Used by the consent screen.",
+          parameters: [
+            {
+              name: "client_id",
+              in: "query",
+              required: true,
+              schema: { type: "string" },
+            },
+            {
+              name: "redirect_uri",
+              in: "query",
+              required: true,
+              schema: { type: "string", format: "uri" },
+            },
+            {
+              name: "scope",
+              in: "query",
+              required: false,
+              schema: { type: "string" },
+            },
+          ],
+          responses: {
+            "200": { description: "App details and requested scopes" },
+            "400": { description: "Invalid client_id or redirect_uri" },
+          },
+        },
+      },
+      "/api/oauth/apps": {
+        get: {
+          summary: "List Developer Applications",
+          security: [{ bearerAuth: [] }],
+          responses: {
+            "200": { description: "OAuth apps owned by the caller" },
+          },
+        },
+        post: {
+          summary: "Create Developer Application",
+          description:
+            "Creates an OAuth app. The secret API key is returned once in the response and only its hash is stored.",
+          security: [{ bearerAuth: [] }],
+          responses: {
+            "201": { description: "Created app plus the raw API key" },
+            "400": { description: "Invalid name or redirect URIs" },
+          },
+        },
+      },
+      "/api/oauth/apps/{id}": {
+        put: {
+          summary: "Update Developer Application",
+          security: [{ bearerAuth: [] }],
+          parameters: [
+            {
+              name: "id",
+              in: "path",
+              required: true,
+              schema: { type: "string" },
+            },
+          ],
+          responses: {
+            "200": { description: "Updated app" },
+            "404": { description: "Application not found" },
+          },
+        },
+        delete: {
+          summary: "Delete Developer Application",
+          security: [{ bearerAuth: [] }],
+          parameters: [
+            {
+              name: "id",
+              in: "path",
+              required: true,
+              schema: { type: "string" },
+            },
+          ],
+          responses: {
+            "200": { description: "Deletion confirmation" },
+            "404": { description: "Application not found" },
+          },
+        },
+      },
+      "/api/oauth/apps/{id}/regenerate-key": {
+        post: {
+          summary: "Regenerate Application API Key",
+          security: [{ bearerAuth: [] }],
+          parameters: [
+            {
+              name: "id",
+              in: "path",
+              required: true,
+              schema: { type: "string" },
+            },
+          ],
+          responses: {
+            "200": { description: "New raw API key (shown once)" },
+            "404": { description: "Application not found" },
+          },
+        },
+      },
+      "/api/oauth/apps/{id}/stats": {
+        get: {
+          summary: "Application Authorization Statistics",
+          security: [{ bearerAuth: [] }],
+          parameters: [
+            {
+              name: "id",
+              in: "path",
+              required: true,
+              schema: { type: "string" },
+            },
+          ],
+          responses: {
+            "200": {
+              description:
+                "total_authorized_users and active_tokens for the app",
+            },
+            "404": { description: "Application not found" },
+          },
+        },
+      },
+      "/api/oauth/user/grants": {
+        get: {
+          summary: "List User Authorizations",
+          description:
+            "Lists the applications the current user has authorized.",
+          security: [{ bearerAuth: [] }],
+          responses: {
+            "200": { description: "Grants for the current user" },
+          },
+        },
+      },
+      "/api/oauth/user/grants/{id}": {
+        delete: {
+          summary: "Revoke User Authorization",
+          description:
+            "Deletes a grant and revokes all active tokens issued to that app for the current user.",
+          security: [{ bearerAuth: [] }],
+          parameters: [
+            {
+              name: "id",
+              in: "path",
+              required: true,
+              schema: { type: "string" },
+            },
+          ],
+          responses: {
+            "200": { description: "Revocation confirmation" },
+            "404": { description: "Grant not found" },
+          },
+        },
+      },
       "/.well-known/api-catalog": {
         get: {
           summary: "RFC 9727 API Catalog",
@@ -1067,6 +1357,16 @@ app.get("/api/openapi.json", (c) => {
               content: { "text/plain": {} },
             },
           },
+        },
+      },
+    },
+    components: {
+      securitySchemes: {
+        bearerAuth: {
+          type: "http",
+          scheme: "bearer",
+          description:
+            "Access token from /api/oauth/token (Authorization: Bearer ol_at_...).",
         },
       },
     },
@@ -1256,6 +1556,66 @@ app.get("/api/docs", (c) => {
       </div>
       <div class="desc">Free OpenAI-compatible image generation returning image URLs or base64 JSON. Synchronously completed via server-side polling.</div>
     </div>
+
+    <h2 id="oauth" style="margin-top: 2rem; margin-bottom: 1rem; font-size: 1.3rem;">OAuth 2.0 Authentication (Developer Apps)</h2>
+    <p style="color: var(--text-muted); margin-bottom: 1rem; font-size: 0.95rem;">
+      Standard authorization code flow for third-party integrations. Create an application in the Developer Auth dashboard to obtain a client ID and secret API key, then register your redirect URIs.
+    </p>
+
+    <div class="endpoint">
+      <div class="endpoint-header">
+        <span class="method get">GET</span>
+        <span class="path">/oauth/authorize?client_id=...&amp;redirect_uri=...&amp;scope=...&amp;state=...</span>
+      </div>
+      <div class="desc">Step 1 - redirect the user here to log in and consent. Generate a random <code>state</code>, store it in the user's session, and verify it when the callback arrives.</div>
+    </div>
+
+    <div class="endpoint">
+      <div class="endpoint-header">
+        <span class="method post">POST</span>
+        <span class="path">/api/oauth/token</span>
+      </div>
+      <div class="desc">Step 2 (server-side only) - exchange the returned <code>code</code> for a 30-day bearer token. JSON body: <code>grant_type=authorization_code</code>, <code>client_id</code>, <code>client_secret</code>, <code>code</code>, and the same <code>redirect_uri</code>. Never call this from a browser; the secret API key must stay on your server.</div>
+    </div>
+
+    <div class="endpoint">
+      <div class="endpoint-header">
+        <span class="method get">GET</span>
+        <span class="path">/api/oauth/userinfo</span>
+      </div>
+      <div class="desc">Step 3 - fetch the user profile with <code>Authorization: Bearer &lt;access_token&gt;</code>. Only fields allowed by the granted scopes are returned.</div>
+    </div>
+
+    <div class="endpoint">
+      <div class="endpoint-header">
+        <span class="method post">POST</span>
+        <span class="path">/api/oauth/revoke</span>
+      </div>
+      <div class="desc">Invalidate an access token immediately (for example on logout). Send <code>{"token": "ol_at_..."}</code> in the body or the bearer header.</div>
+    </div>
+
+    <div class="endpoint">
+      <div class="endpoint-header">
+        <span class="method get">GET</span>
+        <span class="path">/api/oauth/authorize-details</span>
+      </div>
+      <div class="desc">Consent screen helper - validates <code>client_id</code> and <code>redirect_uri</code> and returns app details, requested scopes, and consent state.</div>
+    </div>
+
+    <h3 style="margin: 1.5rem 0 0.75rem; font-size: 1.05rem;">Scopes</h3>
+    <div class="endpoint">
+      <table style="width: 100%; border-collapse: collapse; font-size: 0.9rem;">
+        <tr><td style="padding: 0.3rem 0.5rem; font-family: monospace; color: var(--accent);">username</td><td style="padding: 0.3rem 0.5rem; color: var(--text-muted);">Unique handle on Oxygen Low's Software</td></tr>
+        <tr><td style="padding: 0.3rem 0.5rem; font-family: monospace; color: var(--accent);">display_name</td><td style="padding: 0.3rem 0.5rem; color: var(--text-muted);">Chosen display name</td></tr>
+        <tr><td style="padding: 0.3rem 0.5rem; font-family: monospace; color: var(--accent);">email</td><td style="padding: 0.3rem 0.5rem; color: var(--text-muted);">Verified email address</td></tr>
+        <tr><td style="padding: 0.3rem 0.5rem; font-family: monospace; color: var(--accent);">profile_picture</td><td style="padding: 0.3rem 0.5rem; color: var(--text-muted);">Avatar image URL</td></tr>
+        <tr><td style="padding: 0.3rem 0.5rem; font-family: monospace; color: var(--accent);">bio</td><td style="padding: 0.3rem 0.5rem; color: var(--text-muted);">Public profile biography</td></tr>
+      </table>
+    </div>
+
+    <div class="endpoint">
+      <div class="desc"><strong>Token response:</strong> <code>{ access_token, token_type, expires_in, scope, user }</code>. Errors follow OAuth conventions: <code>invalid_client</code>, <code>invalid_grant</code>, <code>unsupported_grant_type</code>, and <code>invalid_token</code>. Full machine-readable definitions are available in the OpenAPI specification.</div>
+    </div>
   </div>
 </body>
 </html>`;
@@ -1267,7 +1627,7 @@ app.get("/api/docs", (c) => {
 });
 
 app.get("/llms.txt", (c) => {
-  const content = `# Oxygen Low's Software\n\nOxygen Low's Software is a platform for apps, storage, and customization.\n\n## Resources\n- [Main Website](/)\n- [API Documentation](/api/docs)\n- [API Catalog](/.well-known/api-catalog)\n- [OpenAPI Specification](/api/openapi.json)\n- [Agent Authentication](/auth.md)\n- [Contact Support](/support)\n- [About Us](/about)\n`;
+  const content = `# Oxygen Low's Software\n\nOxygen Low's Software is a platform for apps, storage, and customization.\n\n## Resources\n- [Main Website](/)\n- [API Documentation](/api/docs)\n- [API Catalog](/.well-known/api-catalog)\n- [OpenAPI Specification](/api/openapi.json)\n- [OAuth 2.0 Integration](/api/docs#oauth)\n- [Agent Authentication](/auth.md)\n- [Contact Support](/support)\n- [About Us](/about)\n`;
   return c.text(content, 200, {
     "Content-Type": "text/plain; charset=utf-8",
     "Cache-Control": "public, max-age=3600",

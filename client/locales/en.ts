@@ -2841,7 +2841,7 @@ export const en = {
     copy: "Copy",
     quickStart: "Quick Start & Integration",
     envSnippet: "Environment Variables (.env)",
-    sdkIntegration: "SDK Integration (@oxygenlow/auth)",
+    apiIntegration: "REST API Integration",
     statsAuthorizedUsers: "Authorized Users",
     statsActiveTokens: "Active Tokens",
     testingAuthUrl: "Test Login URL",

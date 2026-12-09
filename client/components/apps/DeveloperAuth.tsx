@@ -557,7 +557,7 @@ export function DeveloperAuthApp() {
                             {t("developerAuth.envSnippet", undefined, "Environment (.env)")}
                           </TabsTrigger>
                           <TabsTrigger value="code" className="text-xs py-1 px-3">
-                            {t("developerAuth.sdkIntegration", undefined, "SDK (@oxygenlow/auth)")}
+                            {t("developerAuth.apiIntegration", undefined, "REST API")}
                           </TabsTrigger>
                         </TabsList>
 
@@ -604,32 +604,38 @@ OXYGEN_BASE_URL=${window.location.origin}`}
                       <TabsContent value="code" className="mt-0">
                         <div className="relative">
                           <pre className="bg-slate-950 p-3 rounded-lg border border-slate-800 text-xs font-mono text-cyan-300 overflow-x-auto">
-{`import { OxygenAuth } from "@oxygenlow/auth";
+{`// 1. Redirect the user to the authorization URL
+const authUrl = new URL("https://oxygenlow.com/oauth/authorize");
+authUrl.searchParams.set("client_id", process.env.OXYGEN_CLIENT_ID);
+authUrl.searchParams.set("redirect_uri", "${firstRedirect || "http://localhost:3000/api/auth/callback"}");
+authUrl.searchParams.set("scope", ${JSON.stringify((app.allowed_scopes || ["username", "email"]).join(" "))});
+authUrl.searchParams.set("state", csrfToken); // random + verified on callback
 
-const auth = new OxygenAuth({
-  clientId: process.env.OXYGEN_CLIENT_ID,
-  apiKey: process.env.OXYGEN_API_KEY,
+// 2. Exchange the code for a token (server-side only)
+const tokenRes = await fetch("https://oxygenlow.com/api/oauth/token", {
+  method: "POST",
+  headers: { "Content-Type": "application/json" },
+  body: JSON.stringify({
+    grant_type: "authorization_code",
+    client_id: process.env.OXYGEN_CLIENT_ID,
+    client_secret: process.env.OXYGEN_API_KEY,
+    code,
+    redirect_uri: redirectUri,
+  }),
 });
+const { access_token, user } = await tokenRes.json();
 
-// 1. Generate redirect login URL
-const loginUrl = auth.getAuthorizationUrl({
-  redirectUri: "${firstRedirect || "http://localhost:3000/api/auth/callback"}",
-  scopes: ${JSON.stringify(app.allowed_scopes || ["username", "email"])},
-  state: "random_csrf_token",
-});
-
-// 2. In your callback endpoint, exchange code for user profile
-const { accessToken, user } = await auth.exchangeCode({
-  code: req.query.code,
-  redirectUri: "${firstRedirect || "http://localhost:3000/api/auth/callback"}",
-});`}
+// 3. Fetch the user profile
+const profile = await fetch("https://oxygenlow.com/api/oauth/userinfo", {
+  headers: { Authorization: "Bearer " + access_token },
+}).then((r) => r.json());`}
                           </pre>
                           <Button
                             variant="ghost"
                             size="sm"
                             onClick={() =>
                               handleCopy(
-                                `import { OxygenAuth } from "@oxygenlow/auth";\n\nconst auth = new OxygenAuth({\n  clientId: "${app.client_id}",\n  apiKey: process.env.OXYGEN_API_KEY,\n});\n\nconst loginUrl = auth.getAuthorizationUrl({\n  redirectUri: "${firstRedirect || "http://localhost:3000/api/auth/callback"}",\n  scopes: ${JSON.stringify(app.allowed_scopes || ["username", "email"])},\n});`,
+                                `// 1. Redirect the user to the authorization URL\nconst authUrl = new URL("https://oxygenlow.com/oauth/authorize");\nauthUrl.searchParams.set("client_id", "${app.client_id}");\nauthUrl.searchParams.set("redirect_uri", "${firstRedirect || "http://localhost:3000/api/auth/callback"}");\nauthUrl.searchParams.set("scope", ${JSON.stringify((app.allowed_scopes || ["username", "email"]).join(" "))});\nauthUrl.searchParams.set("state", csrfToken); // random + verified on callback\n\n// 2. Exchange the code for a token (server-side only)\nconst tokenRes = await fetch("https://oxygenlow.com/api/oauth/token", {\n  method: "POST",\n  headers: { "Content-Type": "application/json" },\n  body: JSON.stringify({\n    grant_type: "authorization_code",\n    client_id: "${app.client_id}",\n    client_secret: process.env.OXYGEN_API_KEY,\n    code,\n    redirect_uri: redirectUri,\n  }),\n});\nconst { access_token, user } = await tokenRes.json();\n\n// 3. Fetch the user profile\nconst profile = await fetch("https://oxygenlow.com/api/oauth/userinfo", {\n  headers: { Authorization: "Bearer " + access_token },\n}).then((r) => r.json());`,
                                 `code_${app.id}`,
                               )
                             }

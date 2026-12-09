@@ -56,6 +56,17 @@ describe("Auth.md & Agent Registration Discovery", () => {
     expect(res.status).toBe(200);
     const body = await res.json();
     expect(body.issuer).toBe("https://oxygenlow.com");
+    expect(body.token_endpoint).toBe(
+      "https://oxygenlow.com/api/oauth/token",
+    );
+    expect(body.scopes_supported).toEqual([
+      "username",
+      "display_name",
+      "email",
+      "profile_picture",
+      "bio",
+    ]);
+    expect(body.grant_types_supported).toEqual(["authorization_code"]);
     expect(body.agent_auth).toBeDefined();
     expect(body.agent_auth.skill).toBe("agent-registration");
     expect(body.agent_auth.register_uri).toBe(
