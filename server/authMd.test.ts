@@ -67,6 +67,7 @@ describe("Auth.md & Agent Registration Discovery", () => {
       "bio",
     ]);
     expect(body.grant_types_supported).toEqual(["authorization_code"]);
+    expect(body.code_challenge_methods_supported).toEqual(["S256"]);
     expect(body.agent_auth).toBeDefined();
     expect(body.agent_auth.skill).toBe("agent-registration");
     expect(body.agent_auth.register_uri).toBe(

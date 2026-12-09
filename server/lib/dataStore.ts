@@ -295,6 +295,9 @@ export interface OAuthCodeRecord {
   redirect_uri: string;
   scopes: string[];
   state?: string;
+  /** PKCE S256 challenge supplied at /authorize. */
+  code_challenge?: string;
+  code_challenge_method?: "S256";
   expires_at: number;
   used: boolean;
   created_at: string;
@@ -313,7 +316,8 @@ export interface OAuthGrantRecord {
 }
 
 export interface OAuthTokenRecord {
-  token: string;
+  /** SHA-256 hex of the raw bearer token. The raw token is never persisted. */
+  token_hash: string;
   app_id: string;
   client_id: string;
   user_id: string;

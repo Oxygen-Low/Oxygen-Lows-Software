@@ -699,6 +699,7 @@ app.get("/.well-known/oauth-authorization-server", (c) => {
       ],
       response_types_supported: ["code"],
       grant_types_supported: ["authorization_code"],
+      code_challenge_methods_supported: ["S256"],
       agent_auth: {
         skill: "agent-registration",
         register_uri: `${baseUrl}/agent/auth`,
@@ -1048,6 +1049,21 @@ app.get("/api/openapi.json", (c) => {
                 "Opaque CSRF value. Generate a random value, store it in the user's session, and verify it in the callback.",
               schema: { type: "string" },
             },
+            {
+              name: "code_challenge",
+              in: "query",
+              required: false,
+              description:
+                "PKCE challenge (RFC 7636). BASE64URL(SHA256(code_verifier)). Recommended for all clients.",
+              schema: { type: "string" },
+            },
+            {
+              name: "code_challenge_method",
+              in: "query",
+              required: false,
+              description: "Must be S256 when code_challenge is provided.",
+              schema: { type: "string", enum: ["S256"] },
+            },
           ],
           responses: {
             "200": { description: "Consent screen (HTML)" },
@@ -1070,6 +1086,7 @@ app.get("/api/openapi.json", (c) => {
                     "client_id",
                     "client_secret",
                     "code",
+                    "redirect_uri",
                   ],
                   properties: {
                     grant_type: {
@@ -1083,7 +1100,12 @@ app.get("/api/openapi.json", (c) => {
                       type: "string",
                       format: "uri",
                       description:
-                        "The exact redirect URI used in the authorization request.",
+                        "Required. The exact redirect URI used in the authorization request.",
+                    },
+                    code_verifier: {
+                      type: "string",
+                      description:
+                        "PKCE verifier. Required if the authorization request included a code_challenge.",
                     },
                   },
                 },
@@ -1567,7 +1589,7 @@ app.get("/api/docs", (c) => {
         <span class="method get">GET</span>
         <span class="path">/oauth/authorize?client_id=...&amp;redirect_uri=...&amp;scope=...&amp;state=...</span>
       </div>
-      <div class="desc">Step 1 - redirect the user here to log in and consent. Generate a random <code>state</code>, store it in the user's session, and verify it when the callback arrives.</div>
+      <div class="desc">Step 1 - redirect the user here to log in and consent. Generate a random <code>state</code>, store it in the user's session, and verify it when the callback arrives. PKCE is supported: also send <code>code_challenge</code> (S256) and later the matching <code>code_verifier</code>.</div>
     </div>
 
     <div class="endpoint">
@@ -1575,7 +1597,7 @@ app.get("/api/docs", (c) => {
         <span class="method post">POST</span>
         <span class="path">/api/oauth/token</span>
       </div>
-      <div class="desc">Step 2 (server-side only) - exchange the returned <code>code</code> for a 30-day bearer token. JSON body: <code>grant_type=authorization_code</code>, <code>client_id</code>, <code>client_secret</code>, <code>code</code>, and the same <code>redirect_uri</code>. Never call this from a browser; the secret API key must stay on your server.</div>
+      <div class="desc">Step 2 (server-side only) - exchange the returned <code>code</code> for a 30-day bearer token. JSON body: <code>grant_type=authorization_code</code>, <code>client_id</code>, <code>client_secret</code>, <code>code</code>, the same <code>redirect_uri</code> (required), and <code>code_verifier</code> if PKCE was used. Never call this from a browser; the secret API key must stay on your server.</div>
     </div>
 
     <div class="endpoint">

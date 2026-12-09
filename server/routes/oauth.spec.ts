@@ -1,8 +1,19 @@
 import { describe, it, expect, beforeEach } from "vitest";
 import { Hono } from "hono";
-import { oauthRouter, hashApiKey, verifyApiKey, isValidRedirectUri } from "./oauth.ts";
+import {
+  oauthRouter,
+  hashApiKey,
+  verifyApiKey,
+  isValidRedirectUri,
+  hashAccessToken,
+  verifyPkce,
+} from "./oauth.ts";
 import { generateToken } from "../lib/auth.ts";
-import { initUserFolder } from "../lib/dataStore.ts";
+import {
+  getTableRows,
+  initUserFolder,
+  insertTable,
+} from "../lib/dataStore.ts";
 
 const app = new Hono();
 app.route("/api/oauth", oauthRouter);
@@ -60,6 +71,21 @@ describe("OAuth & Developer Auth Router", () => {
       expect(hash).not.toBe(hashApiKey(key));
       expect(verifyApiKey(key, hash)).toBe(true);
       expect(verifyApiKey("ol_sec_wrong", hash)).toBe(false);
+    });
+
+    it("hashes access tokens and verifies PKCE S256 challenges", () => {
+      const token = "ol_at_" + "a".repeat(64);
+      const hash = hashAccessToken(token);
+      expect(hash).toMatch(/^[0-9a-f]{64}$/);
+      expect(hashAccessToken(token)).toBe(hash);
+      expect(hashAccessToken(token + "b")).not.toBe(hash);
+
+      // RFC 7636 Appendix B test vector
+      const verifier = "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk";
+      const challenge = "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM";
+      expect(verifyPkce(verifier, challenge)).toBe(true);
+      expect(verifyPkce("wrong-verifier", challenge)).toBe(false);
+      expect(verifyPkce("", challenge)).toBe(false);
     });
   });
 
@@ -211,6 +237,25 @@ describe("OAuth & Developer Auth Router", () => {
       testApp = data.app;
       testApiKey = data.apiKey;
     });
+
+    async function authorizeCode(extra: Record<string, unknown> = {}) {
+      const authRes = await app.request("/api/oauth/authorize", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${endUserToken}`,
+        },
+        body: JSON.stringify({
+          client_id: testApp.client_id,
+          redirect_uri: "http://localhost:5173/auth/callback",
+          action: "allow",
+          ...extra,
+        }),
+      });
+      expect(authRes.status).toBe(200);
+      const data = await authRes.json();
+      return new URL(data.redirect_url).searchParams.get("code")!;
+    }
 
     it("rejects case-changed callback paths at both authorization endpoints", async () => {
       const uri = "http://localhost:5173/Auth/callback";
@@ -408,6 +453,123 @@ describe("OAuth & Developer Auth Router", () => {
       });
       const afterGrants = await afterRes.json();
       expect(afterGrants.some((g: any) => g.id === grant.id)).toBe(false);
+    });
+
+    it("enforces PKCE S256 when a code_challenge was supplied", async () => {
+      const verifier = "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk";
+      const challenge = "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM";
+      const code = await authorizeCode({
+        code_challenge: challenge,
+        code_challenge_method: "S256",
+      });
+
+      const exchange = (extra: Record<string, unknown> = {}) =>
+        app.request("/api/oauth/token", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            grant_type: "authorization_code",
+            client_id: testApp.client_id,
+            client_secret: testApiKey,
+            code,
+            redirect_uri: "http://localhost:5173/auth/callback",
+            ...extra,
+          }),
+        });
+
+      const missing = await exchange();
+      expect(missing.status).toBe(400);
+      expect((await missing.json()).error).toBe("invalid_grant");
+
+      const wrong = await exchange({ code_verifier: "wrong-verifier" });
+      expect(wrong.status).toBe(400);
+
+      const ok = await exchange({ code_verifier: verifier });
+      expect(ok.status).toBe(200);
+      const tokenData = await ok.json();
+      expect(tokenData.access_token.startsWith("ol_at_")).toBe(true);
+    });
+
+    it("rejects non-S256 PKCE challenge methods", async () => {
+      const res = await app.request("/api/oauth/authorize", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${endUserToken}`,
+        },
+        body: JSON.stringify({
+          client_id: testApp.client_id,
+          redirect_uri: "http://localhost:5173/auth/callback",
+          action: "allow",
+          code_challenge: "a".repeat(43),
+          code_challenge_method: "plain",
+        }),
+      });
+      expect(res.status).toBe(400);
+    });
+
+    it("requires redirect_uri at token exchange", async () => {
+      const code = await authorizeCode();
+
+      const res = await app.request("/api/oauth/token", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          grant_type: "authorization_code",
+          client_id: testApp.client_id,
+          client_secret: testApiKey,
+          code,
+        }),
+      });
+      expect(res.status).toBe(400);
+      expect((await res.json()).error).toBe("invalid_grant");
+    });
+
+    it("persists only a hash of access tokens", async () => {
+      const code = await authorizeCode();
+      const tokenRes = await app.request("/api/oauth/token", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          grant_type: "authorization_code",
+          client_id: testApp.client_id,
+          client_secret: testApiKey,
+          code,
+          redirect_uri: "http://localhost:5173/auth/callback",
+        }),
+      });
+      expect(tokenRes.status).toBe(200);
+      const { access_token } = await tokenRes.json();
+
+      const rows = getTableRows("oauth_tokens", endUser.id);
+      const record = rows.find(
+        (r: any) => r.token_hash === hashAccessToken(access_token),
+      );
+      expect(record).toBeDefined();
+      expect(record.token).toBeUndefined();
+      expect(record.token_hash).not.toBe(access_token);
+    });
+
+    it("rejects legacy plaintext access tokens", async () => {
+      insertTable(
+        "oauth_tokens",
+        {
+          token: "ol_at_legacy_plaintext",
+          app_id: testApp.id,
+          client_id: testApp.client_id,
+          user_id: endUser.id,
+          scopes: [],
+          expires_at: Date.now() + 60_000,
+          revoked: false,
+          created_at: new Date().toISOString(),
+        },
+        endUser.id,
+      );
+
+      const res = await app.request("/api/oauth/userinfo", {
+        headers: { Authorization: "Bearer ol_at_legacy_plaintext" },
+      });
+      expect(res.status).toBe(401);
     });
   });
 });

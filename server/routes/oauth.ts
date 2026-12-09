@@ -1,6 +1,12 @@
 import { Hono } from "hono";
 import type { Context, Next } from "hono";
-import { pbkdf2Sync, randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
+import {
+  createHash,
+  pbkdf2Sync,
+  randomBytes,
+  randomUUID,
+  timingSafeEqual,
+} from "node:crypto";
 import { resolveUserFromToken } from "../lib/auth.ts";
 import {
   getTableRows,
@@ -78,6 +84,35 @@ export function verifyApiKey(rawKey: string, storedHash: string): boolean {
   } catch {
     return false;
   }
+}
+
+/**
+ * Hashes a bearer access token for storage. Raw tokens are 256-bit random
+ * values, so a fast SHA-256 hash is sufficient (no password stretching needed).
+ */
+export function hashAccessToken(rawToken: string): string {
+  return createHash("sha256").update(rawToken).digest("hex");
+}
+
+// RFC 7636 code_verifier / code_challenge character set and lengths.
+const PKCE_VALUE_RE = /^[A-Za-z0-9\-._~]{43,128}$/;
+
+/**
+ * Verifies a PKCE S256 code_verifier against the stored code_challenge.
+ */
+export function verifyPkce(
+  codeVerifier: string,
+  codeChallenge: string,
+): boolean {
+  if (!codeVerifier || !codeChallenge) return false;
+  const computed = createHash("sha256")
+    .update(codeVerifier)
+    .digest("base64url");
+  const supplied = Buffer.from(computed);
+  const expected = Buffer.from(codeChallenge);
+  return (
+    supplied.length === expected.length && timingSafeEqual(supplied, expected)
+  );
 }
 
 export function isValidRedirectUri(rawUri: string): boolean {
@@ -510,7 +545,15 @@ oauthRouter.get("/authorize-details", authLimiter, async (c) => {
 oauthRouter.post("/authorize", authLimiter, requireUserAuth, async (c) => {
   const user = c.get("user");
   const body = await c.req.json().catch(() => ({}));
-  const { client_id, redirect_uri, scope, state, action } = body;
+  const {
+    client_id,
+    redirect_uri,
+    scope,
+    state,
+    action,
+    code_challenge,
+    code_challenge_method,
+  } = body;
 
   if (!client_id || !redirect_uri) {
     return c.json({ error: "client_id and redirect_uri are required" }, 400);
@@ -544,6 +587,34 @@ oauthRouter.post("/authorize", authLimiter, requireUserAuth, async (c) => {
     );
     if (state) url.searchParams.set("state", state);
     return c.json({ redirect_url: url.toString() });
+  }
+
+  // PKCE (RFC 7636): optional, but only the S256 method is accepted.
+  let pkceChallenge: string | undefined;
+  if (
+    code_challenge !== undefined &&
+    code_challenge !== null &&
+    code_challenge !== ""
+  ) {
+    if (
+      typeof code_challenge !== "string" ||
+      !PKCE_VALUE_RE.test(code_challenge)
+    ) {
+      return c.json(
+        { error: "invalid_request", error_description: "Invalid code_challenge" },
+        400,
+      );
+    }
+    if (code_challenge_method !== "S256") {
+      return c.json(
+        {
+          error: "invalid_request",
+          error_description: "code_challenge_method must be S256",
+        },
+        400,
+      );
+    }
+    pkceChallenge = code_challenge;
   }
 
   // Determine granted scopes
@@ -600,6 +671,8 @@ oauthRouter.post("/authorize", authLimiter, requireUserAuth, async (c) => {
     redirect_uri: cleanRedirectUri,
     scopes: grantedScopes,
     state: typeof state === "string" ? state : undefined,
+    code_challenge: pkceChallenge,
+    code_challenge_method: pkceChallenge ? "S256" : undefined,
     expires_at: Date.now() + 5 * 60 * 1000,
     used: false,
     created_at: now,
@@ -670,12 +743,13 @@ oauthRouter.delete(
     const tokens = getTableRows("oauth_tokens", userId);
     for (const t of tokens) {
       if (
-        t.app_id === targetGrant.app_id ||
-        t.client_id === targetGrant.client_id
+        (t.app_id === targetGrant.app_id ||
+          t.client_id === targetGrant.client_id) &&
+        typeof t.token_hash === "string"
       ) {
         updateTable(
           "oauth_tokens",
-          [{ field: "token", operator: "eq", value: t.token }],
+          [{ field: "token_hash", operator: "eq", value: t.token_hash }],
           { revoked: true },
           userId,
         );
@@ -712,6 +786,7 @@ oauthRouter.post("/token", authLimiter, async (c) => {
   const code = body.code;
   const redirectUri = body.redirect_uri;
   const grantType = body.grant_type;
+  const codeVerifier = body.code_verifier;
 
   const authHeader = c.req.header("Authorization");
   if (authHeader) {
@@ -827,16 +902,38 @@ oauthRouter.post("/token", authLimiter, async (c) => {
   }
 
   if (
-    redirectUri &&
+    typeof redirectUri !== "string" ||
+    !redirectUri ||
     codeRecord.redirect_uri !== redirectUri.trim()
   ) {
     return c.json(
       {
         error: "invalid_grant",
-        error_description: "Redirect URI does not match authorization request",
+        error_description:
+          "redirect_uri is required and must match the authorization request",
       },
       400,
     );
+  }
+
+  // PKCE: when the code was issued with a challenge, the verifier is required.
+  if (codeRecord.code_challenge) {
+    if (typeof codeVerifier !== "string" || !codeVerifier) {
+      return c.json(
+        {
+          error: "invalid_grant",
+          error_description:
+            "code_verifier is required for this authorization code",
+        },
+        400,
+      );
+    }
+    if (!verifyPkce(codeVerifier, codeRecord.code_challenge)) {
+      return c.json(
+        { error: "invalid_grant", error_description: "Invalid code_verifier" },
+        400,
+      );
+    }
   }
 
   // Mark code as used
@@ -858,13 +955,13 @@ oauthRouter.post("/token", authLimiter, async (c) => {
 
   const profile = getProfileByUserId(codeRecord.user_id);
 
-  // Generate access token (30 days)
+  // Generate access token (30 days). Only its hash is persisted.
   const token = "ol_at_" + randomBytes(32).toString("hex");
   const expiresIn = 30 * 24 * 60 * 60; // 30 days in seconds
   const now = new Date().toISOString();
 
   const tokenRecord: OAuthTokenRecord = {
-    token,
+    token_hash: hashAccessToken(token),
     app_id: app.id,
     client_id: app.client_id,
     user_id: String(user.id),
@@ -902,9 +999,13 @@ oauthRouter.get("/userinfo", authLimiter, async (c) => {
   }
 
   const allTokens = getTableRows("oauth_tokens");
+  const suppliedHash = hashAccessToken(token);
+  // Only hashed records are accepted. Legacy plaintext tokens (pre-hashing
+  // migration) are intentionally rejected; affected users must re-authorize.
   const tokenRecord = allTokens.find((t: any) => {
-    const supplied = Buffer.from(token);
-    const stored = Buffer.from(String(t.token));
+    if (typeof t.token_hash !== "string") return false;
+    const supplied = Buffer.from(suppliedHash);
+    const stored = Buffer.from(t.token_hash);
     return (
       supplied.length === stored.length && timingSafeEqual(supplied, stored)
     );
@@ -962,9 +1063,11 @@ oauthRouter.post("/revoke", authLimiter, async (c) => {
   }
 
   const allTokens = getTableRows("oauth_tokens");
+  const suppliedHash = hashAccessToken(token);
   const tokenRecord = allTokens.find((t: any) => {
-    const supplied = Buffer.from(token);
-    const stored = Buffer.from(String(t.token));
+    if (typeof t.token_hash !== "string") return false;
+    const supplied = Buffer.from(suppliedHash);
+    const stored = Buffer.from(t.token_hash);
     return (
       supplied.length === stored.length && timingSafeEqual(supplied, stored)
     );
@@ -973,7 +1076,13 @@ oauthRouter.post("/revoke", authLimiter, async (c) => {
   if (tokenRecord) {
     updateTable(
       "oauth_tokens",
-      [{ field: "token", operator: "eq", value: token }],
+      [
+        {
+          field: "token_hash",
+          operator: "eq",
+          value: tokenRecord.token_hash,
+        },
+      ],
       { revoked: true },
       tokenRecord.user_id,
     );
