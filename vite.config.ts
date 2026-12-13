@@ -119,6 +119,9 @@ function expressPlugin(): Plugin {
     async configureServer(server) {
       const { createServer } = await import("./server/index.ts");
       const app = createServer();
+      const { WEB_DEFENDER_OFFLINE_MODE } = await import(
+        "./server/config/webdefender.ts"
+      );
 
       server.middlewares.use(async (req, res, next) => {
         const url = req.url || "/";
@@ -126,6 +129,7 @@ function expressPlugin(): Plugin {
         const isMarkdown = accept.includes("text/markdown");
 
         if (
+          !(WEB_DEFENDER_OFFLINE_MODE && url.startsWith("/webdefender")) &&
           !url.startsWith("/api/") &&
           !url.startsWith("/health") &&
           !url.startsWith("/.well-known/") &&
