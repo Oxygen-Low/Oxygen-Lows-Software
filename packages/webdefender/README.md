@@ -138,6 +138,8 @@ export default {
 | Option           | Type       | Default      | Description                                                                                          |
 | ---------------- | ---------- | ------------ | ---------------------------------------------------------------------------------------------------- |
 | `apiKey`         | `string`   | **Required** | Your Oxygen Low's Software project API key.                                                          |
+| `offlineMode`    | `boolean`  | `false`      | Never call the API; enforce `offlineConfig` instead.                                                 |
+| `offlineConfig`  | `object`   | `undefined`  | Dashboard-shaped config (`id`, `block_mode_enabled`, `config`, `routes`) used when `offlineMode` is on. Omitted keys fall back to the API defaults. |
 | `allowlistIps`   | `string[]` | `[]`         | Trusted IPs or CIDR subnets that bypass all WAF protections, bot detection, and rate limits.        |
 | `logOnly`        | `boolean`  | `false`      | If true, overrides the server config to only log threats, never block.                               |
 | `syncIntervalMs` | `number`   | `60000`      | Interval in ms to automatically sync security configuration from the dashboard. Set to 0 to disable. |
@@ -164,6 +166,38 @@ On every incoming request, it executes the following pipeline:
 9. **Sensitive Path Auto-Block & Decoys**: Detects probes to credentials, config files, and debug endpoints. When enabled, returns realistic, per-app fake credentials and configuration files instead of a blocked page.
 10. **DDoS Protection**: Enforces global API rate limits (returns HTTP 429 with IETF rate-limit headers).
 11. **Route Rate Limiting**: Applies route-specific token-bucket rate limiting based on central configuration (returns HTTP 429 with IETF rate-limit headers).
+
+## Offline / API-less mode
+
+Set `offlineMode: true` to run WebDefender without the Oxygen Low API. The
+middleware then enforces the config you pass in `offlineConfig` (dashboard-shaped
+snake_case keys, the same names the online dashboard stores) and never calls
+`/api/webdefender/*`:
+
+```javascript
+const { middleware } = await createDefender({
+  apiKey: "",
+  offlineMode: true,
+  offlineConfig: {
+    block_mode_enabled: true,
+    config: { block_tor: false, block_vpn: false },
+    routes: [],
+  },
+});
+```
+
+Hosting this repository yourself also exposes a read-only dashboard at
+`/webdefender` showing the exact config being enforced. Set the server-side
+`WEB_DEFENDER_OFFLINE_MODE` constant to `true` in `server/config/webdefender.ts`
+and provide `DEFENDER_PASSWORD` (8+ characters) in the environment:
+
+```bash
+DEFENDER_PASSWORD="a-long-shared-secret" pnpm start
+```
+
+The page returns `503` when the variable is missing or too short rather than
+opening up, and it is protected by a 5-attempts-per-minute limiter with an
+HttpOnly, SameSite=Strict session cookie.
 
 ## License
 
