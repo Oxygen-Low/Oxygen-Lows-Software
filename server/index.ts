@@ -42,7 +42,11 @@ import {
   getActiveDefenderBannedIps,
   publicDefenderBannedIp,
 } from "./lib/defenderBannedIps.ts";
-import { createDefender } from "@oxygenlow/webdefender/hono";
+import { defenderMiddleware, initDefender } from "./lib/defenderRuntime.ts";
+import {
+  WEB_DEFENDER_OFFLINE_MODE,
+  isOfflineDashboardPath,
+} from "./config/webdefender.ts";
 import { getSeoMetadata, ALL_INTERNAL_NAV_LINKS } from "../shared/seo.ts";
 import { broadcastChange } from "./lib/realtime.ts";
 import {
@@ -86,7 +90,7 @@ app.use("*", (c, next) => {
 
 app.use(compress());
 
-let defenderPromise: Promise<any> | null = null;
+let defenderRuntimePromise: Promise<unknown> | null = null;
 
 /**
  * Paths that never carry user-supplied input and therefore do not need the
@@ -109,6 +113,11 @@ function isStaticShellPath(path: string): boolean {
 
 app.use("*", async (c, next) => {
   if (isStaticShellPath(c.req.path)) {
+    return next();
+  }
+  // The offline dashboard must always be reachable, even when the operator's
+  // own TOR/VPN/DDoS rules would otherwise block them from it.
+  if (isOfflineDashboardPath(c.req.path)) {
     return next();
   }
   if (
@@ -137,28 +146,11 @@ app.use("*", async (c, next) => {
   ) {
     return next();
   }
-  if (!defenderPromise) {
-    defenderPromise = createDefender(
-      {
-        apiKey: process.env.DEFENDER_API_KEY || "",
-        apiUrl: process.env.DEFENDER_API_URL || "https://oxygenlow.com",
-        // This server is deployed behind a single reverse proxy that sets
-        // X-Forwarded-For. Set DEFENDER_TRUST_PROXY=false when exposed directly.
-        trustProxy: process.env.DEFENDER_TRUST_PROXY === "false" ? false : 1,
-        skipBodyScanPaths: [
-          "/api/ai",
-          "/api/data",
-          "/api/storage",
-          "/api/datasets",
-          "/api/v1",
-          "/v1",
-        ],
-      },
-      app,
-    );
+  if (!defenderRuntimePromise) {
+    defenderRuntimePromise = initDefender(app);
   }
-  const middleware = await defenderPromise;
-  return middleware(c, next);
+  await defenderRuntimePromise;
+  return defenderMiddleware(c, next);
 });
 
 const ALLOWED_ORIGINS = ["https://oxygenlow.com", "https://www.oxygenlow.com"];
