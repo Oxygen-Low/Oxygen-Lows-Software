@@ -37,6 +37,7 @@ import { customGamesRouter } from "./routes/customGames.ts";
 import { datasetsRouter } from "./routes/datasets.ts";
 import { modelSearchRouter } from "./routes/modelSearch.ts";
 import { encryptedAccessRouter } from "./routes/encryptedAccess.ts";
+import { createOfflineDashboardRouter } from "./routes/offlineDashboard.ts";
 import { resumeInterruptedCrawls } from "./lib/oxylowCrawler.ts";
 import {
   getActiveDefenderBannedIps,
@@ -1686,6 +1687,18 @@ app.route("/v1", v1Router);
 app.route("/api/v1", v1Router);
 app.route("/api/contenttest", contentTestRouter);
 app.post("/contenttest", (c) => contentTestRouter.fetch(c.req.raw));
+
+// Offline (API-less) mode: a read-only, password-protected dashboard showing the
+// exact config the middleware enforces. Mounted only when enabled in code, so the
+// SPA keeps owning /webdefender in the normal online deployment.
+if (WEB_DEFENDER_OFFLINE_MODE) {
+  app.route("/webdefender", createOfflineDashboardRouter());
+  // The dashboard renders the config the client enforces, so warm the client at
+  // boot instead of waiting for the first WAF-protected request.
+  initDefender().catch((err) =>
+    console.error("[Defender] Offline mode initialization failed:", err),
+  );
+}
 
 app.get("/bot", (c) => {
   return c.html(`
