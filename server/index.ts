@@ -37,7 +37,7 @@ import { customGamesRouter } from "./routes/customGames.ts";
 import { datasetsRouter } from "./routes/datasets.ts";
 import { modelSearchRouter } from "./routes/modelSearch.ts";
 import { encryptedAccessRouter } from "./routes/encryptedAccess.ts";
-import { createOfflineDashboardRouter } from "./routes/offlineDashboard.ts";
+import { mountOfflineDashboard } from "./routes/offlineDashboard.ts";
 import { resumeInterruptedCrawls } from "./lib/oxylowCrawler.ts";
 import {
   getActiveDefenderBannedIps,
@@ -1692,7 +1692,7 @@ app.post("/contenttest", (c) => contentTestRouter.fetch(c.req.raw));
 // exact config the middleware enforces. Mounted only when enabled in code, so the
 // SPA keeps owning /webdefender in the normal online deployment.
 if (WEB_DEFENDER_OFFLINE_MODE) {
-  app.route("/webdefender", createOfflineDashboardRouter());
+  mountOfflineDashboard(app);
   // The dashboard renders the config the client enforces, so warm the client at
   // boot instead of waiting for the first WAF-protected request.
   initDefender().catch((err) =>

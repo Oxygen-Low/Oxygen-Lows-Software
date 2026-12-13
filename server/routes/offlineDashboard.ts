@@ -402,3 +402,16 @@ export function createOfflineDashboardRouter(
 
   return router;
 }
+
+/**
+ * Mounts the offline dashboard at /webdefender. `app.route()` only matches the
+ * exact prefix, so the trailing-slash variant is redirected explicitly instead
+ * of falling through to the SPA.
+ */
+export function mountOfflineDashboard(
+  app: Hono,
+  options: { getConfig?: () => AppConfig | null } = {},
+): void {
+  app.route("/webdefender", createOfflineDashboardRouter(options));
+  app.get("/webdefender/", (c) => c.redirect("/webdefender", 301));
+}

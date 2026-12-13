@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { Hono } from "hono";
 import type { AppConfig } from "@oxygenlow/webdefender";
-import { createOfflineDashboardRouter } from "./offlineDashboard.ts";
+import { createOfflineDashboardRouter, mountOfflineDashboard } from "./offlineDashboard.ts";
 
 const snapshot: AppConfig = {
   appId: "offline",
@@ -67,7 +67,7 @@ const ip = (lastOctet: number) => ({
 
 function buildApp(getConfig: () => AppConfig | null = () => snapshot) {
   const app = new Hono();
-  app.route("/webdefender", createOfflineDashboardRouter({ getConfig }));
+  mountOfflineDashboard(app, { getConfig });
   return app;
 }
 
@@ -189,5 +189,19 @@ describe("offline dashboard", () => {
     }
     const limited = await login(app, 8, "wrong-6");
     expect(limited.status).toBe(429);
+  });
+
+  it("redirects the trailing-slash path to /webdefender", async () => {
+    const res = await buildApp().request("/webdefender/", { headers: ip(9) });
+    expect(res.status).toBe(301);
+    expect(res.headers.get("location")).toBe("/webdefender");
+  });
+
+  it("supports a custom config provider", async () => {
+    const customApp = new Hono();
+    customApp.route("/webdefender", createOfflineDashboardRouter({ getConfig: () => snapshot }));
+    const res = await customApp.request("/webdefender", { headers: ip(10) });
+    expect(res.status).toBe(200);
+    expect(await res.text()).toContain("Unlock dashboard");
   });
 });
