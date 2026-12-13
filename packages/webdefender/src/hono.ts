@@ -15,13 +15,15 @@ function isPathMatch(path: string, patterns?: (string | RegExp)[]): boolean {
   });
 }
 
-export async function createDefender(
+/**
+ * Builds the Hono middleware for an already-constructed client. Use this when
+ * the caller needs to read state back from the client (see
+ * DefenderClient#getAppConfig) or share one client between routes.
+ */
+export function createHonoDefenderMiddleware(
+  client: DefenderClient,
   config: DefenderConfig,
-  app?: any,
-): Promise<any> {
-  const client = new DefenderClient(config);
-  await client.init(app);
-
+): (c: any, next: any) => Promise<any> {
   return async (c: any, next: any) => {
     try {
       const pathname = new URL(c.req.url).pathname;
@@ -115,4 +117,13 @@ export async function createDefender(
 
     await next();
   };
+}
+
+export async function createDefender(
+  config: DefenderConfig,
+  app?: any,
+): Promise<any> {
+  const client = new DefenderClient(config);
+  await client.init(app);
+  return createHonoDefenderMiddleware(client, config);
 }
