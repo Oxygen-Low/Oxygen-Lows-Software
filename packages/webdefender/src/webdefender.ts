@@ -108,6 +108,14 @@ export class DefenderClient {
     }
   }
 
+  /**
+   * Read-only view of the configuration the middleware is currently enforcing.
+   * Returns null until init() has produced a policy.
+   */
+  getAppConfig(): AppConfig | null {
+    return this.appConfig;
+  }
+
   private buildRouteCache(routes: RouteConfig[]) {
     this.exactRoutes.clear();
     this.prefixRoutes.clear();

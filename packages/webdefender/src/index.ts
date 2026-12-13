@@ -24,6 +24,7 @@ export type {
   BlockedEvent,
   EventType,
   AppConfig,
+  OfflineAppConfig,
   RouteConfig,
   RateLimitInfo,
   ThreatActorCategory,

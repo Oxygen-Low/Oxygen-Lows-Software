@@ -3,6 +3,8 @@ export interface DefenderConfig {
   apiUrl?: string;
   logOnly?: boolean; // override: always log-only regardless of server config
   offlineMode?: boolean;
+  /** Raw, dashboard-shaped config enforced when `offlineMode` is true. */
+  offlineConfig?: OfflineAppConfig;
   realtime?: boolean; // Enable real-time config updates via SSE streaming (default true)
   syncIntervalMs?: number; // Config sync interval in milliseconds (default 60000ms, 0 to disable)
   excludePaths?: (string | RegExp)[]; // Paths completely bypassed by Defender middleware
@@ -149,4 +151,17 @@ export interface OutboundConnection {
   host: string;
   port: number;
   protocol: string;
+}
+
+/**
+ * Dashboard-shaped configuration used when `offlineMode` is enabled. Keys are
+ * the same snake_case names the online dashboard stores, and every key is
+ * optional: omitted keys fall back to the same defaults the API applies.
+ */
+export interface OfflineAppConfig {
+  id?: string;
+  name?: string;
+  block_mode_enabled?: boolean;
+  config?: Record<string, any>;
+  routes?: RouteConfig[];
 }
