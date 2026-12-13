@@ -267,9 +267,12 @@ export class DefenderClient {
   private async runInit(app?: any): Promise<void> {
     const noApiKey = !this.config.apiKey || this.config.apiKey.trim() === "";
     if (this.config.offlineMode || noApiKey) {
+      const offline = this.config.offlineConfig;
       this.appConfig = this.normalizeConfig({
-        block_mode_enabled: true,
-        config: {},
+        id: offline?.id ?? "offline",
+        block_mode_enabled: offline?.block_mode_enabled ?? true,
+        config: offline?.config ?? {},
+        routes: offline?.routes ?? [],
       });
       this.isInitialized = true;
       return;
