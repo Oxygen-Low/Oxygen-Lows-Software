@@ -4,6 +4,14 @@ import { createHash, randomUUID, timingSafeEqual } from "node:crypto";
 import type { AppConfig } from "@oxygenlow/webdefender";
 import { rateLimiter } from "../lib/rateLimiter.ts";
 import { getDefenderConfigSnapshot } from "../lib/defenderRuntime.ts";
+import {
+  OFFLINE_DASH_LOCALES,
+  fillTemplate,
+  resolveOfflineDashLocale,
+  type OfflineDashSection,
+  type OfflineDashStrings,
+  type OfflineSettingKey,
+} from "./offlineDashboard.i18n.ts";
 
 /**
  * Offline (API-less) WebDefender dashboard.
@@ -11,6 +19,7 @@ import { getDefenderConfigSnapshot } from "../lib/defenderRuntime.ts";
  * Serves a read-only view of the config the defender middleware is enforcing.
  * Access is a single shared password from DEFENDER_PASSWORD; the page is mounted
  * only when WEB_DEFENDER_OFFLINE_MODE is enabled (see server/config/webdefender.ts).
+ * Strings come from offlineDashboard.i18n.ts and follow Accept-Language.
  */
 
 const SESSION_COOKIE = "wd_offline_session";
@@ -78,6 +87,14 @@ function isHttps(c: Context): boolean {
   return new URL(c.req.url).protocol === "https:";
 }
 
+/** Locale + strings for a request, plus the headers that carry them. */
+function localize(c: Context) {
+  const locale = resolveOfflineDashLocale(c.req.header("accept-language"));
+  const strings = OFFLINE_DASH_LOCALES[locale];
+  const headers = { ...NO_STORE, "Content-Language": locale };
+  return { locale, strings, headers };
+}
+
 function escapeHtml(value: unknown): string {
   return String(value)
     .replace(/&/g, "&amp;")
@@ -89,12 +106,17 @@ function escapeHtml(value: unknown): string {
 
 type Tone = "on" | "off" | "plain";
 
-function formatValue(value: unknown): { text: string; tone: Tone } {
+function formatValue(
+  value: unknown,
+  strings: OfflineDashStrings,
+): { text: string; tone: Tone } {
   if (typeof value === "boolean") {
-    return { text: value ? "Enabled" : "Disabled", tone: value ? "on" : "off" };
+    return value
+      ? { text: strings.enabled, tone: "on" }
+      : { text: strings.disabled, tone: "off" };
   }
   if (Array.isArray(value)) {
-    if (value.length === 0) return { text: "None", tone: "plain" };
+    if (value.length === 0) return { text: strings.none, tone: "plain" };
     const items = value.map((item) =>
       item && typeof item === "object"
         ? String((item as any).ip ?? JSON.stringify(item))
@@ -103,97 +125,85 @@ function formatValue(value: unknown): { text: string; tone: Tone } {
     return { text: items.join(", "), tone: "plain" };
   }
   if (value === undefined || value === null || value === "") {
-    return { text: "Not set", tone: "plain" };
+    return { text: strings.notSet, tone: "plain" };
   }
   return { text: String(value), tone: "plain" };
 }
 
-type Section = { title: string; rows: { label: string; key: keyof AppConfig }[] };
+type Section = { title: OfflineDashSection; rows: OfflineSettingKey[] };
 
 /** Every setting the middleware enforces, grouped like the online dashboard. */
 const SECTIONS: Section[] = [
   {
-    title: "Blocking mode",
-    rows: [{ label: "Block mode enabled", key: "blockModeEnabled" }],
+    title: "blockingMode",
+    rows: ["blockModeEnabled"],
   },
   {
-    title: "Injection & exploit protection",
+    title: "injection",
     rows: [
-      { label: "Block SQL injection", key: "blockSqlInjection" },
-      { label: "Block shell injection", key: "blockShellInjection" },
-      { label: "Block path traversal", key: "blockPathTraversal" },
-      { label: "Block SSRF", key: "blockSsrf" },
-      { label: "Block XSS", key: "blockXss" },
-      { label: "Block NoSQL injection", key: "blockNosqlInjection" },
-      { label: "Block prototype pollution", key: "blockPrototypePollution" },
-      { label: "Block brute force", key: "blockBruteforce" },
-      { label: "Block HTTP DoS", key: "blockHttpDos" },
-      { label: "Block HTTP exploits", key: "blockHttpExploit" },
-      { label: "Block botnets", key: "blockBotnets" },
+      "blockSqlInjection",
+      "blockShellInjection",
+      "blockPathTraversal",
+      "blockSsrf",
+      "blockXss",
+      "blockNosqlInjection",
+      "blockPrototypePollution",
+      "blockBruteforce",
+      "blockHttpDos",
+      "blockHttpExploit",
+      "blockBotnets",
     ],
   },
   {
-    title: "Sensitive paths & decoys",
+    title: "sensitivePaths",
     rows: [
-      { label: "Block sensitive paths", key: "blockSensitivePaths" },
-      {
-        label: "Auto-block sensitive path probes",
-        key: "autoBlockSensitivePaths",
-      },
-      { label: "Sensitive path threshold", key: "sensitivePathThreshold" },
-      {
-        label: "Sensitive path window (seconds)",
-        key: "sensitivePathWindowSeconds",
-      },
-      {
-        label: "Sensitive path ban (seconds)",
-        key: "sensitivePathBanDurationSeconds",
-      },
-      { label: "Serve fake sensitive files", key: "falseSensitiveFiles" },
-      { label: "Randomize decoy persona", key: "decoyRandomize" },
-      { label: "Decoy seed", key: "decoySeed" },
-      { label: "Include canary token", key: "decoyIncludeCanary" },
+      "blockSensitivePaths",
+      "autoBlockSensitivePaths",
+      "sensitivePathThreshold",
+      "sensitivePathWindowSeconds",
+      "sensitivePathBanDurationSeconds",
+      "falseSensitiveFiles",
+      "decoyRandomize",
+      "decoySeed",
+      "decoyIncludeCanary",
     ],
   },
   {
-    title: "Network, geo & IP rules",
+    title: "network",
     rows: [
-      { label: "Block TOR exit nodes", key: "blockTor" },
-      { label: "Block VPN networks", key: "blockVpn" },
-      { label: "Blocked countries", key: "blockCountries" },
-      { label: "Blocked IPs", key: "blockIps" },
-      { label: "Allowlisted IPs", key: "allowlistIps" },
-      { label: "Apply administrator banned IPs", key: "blockAdminBannedIps" },
-      { label: "Administrator banned IPs", key: "adminBannedIps" },
+      "blockTor",
+      "blockVpn",
+      "blockCountries",
+      "blockIps",
+      "allowlistIps",
+      "blockAdminBannedIps",
+      "adminBannedIps",
     ],
   },
   {
-    title: "Bots & scrapers",
+    title: "bots",
     rows: [
-      { label: "Block ad bots", key: "blockAdBots" },
-      { label: "Block AI assistants", key: "blockAiAssistants" },
-      { label: "Block AI scrapers", key: "blockAiScrapers" },
-      { label: "Block AI search crawlers", key: "blockAiSearchCrawlers" },
-      { label: "Block data harvesters", key: "blockDataHarvesters" },
+      "blockAdBots",
+      "blockAiAssistants",
+      "blockAiScrapers",
+      "blockAiSearchCrawlers",
+      "blockDataHarvesters",
     ],
   },
   {
-    title: "DDoS & rate limits",
-    rows: [
-      { label: "DDoS protection", key: "ddosProtection" },
-      { label: "DDoS threshold (requests/minute)", key: "ddosThresholdRpm" },
-    ],
+    title: "ddos",
+    rows: ["ddosProtection", "ddosThresholdRpm"],
   },
   {
-    title: "Logging & outbound monitoring",
+    title: "logging",
     rows: [
-      { label: "Monitor outbound connections", key: "monitorOutbound" },
-      { label: "Batch logging", key: "batchLoggingEnabled" },
-      { label: "Batch interval (seconds)", key: "batchLoggingIntervalSeconds" },
-      { label: "Only log threats", key: "onlyLogThreats" },
-      { label: "Log unique IPs only", key: "logUniqueIpsOnly" },
-      { label: "Unique IP cooldown (seconds)", key: "uniqueIpCooldownSeconds" },
-      { label: "Event retention (events)", key: "eventsLimit" },
+      "monitorOutbound",
+      "batchLoggingEnabled",
+      "batchLoggingIntervalSeconds",
+      "onlyLogThreats",
+      "logUniqueIpsOnly",
+      "uniqueIpCooldownSeconds",
+      "eventsLimit",
     ],
   },
 ];
@@ -232,9 +242,9 @@ const PAGE_STYLE = `
   .note { margin: .5rem 0 0; color: #64748b; font-size: .75rem; }
 `;
 
-function pageShell(title: string, body: string): string {
+function pageShell(locale: string, title: string, body: string): string {
   return `<!DOCTYPE html>
-<html lang="en">
+<html lang="${escapeHtml(locale)}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -248,75 +258,94 @@ ${body}
 </html>`;
 }
 
-function renderLoginPage(error?: string): string {
+function renderLoginPage(
+  strings: OfflineDashStrings,
+  locale: string,
+  error?: string,
+): string {
   return pageShell(
-    "WebDefender offline access",
+    locale,
+    strings.htmlTitle,
     `<div class="wrap narrow">
-  <h1>WebDefender</h1>
-  <p class="sub">Offline mode — enter the password from DEFENDER_PASSWORD.</p>
+  <h1>${escapeHtml(strings.heading)}</h1>
+  <p class="sub">${escapeHtml(strings.loginSubtitle)}</p>
   <div class="card">
     ${error ? `<p class="err">${escapeHtml(error)}</p>` : ""}
     <form method="post" action="/webdefender/login">
-      <label for="password">Password</label>
+      <label for="password">${escapeHtml(strings.passwordLabel)}</label>
       <input id="password" name="password" type="password"
              autocomplete="current-password" required autofocus>
-      <button type="submit">Unlock dashboard</button>
+      <button type="submit">${escapeHtml(strings.unlock)}</button>
     </form>
   </div>
 </div>`,
   );
 }
 
-function renderUnavailablePage(reason: string): string {
+function renderUnavailablePage(
+  strings: OfflineDashStrings,
+  locale: string,
+  reason: string,
+): string {
   return pageShell(
-    "WebDefender offline mode unavailable",
+    locale,
+    strings.unavailableTitle,
     `<div class="wrap narrow">
-  <h1>WebDefender</h1>
-  <p class="sub">Offline mode is enabled but not usable.</p>
+  <h1>${escapeHtml(strings.heading)}</h1>
+  <p class="sub">${escapeHtml(strings.unavailableSubtitle)}</p>
   <div class="card"><p class="err">${escapeHtml(reason)}</p></div>
 </div>`,
   );
 }
 
-function renderDashboard(config: AppConfig): string {
+function renderDashboard(
+  config: AppConfig,
+  strings: OfflineDashStrings,
+  locale: string,
+): string {
   const sections = SECTIONS.map((section) => {
     const rows = section.rows
-      .map((row) => {
-        const value = formatValue((config as any)[row.key]);
-        return `<tr><td>${escapeHtml(row.label)}</td><td class="${value.tone}">${escapeHtml(value.text)}</td></tr>`;
+      .map((key) => {
+        const value = formatValue((config as any)[key], strings);
+        return `<tr><td>${escapeHtml(strings.settings[key])}</td><td class="${value.tone}">${escapeHtml(value.text)}</td></tr>`;
       })
       .join("");
-    return `<div class="card"><h2>${escapeHtml(section.title)}</h2><table>${rows}</table></div>`;
+    return `<div class="card"><h2>${escapeHtml(strings.sections[section.title])}</h2><table>${rows}</table></div>`;
   }).join("");
 
   const routes = config.routes.length
-    ? `<div class="card"><h2>Tracked routes</h2><table>${config.routes
+    ? `<div class="card"><h2>${escapeHtml(strings.sections.routes)}</h2><table>${config.routes
         .map(
           (route) =>
             `<tr><td>${escapeHtml(route.method)} ${escapeHtml(route.path)}</td><td class="plain">${
               route.rateLimitEnabled
                 ? `${route.rateLimitRequests} / ${route.rateLimitWindowSeconds}s`
-                : "No rate limit"
+                : escapeHtml(strings.noRateLimit)
             }</td></tr>`,
         )
         .join("")}</table></div>`
     : "";
 
+  const sourceNote = fillTemplate(strings.sourceNote, {
+    appId: config.appId || "offline",
+  });
+
   return pageShell(
-    "WebDefender offline dashboard",
+    locale,
+    strings.htmlTitle,
     `<div class="wrap">
   <div class="topbar">
     <div>
-      <h1>WebDefender</h1>
-      <p class="sub">Offline mode — configuration is defined in code and enforced exactly as shown.</p>
+      <h1>${escapeHtml(strings.heading)}</h1>
+      <p class="sub">${escapeHtml(strings.dashboardSubtitle)}</p>
     </div>
     <form method="post" action="/webdefender/logout">
-      <button class="ghost" type="submit">Sign out</button>
+      <button class="ghost" type="submit">${escapeHtml(strings.signOut)}</button>
     </form>
   </div>
   ${sections}
   ${routes}
-  <p class="note">Source: server/config/webdefender.ts · App id: ${escapeHtml(config.appId || "offline")}</p>
+  <p class="note">${escapeHtml(sourceNote)}</p>
 </div>`,
   );
 }
@@ -337,40 +366,41 @@ export function createOfflineDashboardRouter(
     }),
   );
 
+  const missingPasswordReason = (strings: OfflineDashStrings) =>
+    fillTemplate(strings.passwordMissing, { min: MIN_PASSWORD_LENGTH });
+
   router.get("/", (c) => {
+    const { locale, strings, headers } = localize(c);
+
     if (!passwordUsable()) {
       return c.html(
-        renderUnavailablePage(
-          `DEFENDER_PASSWORD must be set to at least ${MIN_PASSWORD_LENGTH} characters.`,
-        ),
+        renderUnavailablePage(strings, locale, missingPasswordReason(strings)),
         503,
-        NO_STORE,
+        headers,
       );
     }
     if (!hasValidSession(c)) {
-      return c.html(renderLoginPage(), 200, NO_STORE);
+      return c.html(renderLoginPage(strings, locale), 200, headers);
     }
     const config = getConfig();
     if (!config) {
       return c.html(
-        renderUnavailablePage(
-          "Defender configuration is not ready yet. Reload in a moment.",
-        ),
+        renderUnavailablePage(strings, locale, strings.notReady),
         503,
-        NO_STORE,
+        headers,
       );
     }
-    return c.html(renderDashboard(config), 200, NO_STORE);
+    return c.html(renderDashboard(config, strings, locale), 200, headers);
   });
 
   router.post("/login", loginLimiter, async (c) => {
+    const { locale, strings, headers } = localize(c);
+
     if (!passwordUsable()) {
       return c.html(
-        renderUnavailablePage(
-          `DEFENDER_PASSWORD must be set to at least ${MIN_PASSWORD_LENGTH} characters.`,
-        ),
+        renderUnavailablePage(strings, locale, missingPasswordReason(strings)),
         503,
-        NO_STORE,
+        headers,
       );
     }
 
@@ -380,7 +410,11 @@ export function createOfflineDashboardRouter(
     const submitted = typeof body.password === "string" ? body.password : "";
 
     if (!submitted || !passwordMatches(submitted, getPassword())) {
-      return c.html(renderLoginPage("Incorrect password."), 401, NO_STORE);
+      return c.html(
+        renderLoginPage(strings, locale, strings.incorrectPassword),
+        401,
+        headers,
+      );
     }
 
     setCookie(c, SESSION_COOKIE, createSession(), {

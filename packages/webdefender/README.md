@@ -197,7 +197,9 @@ DEFENDER_PASSWORD="a-long-shared-secret" pnpm start
 
 The page returns `503` when the variable is missing or too short rather than
 opening up, and it is protected by a 5-attempts-per-minute limiter with an
-HttpOnly, SameSite=Strict session cookie.
+HttpOnly, SameSite=Strict session cookie. Its copy follows the browser's
+`Accept-Language` and ships in English, Spanish, Japanese, Korean, Russian and
+Simplified Chinese (`server/routes/offlineDashboard.i18n.ts`).
 
 ## License
 

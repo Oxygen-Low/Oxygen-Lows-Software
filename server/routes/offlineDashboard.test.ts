@@ -204,4 +204,43 @@ describe("offline dashboard", () => {
     expect(res.status).toBe(200);
     expect(await res.text()).toContain("Unlock dashboard");
   });
+
+  it("renders the login page in the browser's language", async () => {
+    const res = await buildApp().request("/webdefender", {
+      headers: { ...ip(11), "accept-language": "ja-JP,ja;q=0.9" },
+    });
+    expect(res.status).toBe(200);
+    expect(res.headers.get("content-language")).toBe("ja");
+    const html = await res.text();
+    expect(html).toContain('<html lang="ja">');
+    expect(html).toContain("ダッシュボードを開く");
+    expect(html).not.toContain("Unlock dashboard");
+  });
+
+  it("renders the dashboard in the browser's language", async () => {
+    const app = buildApp();
+    const loginRes = await login(app, 12);
+    const res = await app.request("/webdefender", {
+      headers: {
+        ...ip(12),
+        cookie: sessionCookie(loginRes),
+        "accept-language": "ru-RU,ru;q=0.9",
+      },
+    });
+    expect(res.status).toBe(200);
+    expect(res.headers.get("content-language")).toBe("ru");
+    const html = await res.text();
+    expect(html).toContain("Блокировать выходные узлы TOR");
+    expect(html).toContain("Включено");
+    expect(html).toContain("Отключено");
+  });
+
+  it("falls back to English for unsupported languages", async () => {
+    const res = await buildApp().request("/webdefender", {
+      headers: { ...ip(13), "accept-language": "fr-FR,fr;q=0.9" },
+    });
+    expect(res.status).toBe(200);
+    expect(res.headers.get("content-language")).toBe("en");
+    expect(await res.text()).toContain('<html lang="en">');
+  });
 });
