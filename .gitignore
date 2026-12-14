@@ -110,3 +110,4 @@ OS/isodir/README.diskdefines
 OS/isodir/boot/*.elf
 *.iso
 
+/.hermes
