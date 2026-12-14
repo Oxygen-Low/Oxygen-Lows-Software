@@ -63,10 +63,13 @@ export function getServerEncryptionKey(): Buffer {
     } catch {}
     cachedServerSecretKey = generatedBytes;
     return cachedServerSecretKey;
-  } catch {
-    // Fallback in-memory key if disk access fails
-    cachedServerSecretKey = crypto.createHash("sha256").update("oxygen_low_server_fallback_key").digest();
-    return cachedServerSecretKey;
+  } catch (error) {
+    // Fail closed: never derive a master key from source-visible material.
+    cachedServerSecretKey = null;
+    console.error("Unable to load or create the server encryption vault key:", error);
+    throw new Error(
+      "Server encryption key is unavailable. Configure SERVER_API_KEY_ENCRYPTION_SECRET (16+ characters) or make the data directory accessible.",
+    );
   }
 }
 
