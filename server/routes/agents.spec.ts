@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach } from "vitest";
 import { Hono } from "hono";
 import { agentsRouter } from "./agents.ts";
 import { generateToken } from "../lib/auth.ts";
+import { resetRateLimiters } from "../lib/rateLimiter.ts";
 import path from "node:path";
 import fs from "node:fs";
 import crypto from "node:crypto";
@@ -27,6 +28,7 @@ describe("Agent Accounts & Dedicated /agents Apps Suite", () => {
     app = new Hono();
     app.route("/api/agents", agentsRouter);
 
+    resetRateLimiters();
     invalidateUserIdsCache();
 
     const userDir = path.join(DATA_DIR, mockUser.id);

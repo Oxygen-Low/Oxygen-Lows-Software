@@ -187,9 +187,24 @@ describe("Account Component", () => {
       data: { ...profile, username: "newname" },
       error: null,
     });
-    vi.mocked(getAuthenticatedClient).mockReturnValueOnce({
-      from: () => ({ upsert }),
-    } as any);
+    const originalGetAuthenticatedClient =
+      vi.mocked(getAuthenticatedClient).getMockImplementation()!;
+    // ThemeProvider also calls getAuthenticatedClient when loading
+    // user_preferences, so handle both callers instead of using a one-shot mock.
+    vi.mocked(getAuthenticatedClient).mockImplementation((() => ({
+      from: (table: string) => {
+        if (table === "profiles") {
+          return { upsert };
+        }
+        const builder: any = {
+          select: vi.fn(() => builder),
+          eq: vi.fn(() => builder),
+          single: vi.fn(() => Promise.resolve({ data: null, error: null })),
+        };
+        return builder;
+      },
+      rpc: vi.fn(() => Promise.resolve({ data: null, error: null })),
+    })) as any);
     const originalFrom = vi.mocked(supabase.from).getMockImplementation()!;
     vi.mocked(supabase.from).mockImplementation((table) => {
       const builder = originalFrom(table);
@@ -215,6 +230,9 @@ describe("Account Component", () => {
         expect.objectContaining({ username: "newname" }),
       );
     } finally {
+      vi.mocked(getAuthenticatedClient).mockImplementation(
+        originalGetAuthenticatedClient,
+      );
       vi.mocked(supabase.from).mockImplementation(originalFrom);
     }
   });

@@ -1,6 +1,19 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { proxyRouter } from "./proxy";
 
+// validateAiUrl performs a live DNS lookup; mock it so the route tests do not
+// depend on the test runner's network/DNS environment.
+const { validateAiUrlMock } = vi.hoisted(() => ({
+  validateAiUrlMock: vi.fn(async (_url: string) => {}),
+}));
+vi.mock("../lib/safeAiUrl.ts", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../lib/safeAiUrl.ts")>();
+  return {
+    ...actual,
+    validateAiUrl: (url: string) => validateAiUrlMock(url),
+  };
+});
+
 vi.mock("../lib/auth.ts", () => ({
   resolveUserFromToken: vi.fn(async (token: string) => {
     if (token === "valid-token") {
@@ -18,6 +31,8 @@ vi.mock("../lib/auth.ts", () => ({
 describe("Proxy Route Security & Functionality", () => {
   beforeEach(() => {
     vi.restoreAllMocks();
+    validateAiUrlMock.mockReset();
+    validateAiUrlMock.mockResolvedValue(undefined);
   });
 
   const makeAuthRequest = (body: any, token: string = "valid-token") => {

@@ -16,6 +16,7 @@ export default defineConfig({
     css: false,
     pool: "threads",
     isolate: true,
+    setupFiles: ["./vitest.setup.ts"],
     env: {
       // Keep crawler/webmaster tests away from the real Data/ directory.
       OXYLOW_CRAWLER_DATA_DIR: path.join(

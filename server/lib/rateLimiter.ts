@@ -31,6 +31,24 @@ function cleanup() {
 }
 
 /**
+ * Clears in-memory rate limit buckets. Intended for tests that exercise
+ * rate-limited routes many times from the same simulated client address.
+ */
+export function resetRateLimiters(prefix?: string): void {
+  if (!prefix) {
+    buckets.clear();
+    lastCleanup = Date.now();
+    return;
+  }
+  const keyPrefix = `${prefix}:`;
+  for (const key of buckets.keys()) {
+    if (key.startsWith(keyPrefix)) {
+      buckets.delete(key);
+    }
+  }
+}
+
+/**
  * Creates a rate limiting middleware.
  *
  * @param maxRequests - Maximum number of requests allowed within the window
