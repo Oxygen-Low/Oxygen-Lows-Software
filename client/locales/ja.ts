@@ -498,21 +498,21 @@ export const ja = {
     chatbotModelBusy:
       "このモデルは多くのユーザーが使用しています。しばらく待ってからもう一度お試しください。",
     defaultModelFallbackWarning:
-      "メインのデフォルトモデル（Pollinations GPT-6 Luna）は現在利用できません（レート制限）。AI Horde（{model}）にフォールバックします。品質が低下する可能性があります。",
+      "メインのデフォルトモデルは現在利用できません（レート制限）。無料モデル（{model}）にフォールバックします。品質が低下する可能性があります。",
     defaultModelFallbackNotice:
-      "メインモデルの利用不可により、AI Horde（{model}）フォールバック経由で生成されました。",
+      "メインモデルの利用不可により、無料モデル（{model}）経由で生成されました。",
     customModelFallbackWarning:
-      "選択されたモデル（{sourceModel}）は現在利用できません。AI Horde（{model}）にフォールバックします。品質が低下する可能性があります。",
+      "選択されたモデル（{sourceModel}）は現在利用できません。無料モデル（{model}）にフォールバックします。品質が低下する可能性があります。",
     customModelFallbackNotice:
-      "{sourceModel}が利用できないため、AI Horde（{model}）フォールバック経由で生成されました。",
+      "{sourceModel}が利用できないため、無料モデル（{model}）経由で生成されました。",
     pollinations404FallbackWarning:
-      "Pollinationsが404エラー（未検出）を返しました。AI Horde（{model}）バックアップに切り替えます。品質が低下する場合があります。",
+      "Pollinationsが404エラー（未検出）を返しました。無料モデル（{model}）に切り替えます。品質が低下する場合があります。",
     pollinations404FallbackNotice:
-      "Pollinations 404エラーのため、AI Horde（{model}）バックアップ経由で生成されました。",
+      "Pollinations 404エラーのため、無料モデル（{model}）経由で生成されました。",
     pollinations401FallbackWarning:
-      "PollinationsにはAPIキーが必要です（HTTP 401）。AI Horde（{model}）バックアップに切り替えます。enter.pollinations.aiからモデル設定でキーを追加できます。",
+      "PollinationsにはAPIキーが必要です（HTTP 401）。無料モデル（{model}）に切り替えます。enter.pollinations.aiからモデル設定でキーを追加できます。",
     pollinations401FallbackNotice:
-      "PollinationsのAPIキーが必要なため（401）、AI Horde（{model}）バックアップ経由で生成されました。",
+      "PollinationsのAPIキーが必要なため（401）、無料モデル（{model}）経由で生成されました。",
     pollinationsGateRequired:
       "Pollinations APIキーが必要です。アカウント設定で構成してください。",
     agentSearchTitle: "ã‚¨ãƒ¼ã‚¸ã‚§ãƒ³ãƒˆæ¤œç´¢",

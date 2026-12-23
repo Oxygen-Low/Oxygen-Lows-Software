@@ -493,21 +493,21 @@ export const ko = {
     chatbotModelBusy:
       "이 모델을 사용하는 사용자가 너무 많습니다. 잠시 기다린 후 다시 시도해 주세요.",
     defaultModelFallbackWarning:
-      "기본 모델(Pollinations GPT-6 Luna)을 현재 사용할 수 없습니다(요청 한도 초과). AI Horde({model}) 모델로 대체됩니다. 품질이 저하될 수 있습니다.",
+      "기본 모델을 현재 사용할 수 없습니다(요청 한도 초과). 무료 모델({model})로 대체됩니다. 품질이 저하될 수 있습니다.",
     defaultModelFallbackNotice:
-      "메인 기본 모델 사용 불가로 인해 AI Horde({model}) 대체 모델을 통해 생성되었습니다.",
+      "메인 기본 모델 사용 불가로 인해 무료 모델({model})을 통해 생성되었습니다.",
     customModelFallbackWarning:
-      "선택한 모델({sourceModel})을 현재 사용할 수 없습니다. AI Horde({model}) 모델로 대체됩니다. 품질이 저하될 수 있습니다.",
+      "선택한 모델({sourceModel})을 현재 사용할 수 없습니다. 무료 모델({model})로 대체됩니다. 품질이 저하될 수 있습니다.",
     customModelFallbackNotice:
-      "{sourceModel} 모델 사용 불가로 인해 AI Horde({model}) 대체 모델을 통해 생성되었습니다.",
+      "{sourceModel} 모델 사용 불가로 인해 무료 모델({model})을 통해 생성되었습니다.",
     pollinations404FallbackWarning:
-      "Pollinations에서 404(찾을 수 없음) 오류가 발생했습니다. AI Horde({model}) 백업 모델로 대체됩니다. 품질이 저하될 수 있습니다.",
+      "Pollinations에서 404(찾을 수 없음) 오류가 발생했습니다. 무료 모델({model})로 대체됩니다. 품질이 저하될 수 있습니다.",
     pollinations404FallbackNotice:
-      "Pollinations 404 오류로 인해 AI Horde({model}) 대체 모델을 통해 생성되었습니다.",
+      "Pollinations 404 오류로 인해 무료 모델({model})을 통해 생성되었습니다.",
     pollinations401FallbackWarning:
-      "Pollinations는 API 키가 필요합니다 (HTTP 401). AI Horde({model}) 백업 모델로 전환합니다. 모델 설정에서 enter.pollinations.ai의 키를 추가할 수 있습니다.",
+      "Pollinations는 API 키가 필요합니다 (HTTP 401). 무료 모델({model})로 전환합니다. 모델 설정에서 enter.pollinations.ai의 키를 추가할 수 있습니다.",
     pollinations401FallbackNotice:
-      "Pollinations API 키 요구 사항(401)으로 인해 AI Horde({model}) 대체 모델을 통해 생성되었습니다.",
+      "Pollinations API 키 요구 사항(401)으로 인해 무료 모델({model})을 통해 생성되었습니다.",
     pollinationsGateRequired:
       "Pollinations API 키가 필요합니다. 계정 설정에서 구성해 주세요.",
     agentSearchTitle: "ì—ì´ì „íŠ¸ ê²€ìƒ‰",

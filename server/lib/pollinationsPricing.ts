@@ -14,12 +14,40 @@ export interface ModelPricing {
 }
 
 export const FALLBACK_MODEL_PRICING: Record<string, ModelPricing> = {
-  "deepseek/deepseek-v4.1-flash": {
+  "deepseek/deepseek-v4.1-flash-1214": {
     promptTextTokens: 0.00000015,
     completionTextTokens: 0.0000006,
     promptPointsPer1k: 0.015,
     completionPointsPer1k: 0.06,
     rateDisplay: "~0.04 pts / 1k",
+  },
+  "anthropic/claude-opus-5.6": {
+    promptTextTokens: 0.000004,
+    completionTextTokens: 0.00002,
+    promptPointsPer1k: 0.4,
+    completionPointsPer1k: 2.0,
+    rateDisplay: "~0.93 pts / 1k",
+  },
+  "openai/gpt-6.3-astra": {
+    promptTextTokens: 0.000006,
+    completionTextTokens: 0.00003,
+    promptPointsPer1k: 0.6,
+    completionPointsPer1k: 3.0,
+    rateDisplay: "~1.4 pts / 1k",
+  },
+  "moonshotai/kimi-k3.1-pro": {
+    promptTextTokens: 0.000001725,
+    completionTextTokens: 0.000008625,
+    promptPointsPer1k: 0.1725,
+    completionPointsPer1k: 0.8625,
+    rateDisplay: "~0.40 pts / 1k",
+  },
+  "anthropic/claude-haiku-5.5": {
+    promptTextTokens: 0.000000075,
+    completionTextTokens: 0.000000375,
+    promptPointsPer1k: 0.0075,
+    completionPointsPer1k: 0.0375,
+    rateDisplay: "~0.018 pts / 1k",
   },
   "openai/gpt-6-luna": {
     promptTextTokens: 0.0000001,
@@ -28,14 +56,7 @@ export const FALLBACK_MODEL_PRICING: Record<string, ModelPricing> = {
     completionPointsPer1k: 0.05,
     rateDisplay: "~0.03 pts / 1k",
   },
-  "openai/gpt-oss-20b": {
-    promptTextTokens: 0.00000005,
-    completionTextTokens: 0.00000018,
-    promptPointsPer1k: 0.005,
-    completionPointsPer1k: 0.018,
-    rateDisplay: "~0.01 pts / 1k",
-  },
-  "community/Saauf/mistral-large-4": {
+  "community/YoannDev90/vercel-nemotron-3.5-lightning:free": {
     promptTextTokens: 0,
     completionTextTokens: 0,
     promptPointsPer1k: 0,

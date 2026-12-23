@@ -1,6 +1,7 @@
 import { supabase } from "@/lib/db";
 import { decodeLlamaModelId } from "@/hooks/useLocalLlamaModels";
 import { safeParseJson } from "@shared/jsonRepair";
+import { FREE_FALLBACK_MODEL } from "@shared/modelMigration";
 import {
   fetchPollinationsClient,
   PollinationsRateLimitError,
@@ -367,7 +368,7 @@ export async function callModel(
         err?.message?.includes("401") ||
         err?.message?.includes("403")
       ) {
-        // Fallback to Horde Fast, then Smart via server proxy
+        // Fall back to the free Pollinations model via server proxy
         try {
           let headers: Record<string, string> = { "Content-Type": "application/json" };
           try {
@@ -378,20 +379,21 @@ export async function callModel(
             }
           } catch {}
 
-          const fastRes = await fetch("/api/ai/proxy", {
+          const fallbackRes = await fetch("/api/ai/proxy", {
             method: "POST",
             headers,
             body: JSON.stringify({
-              model: "Qwen/Qwen3.6-35B-A3B",
-              provider: "horde",
+              model: FREE_FALLBACK_MODEL,
+              provider: "pollinations",
+              category: "free",
               messages,
               apiKey: apiKey || undefined,
             }),
             signal,
           });
 
-          if (fastRes.ok) {
-            const json = await fastRes.json();
+          if (fallbackRes.ok) {
+            const json = await fallbackRes.json();
             return (
               json?.choices?.[0]?.message?.content ||
               json?.message?.content ||
@@ -399,11 +401,11 @@ export async function callModel(
               ""
             );
           }
-          throw new Error(`Fast fallback failed: ${fastRes.status}`);
+          throw new Error(`Free fallback failed: ${fallbackRes.status}`);
         } catch {
           model = {
-            provider: "horde",
-            model_id: "aphrodite/TheDrummer/Behemoth-X-123B-v2.1",
+            provider: "pollinations",
+            model_id: FREE_FALLBACK_MODEL,
           };
         }
       } else {
@@ -616,9 +618,11 @@ export async function executeEntityGeneration(
       model?.isLocal ||
       model?.provider?.startsWith("local-");
     const researchProvider =
-      options.apiKey || isModelFreeOrKeyless ? model?.provider : "horde";
+      options.apiKey || isModelFreeOrKeyless ? model?.provider : "pollinations";
     const researchModel =
-      options.apiKey || isModelFreeOrKeyless ? model?.model_id : "Fast";
+      options.apiKey || isModelFreeOrKeyless
+        ? model?.model_id
+        : FREE_FALLBACK_MODEL;
 
     const searchRes = await fetch("/api/ai/agent-search", {
       method: "POST",

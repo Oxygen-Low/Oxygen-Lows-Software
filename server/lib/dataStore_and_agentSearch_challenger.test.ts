@@ -294,7 +294,9 @@ describe("Milestone 1 Challenger Stress & Edge-Case Test Suite", () => {
       });
       expect(pref0.theme).toBe("dark");
       expect(pref0.volume).toBe(80);
-      expect(pref0.chatbot_default_model).toBe("Fast");
+      expect(pref0.chatbot_default_model).toBe(
+        "community/YoannDev90/vercel-nemotron-3.5-lightning:free",
+      );
 
       // Step 1: Update theme only
       callRpc("upsert_user_preferences", { p_theme: "light" }, uid);
@@ -305,7 +307,9 @@ describe("Milestone 1 Challenger Stress & Edge-Case Test Suite", () => {
       });
       expect(p.theme).toBe("light");
       expect(p.volume).toBe(80);
-      expect(p.chatbot_default_model).toBe("Fast");
+      expect(p.chatbot_default_model).toBe(
+        "community/YoannDev90/vercel-nemotron-3.5-lightning:free",
+      );
 
       // Step 2: Update research_agent_default_model only
       callRpc(
@@ -322,7 +326,7 @@ describe("Milestone 1 Challenger Stress & Edge-Case Test Suite", () => {
       expect(p.research_agent_default_model).toBe("claude-3-7-sonnet");
       expect(p.research_agent_default_provider).toBe("anthropic");
       expect(p.research_summarizer_default_model).toBe(
-        "Qwen/Qwen3.6-35B-A3B",
+        "community/YoannDev90/vercel-nemotron-3.5-lightning:free",
       );
 
       // Step 3: Update research_summarizer_default_model only
@@ -389,7 +393,7 @@ describe("Milestone 1 Challenger Stress & Edge-Case Test Suite", () => {
 
       let capturedPayload: any = null;
       vi.spyOn(globalThis, "fetch").mockImplementation(async (url, init) => {
-        if (isHostnameForUrl(String(url), "stablehorde.net")) {
+        if (isHostnameForUrl(String(url), "stablehorde.net") || isHostnameForUrl(String(url), "pollinations.ai")) {
           capturedPayload = JSON.parse((init?.body as string) || "{}");
           return new Response(
             JSON.stringify({
@@ -429,7 +433,7 @@ describe("Milestone 1 Challenger Stress & Edge-Case Test Suite", () => {
 
       let capturedModel = "";
       vi.spyOn(globalThis, "fetch").mockImplementation(async (url, init) => {
-        if (isHostnameForUrl(String(url), "stablehorde.net")) {
+        if (isHostnameForUrl(String(url), "stablehorde.net") || isHostnameForUrl(String(url), "pollinations.ai")) {
           const body = JSON.parse((init?.body as string) || "{}");
           capturedModel = body.model;
           return new Response(
@@ -530,7 +534,7 @@ describe("Milestone 1 Challenger Stress & Edge-Case Test Suite", () => {
       let callCount = 0;
       vi.spyOn(globalThis, "fetch").mockImplementation(async (url, init) => {
         const urlStr = String(url);
-        if (isHostnameForUrl(urlStr, "stablehorde.net")) {
+        if (isHostnameForUrl(urlStr, "stablehorde.net") || isHostnameForUrl(urlStr, "pollinations.ai")) {
           callCount++;
           const body = JSON.parse((init?.body as string) || "{}");
           if (callCount % 2 === 0) {
@@ -637,7 +641,7 @@ describe("Milestone 1 Challenger Stress & Edge-Case Test Suite", () => {
 
       let capturedModel = "";
       vi.spyOn(globalThis, "fetch").mockImplementation(async (url, init) => {
-        if (isHostnameForUrl(String(url), "stablehorde.net")) {
+        if (isHostnameForUrl(String(url), "stablehorde.net") || isHostnameForUrl(String(url), "pollinations.ai")) {
           const body = JSON.parse((init?.body as string) || "{}");
           capturedModel = body.model;
           return new Response(

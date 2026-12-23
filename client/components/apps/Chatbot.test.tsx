@@ -233,8 +233,78 @@ vi.mock("@/lib/db", () => {
 
 let mockKeys: any[] = [{ provider: "pollinations", prefix: "pk_test_12345" }];
 
+const defaultFreeUsageResponse = {
+  userId: "test-user",
+  ip: "127.0.0.1",
+  date: "2026-12-23",
+  userCountOnIp: 1,
+  models: {
+    "anthropic/claude-opus-5.6": {
+      id: "anthropic/claude-opus-5.6",
+      name: "Frontier",
+      tierName: "Frontier",
+      provider: "pollinations",
+      rateDisplay: "~0.93 pts / 1k",
+    },
+    "openai/gpt-6.3-astra": {
+      id: "openai/gpt-6.3-astra",
+      name: "Alt Frontier",
+      tierName: "Alt Frontier",
+      provider: "pollinations",
+      rateDisplay: "~1.4 pts / 1k",
+    },
+    "moonshotai/kimi-k3.1-pro": {
+      id: "moonshotai/kimi-k3.1-pro",
+      name: "Sub-Frontier",
+      tierName: "Sub-Frontier",
+      provider: "pollinations",
+      rateDisplay: "~0.40 pts / 1k",
+    },
+    "deepseek/deepseek-v4.1-flash-1214": {
+      id: "deepseek/deepseek-v4.1-flash-1214",
+      name: "Best",
+      tierName: "Best",
+      provider: "pollinations",
+      rateDisplay: "~0.04 pts / 1k",
+    },
+    "anthropic/claude-haiku-5.5": {
+      id: "anthropic/claude-haiku-5.5",
+      name: "Standard",
+      tierName: "Standard",
+      provider: "pollinations",
+      rateDisplay: "~0.018 pts / 1k",
+    },
+    "openai/gpt-6-luna": {
+      id: "openai/gpt-6-luna",
+      name: "Cheap",
+      tierName: "Cheap",
+      provider: "pollinations",
+      rateDisplay: "~0.03 pts / 1k",
+    },
+    "community/YoannDev90/vercel-nemotron-3.5-lightning:free": {
+      id: "community/YoannDev90/vercel-nemotron-3.5-lightning:free",
+      name: "Free",
+      tierName: "Free",
+      provider: "pollinations",
+      rateDisplay: "0 pts",
+    },
+  },
+};
+
 const defaultFetchHandler = (url: any, options: any) => {
   const urlStr = String(url || "");
+  if (urlStr.includes("/api/ai/free-usage")) {
+    return Promise.resolve({
+      ok: true,
+      json: () => Promise.resolve(defaultFreeUsageResponse),
+    });
+  }
+  if (urlStr.includes("/api/ai/horde-status")) {
+    return Promise.resolve({
+      ok: true,
+      json: () => Promise.resolve({}),
+    });
+  }
   if (urlStr.includes("pollen") || urlStr.includes("balance")) {
     return Promise.resolve({
       ok: true,
@@ -273,6 +343,12 @@ const defaultFetchHandler = (url: any, options: any) => {
 // Mock fetch for streaming
 global.fetch = vi.fn((url, options: any) => {
   const urlStr = String(url || "");
+  if (
+    urlStr.includes("/api/ai/free-usage") ||
+    urlStr.includes("/api/ai/horde-status")
+  ) {
+    return defaultFetchHandler(url, options);
+  }
   if (urlStr.includes("pollen") || urlStr.includes("balance") || urlStr.startsWith("/api/ai/keys") || urlStr === "/api/ai/keys") {
     return defaultFetchHandler(url, options);
   }
@@ -1053,7 +1129,7 @@ describe("ChatbotApp", () => {
     }
   }, 30000);
 
-  it("renders Pollinations models in the model dropdown and allows selecting them", async () => {
+  it("renders server-driven free models in the model dropdown and allows selecting them", async () => {
     renderChatbot();
 
     // Open model dropdown
@@ -1066,27 +1142,26 @@ describe("ChatbotApp", () => {
     await screen.findByText("Free Models");
     expect((await screen.findAllByText("Best")).length).toBeGreaterThan(0);
     expect(
-      (await screen.findAllByText(/deepseek\/deepseek-v4\.1-flash/)).length,
+      (await screen.findAllByText(/deepseek\/deepseek-v4\.1-flash-1214/)).length,
     ).toBeGreaterThan(0);
+    expect((await screen.findAllByText("Frontier")).length).toBeGreaterThan(0);
+    expect((await screen.findAllByText("Alt Frontier")).length).toBeGreaterThan(0);
+    expect((await screen.findAllByText("Sub-Frontier")).length).toBeGreaterThan(0);
 
-    // Verify "Standard Models" header is visible
-    await screen.findByText("Standard Models");
-    await screen.findByText("All models in this section use quest pollen, not paid pollen.");
-    expect((await screen.findAllByText("Cheap")).length).toBeGreaterThan(0);
+    // Standard and Paid model sections are removed
+    expect(screen.queryByText("Standard Models")).toBeNull();
+    expect(screen.queryByText("Paid Models")).toBeNull();
+    expect(screen.queryByText("Horde Model")).toBeNull();
 
-    // Verify "Paid Models" header is visible
-    await screen.findByText("Paid Models");
-    await screen.findByText("All models in this section use paid pollen, not quest pollen.");
-
-    // Select Smart model
-    const smartOptions = screen.getAllByText("Smart");
-    fireEvent.click(smartOptions[0]);
+    // Select Sub-Frontier model
+    const subFrontierOptions = await screen.findAllByText("Sub-Frontier");
+    fireEvent.click(subFrontierOptions[0]);
 
     // Verify the selected model is updated on the dropdown button
     await waitFor(() => {
       expect(
         screen.getByTestId("chatbot-model-dropdown-btn").textContent,
-      ).toContain("Smart");
+      ).toContain("Sub-Frontier");
     });
   });
 
@@ -1351,7 +1426,7 @@ describe("ChatbotApp", () => {
     }
   });
 
-  it("handles Pollinations HTTP 429 by falling back to AI Horde Fast model (and Smart if Fast fails) and showing model name in notification & banner", async () => {
+  it("handles Pollinations HTTP 429 by falling back to the free model and showing model name in notification & banner", async () => {
     mockUserPreferences = {
       theme: "default",
       use_gradient: true,
@@ -1364,38 +1439,42 @@ describe("ChatbotApp", () => {
     mockChats = [];
     const originalFetch = global.fetch;
     const toastWarnSpy = vi.spyOn(toast, "warning");
-    let hordeFastCalled = false;
+    const freeFallbackModel =
+      "community/YoannDev90/vercel-nemotron-3.5-lightning:free";
+    let freeFallbackCalled = false;
 
     try {
       global.fetch = vi.fn((url: any, options: any) => {
         const urlStr = String(url || "");
-
-        // Direct Pollinations or Proxy Pollinations call returns 429
-        if (urlStr.includes("pollinations.ai")) {
-          return Promise.resolve({
-            ok: false,
-            status: 429,
-            statusText: "Too Many Requests",
-          });
+        if (urlStr.includes("/api/ai/free-usage")) {
+          return defaultFetchHandler(url, options);
+        }
+        if (urlStr.includes("/api/ai/horde-status")) {
+          return defaultFetchHandler(url, options);
         }
 
-        // AI Proxy handles Horde fallback
+        // Proxy call for the original model returns 429
         if (urlStr.includes("/api/ai/proxy")) {
           const bodyJson = JSON.parse(options?.body || "{}");
-          if (bodyJson.provider === "pollinations") {
+          if (
+            bodyJson.provider === "pollinations" &&
+            bodyJson.model !== freeFallbackModel
+          ) {
             return Promise.resolve({
               ok: false,
               status: 429,
               statusText: "Too Many Requests",
+              headers: new Headers({ "content-type": "application/json" }),
+              json: async () => ({ error: "Too many requests" }),
             });
           }
           if (
-            bodyJson.provider === "horde" &&
-            bodyJson.model === "Qwen/Qwen3.6-35B-A3B"
+            bodyJson.provider === "pollinations" &&
+            bodyJson.model === freeFallbackModel &&
+            bodyJson.category === "free"
           ) {
-            hordeFastCalled = true;
+            freeFallbackCalled = true;
           }
-
           if (bodyJson.stream === false) {
             return Promise.resolve({
               ok: true,
@@ -1410,7 +1489,7 @@ describe("ChatbotApp", () => {
             start(controller) {
               controller.enqueue(
                 new TextEncoder().encode(
-                  'data: {"choices":[{"delta":{"content":"Response from AI Horde Fast fallback."}}]}\n',
+                  'data: {"choices":[{"delta":{"content":"Response from free model fallback."}}]}\n',
                 ),
               );
               controller.enqueue(new TextEncoder().encode("data: [DONE]\n"));
@@ -1430,6 +1509,14 @@ describe("ChatbotApp", () => {
 
       renderChatbot();
 
+      // Select a non-free-fallback model so the 429 triggers the free-model fallback.
+      const modelDropdownBtn = await screen.findByTestId(
+        "chatbot-model-dropdown-btn",
+      );
+      fireEvent.click(modelDropdownBtn);
+      const frontierOption = await screen.findByText("Frontier");
+      fireEvent.click(frontierOption);
+
       const newChatButton = await screen.findByRole("button", {
         name: "New Chat",
       });
@@ -1443,24 +1530,24 @@ describe("ChatbotApp", () => {
       const sendButton = screen.getByLabelText("Send message");
       fireEvent.click(sendButton);
 
-      // Verify warning toast is shown with actual model name
+      // Verify warning toast is shown with the free fallback model name
       await waitFor(() => {
         expect(toastWarnSpy).toHaveBeenCalledWith(
-          expect.stringContaining("Qwen/Qwen3.6-35B-A3B"),
+          expect.stringContaining(freeFallbackModel),
         );
       });
 
-      // Verify AI Horde Fast fallback was called
-      expect(hordeFastCalled).toBe(true);
+      // Verify free model fallback was called via Pollinations, not Horde
+      expect(freeFallbackCalled).toBe(true);
 
       // Verify response and fallback notice banner in UI with actual model name
       await screen.findByText(
-        "Response from AI Horde Fast fallback.",
+        "Response from free model fallback.",
         {},
         { timeout: 10000 },
       );
       await screen.findByText(
-        /Generated via AI Horde \(Qwen\/Qwen3\.6-35B-A3B\)/i,
+        /Generated via the free model/i,
         {},
         { timeout: 10000 },
       );
@@ -1500,11 +1587,8 @@ describe("ChatbotApp", () => {
     fireEvent.click(modelDropdownButton);
 
     await screen.findByText("Free Models");
-    await screen.findByText("Standard Models");
-    expect(
-      (await screen.findAllByText("Connect Pollinations to use these models."))
-        .length,
-    ).toBeGreaterThan(0);
+    expect(screen.queryByText("Standard Models")).toBeNull();
+    expect(screen.queryByText("Paid Models")).toBeNull();
 
     // Sending still works out of the box with the free/server models.
     const newChatButton = await screen.findByRole("button", {
@@ -1586,7 +1670,7 @@ describe("ChatbotApp", () => {
     fireEvent(document, new Event("visibilitychange"));
   });
 
-  it("allows selecting Horde Model which routes via AI Horde instead of Pollinations", async () => {
+  it("allows selecting Frontier which routes via Pollinations", async () => {
     mockUserPreferences = {
       theme: "default",
       use_gradient: true,
@@ -1605,6 +1689,12 @@ describe("ChatbotApp", () => {
     try {
       global.fetch = vi.fn((url: any, options: any) => {
         const urlStr = String(url || "");
+        if (
+          urlStr.includes("/api/ai/free-usage") ||
+          urlStr.includes("/api/ai/horde-status")
+        ) {
+          return defaultFetchHandler(url, options);
+        }
         if (urlStr.includes("/api/ai/proxy")) {
           const bodyJson = JSON.parse(options?.body || "{}");
           capturedProvider = bodyJson.provider;
@@ -1623,7 +1713,7 @@ describe("ChatbotApp", () => {
                       sent = true;
                       return Promise.resolve({
                         done: false,
-                        value: encoder.encode('data: {"choices":[{"delta":{"content":"Response from Gemma backup free model."}}]}\n\ndata: [DONE]\n\n'),
+                        value: encoder.encode('data: {"choices":[{"delta":{"content":"Response from Frontier."}}]}\n\ndata: [DONE]\n\n'),
                       });
                     }
                     return Promise.resolve({ done: true, value: undefined });
@@ -1633,7 +1723,7 @@ describe("ChatbotApp", () => {
             },
           } as unknown as Response);
         }
-        return originalFetch(url, options);
+        return defaultFetchHandler(url, options);
       }) as any;
 
       renderChatbot();
@@ -1644,24 +1734,24 @@ describe("ChatbotApp", () => {
       );
       fireEvent.click(modelDropdownButton);
 
-      // Verify "Horde Model" button is visible and click it
-      const hordeBtn = await screen.findByText("Horde Model");
-      fireEvent.click(hordeBtn);
+      // Verify "Frontier" button is visible and click it
+      const frontierBtn = await screen.findByText("Frontier");
+      fireEvent.click(frontierBtn);
 
       // Send a message
       const input = await screen.findByPlaceholderText("Type a message...");
-      fireEvent.change(input, { target: { value: "Hello Horde" } });
+      fireEvent.change(input, { target: { value: "Hello Frontier" } });
 
       const sendBtn = screen.getByLabelText("Send message");
       fireEvent.click(sendBtn);
 
-      // Verify captured provider and model were horde and Qwen/Qwen3.6-35B-A3B
+      // Verify captured provider and model were Pollinations and claude-opus-5.6
       await waitFor(() => {
-        expect(capturedProvider).toBe("horde");
-        expect(capturedModel).toBe("Qwen/Qwen3.6-35B-A3B");
+        expect(capturedProvider).toBe("pollinations");
+        expect(capturedModel).toBe("anthropic/claude-opus-5.6");
       });
 
-      await screen.findByText("Response from Gemma backup free model.");
+      await screen.findByText("Response from Frontier.");
     } finally {
       global.fetch = originalFetch;
     }
@@ -1691,8 +1781,12 @@ describe("ChatbotApp", () => {
       const modelDropdownButton = await screen.findByTestId("chatbot-model-dropdown-btn");
       fireEvent.click(modelDropdownButton);
 
-      const freeModelBtn = await screen.findByText("Free");
-      fireEvent.click(freeModelBtn);
+      const freeModelOptions = await screen.findAllByText("Free");
+      const freeModelText = freeModelOptions.find((el) =>
+        el.closest('button'),
+      );
+      expect(freeModelText).toBeDefined();
+      fireEvent.click(freeModelText!);
 
       const input = await screen.findByPlaceholderText("Type a message...");
       fireEvent.change(input, { target: { value: "Hello free model" } });

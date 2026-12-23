@@ -4,6 +4,10 @@ import { getLocalSession } from "@/lib/localSession";
 import { fetchPollinationsBalance } from "@/services/pollinationsClient";
 import { runWhenIdle } from "@/lib/idle";
 import {
+  FREE_FALLBACK_MODEL,
+  migrateModelId,
+} from "@shared/modelMigration";
+import {
   encryptApiKey,
   decryptApiKey,
   getActiveMasterKey,
@@ -70,147 +74,11 @@ export const SUPPORTED_PROVIDERS: ProviderInfo[] = [
   },
 ];
 
-export const BUILTIN_MODELS: Model[] = [
-  {
-    id: "free:deepseek/deepseek-v4.1-flash",
-    provider: "pollinations",
-    model_id: "deepseek/deepseek-v4.1-flash",
-    name: "Best",
-    rate: "~0.04 pts / 1k",
-    category: "free",
-  },
-  {
-    id: "free:openai/gpt-6-luna",
-    provider: "pollinations",
-    model_id: "openai/gpt-6-luna",
-    name: "Standard",
-    rate: "~0.03 pts / 1k",
-    category: "free",
-  },
-  {
-    id: "free:openai/gpt-oss-20b",
-    provider: "pollinations",
-    model_id: "openai/gpt-oss-20b",
-    name: "Cheap",
-    rate: "~0.01 pts / 1k",
-    category: "free",
-  },
-  {
-    id: "free:community/Saauf/mistral-large-4",
-    provider: "pollinations",
-    model_id: "community/Saauf/mistral-large-4",
-    name: "Free",
-    rate: "0 pts",
-    category: "free",
-  },
-  {
-    id: "free:Qwen/Qwen3.6-35B-A3B",
-    provider: "horde",
-    model_id: "Qwen/Qwen3.6-35B-A3B",
-    name: "Horde Model",
-    rate: "0 pts",
-    category: "free",
-  },
-  {
-    provider: "pollinations",
-    model_id: "amazon/nova-micro-v1",
-    name: "Cheap",
-    rate: "around 10.2k requests/$1",
-    category: "standard",
-  },
-  {
-    provider: "pollinations",
-    model_id: "openai/gpt-6-luna",
-    name: "Fast",
-    rate: "around 3k requests/$1",
-    category: "standard",
-  },
-  {
-    provider: "pollinations",
-    model_id: "openai/gpt-5.6-terra",
-    name: "Balanced",
-    rate: "around 55 requests/$1",
-    category: "standard",
-  },
-  {
-    provider: "pollinations",
-    model_id: "openai/gpt-6.1-sol",
-    name: "Smart",
-    rate: "around 85 requests/$1",
-    category: "standard",
-  },
-  {
-    provider: "pollinations",
-    model_id: "openai/gpt-6-astra",
-    name: "Smartest",
-    rate: "around 20 requests/$1",
-    category: "standard",
-  },
-  {
-    provider: "pollinations",
-    model_id: "xiaomi/mimo-v2.5",
-    name: "Cheap",
-    rate: "58.8K/$1",
-    category: "paid",
-    isPaid: true,
-  },
-  {
-    provider: "pollinations",
-    model_id: "anthropic/claude-haiku-5.5",
-    name: "Fast",
-    rate: "1.7K/$1",
-    category: "paid",
-    isPaid: true,
-  },
-  {
-    provider: "pollinations",
-    model_id: "google/gemini-3.8-flash",
-    name: "Balanced",
-    rate: "300/$1",
-    category: "paid",
-    isPaid: true,
-  },
-  {
-    provider: "pollinations",
-    model_id: "google/gemini-4-argon",
-    name: "Smart",
-    rate: "45/$1",
-    category: "paid",
-    isPaid: true,
-  },
-  {
-    provider: "pollinations",
-    model_id: "anthropic/claude-fable-5.1",
-    name: "Smartest",
-    rate: "7/$1",
-    category: "paid",
-    isPaid: true,
-  },
-];
+export const BUILTIN_MODELS: Model[] = [];
 
-export const POPULAR_PRESETS: Record<
-  string,
-  Array<{ model_id: string; name: string }>
-> = {
-  pollinations: [
-    { model_id: "deepseek/deepseek-v4.1-flash", name: "Best" },
-    { model_id: "amazon/nova-micro-v1", name: "Cheap" },
-    { model_id: "openai/gpt-6-luna", name: "Fast" },
-    { model_id: "openai/gpt-5.6-terra", name: "Balanced" },
-    { model_id: "openai/gpt-6.1-sol", name: "Smart" },
-    { model_id: "openai/gpt-6-astra", name: "Smartest" },
-    { model_id: "openai/gpt-oss-20b", name: "Cheap" },
-    { model_id: "xiaomi/mimo-v2.5", name: "Cheap" },
-    { model_id: "anthropic/claude-haiku-5.5", name: "Fast" },
-    { model_id: "google/gemini-3.8-flash", name: "Balanced" },
-    { model_id: "google/gemini-4-argon", name: "Smart" },
-    { model_id: "anthropic/claude-fable-5.1", name: "Smartest" },
-  ],
-};
-
-const DEFAULT_CHATBOT_MODEL = "openai/gpt-6-luna";
-const DEFAULT_RESEARCH_MODEL = "openai/gpt-6-luna";
-const DEFAULT_SUMMARIZER_MODEL = "openai/gpt-6-luna";
+const DEFAULT_CHATBOT_MODEL = FREE_FALLBACK_MODEL;
+const DEFAULT_RESEARCH_MODEL = FREE_FALLBACK_MODEL;
+const DEFAULT_SUMMARIZER_MODEL = FREE_FALLBACK_MODEL;
 
 const LOCAL_STORAGE_KEY_POLLINATIONS = "pollinations_api_key";
 const LOCAL_STORAGE_CUSTOM_MODELS = "pollinations_custom_models";
@@ -218,7 +86,6 @@ const LOCAL_STORAGE_DEFAULTS = "pollinations_feature_defaults";
 const LOCAL_STORAGE_KEY_SUPPORTER = "oxygen_pollinations_is_supporter";
 
 export function useAiModels() {
-  const [models, setModels] = useState<Model[]>(BUILTIN_MODELS);
   const [customModels, setCustomModels] = useState<Model[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(false);
   const [pollinationsApiKey, setPollinationsApiKeyState] = useState<string>("");
@@ -254,7 +121,7 @@ export function useAiModels() {
         const stored = localStorage.getItem(LOCAL_STORAGE_DEFAULTS);
         if (stored) {
           const parsed = JSON.parse(stored);
-          if (parsed?.chatbot) return parsed.chatbot;
+          if (parsed?.chatbot) return migrateModelId(parsed.chatbot);
         }
       } catch {}
       return DEFAULT_CHATBOT_MODEL;
@@ -266,8 +133,8 @@ export function useAiModels() {
         const stored = localStorage.getItem(LOCAL_STORAGE_DEFAULTS);
         if (stored) {
           const parsed = JSON.parse(stored);
-          if (parsed?.research) return parsed.research;
-          if (parsed?.researchAgent) return parsed.researchAgent;
+          if (parsed?.research) return migrateModelId(parsed.research);
+          if (parsed?.researchAgent) return migrateModelId(parsed.researchAgent);
         }
       } catch {}
       return DEFAULT_RESEARCH_MODEL;
@@ -280,8 +147,9 @@ export function useAiModels() {
       const stored = localStorage.getItem(LOCAL_STORAGE_DEFAULTS);
       if (stored) {
         const parsed = JSON.parse(stored);
-        if (parsed?.summarizer) return parsed.summarizer;
-        if (parsed?.researchSummarizer) return parsed.researchSummarizer;
+        if (parsed?.summarizer) return migrateModelId(parsed.summarizer);
+        if (parsed?.researchSummarizer)
+          return migrateModelId(parsed.researchSummarizer);
       }
     } catch {}
     return DEFAULT_SUMMARIZER_MODEL;
@@ -317,14 +185,33 @@ export function useAiModels() {
       const stored = localStorage.getItem(LOCAL_STORAGE_DEFAULTS);
       if (stored) {
         const parsed = JSON.parse(stored);
-        if (parsed.chatbot) setChatbotDefaultModelState(parsed.chatbot);
-        if (parsed.research || parsed.researchAgent)
+        const migrated = {
+          ...parsed,
+          ...(parsed.chatbot ? { chatbot: migrateModelId(parsed.chatbot) } : {}),
+          ...(parsed.research
+            ? { research: migrateModelId(parsed.research) }
+            : {}),
+          ...(parsed.researchAgent
+            ? { researchAgent: migrateModelId(parsed.researchAgent) }
+            : {}),
+          ...(parsed.summarizer
+            ? { summarizer: migrateModelId(parsed.summarizer) }
+            : {}),
+          ...(parsed.researchSummarizer
+            ? { researchSummarizer: migrateModelId(parsed.researchSummarizer) }
+            : {}),
+        };
+        if (JSON.stringify(migrated) !== JSON.stringify(parsed)) {
+          localStorage.setItem(LOCAL_STORAGE_DEFAULTS, JSON.stringify(migrated));
+        }
+        if (migrated.chatbot) setChatbotDefaultModelState(migrated.chatbot);
+        if (migrated.research || migrated.researchAgent)
           setResearchAgentDefaultModelState(
-            parsed.research || parsed.researchAgent,
+            migrated.research || migrated.researchAgent,
           );
-        if (parsed.summarizer || parsed.researchSummarizer)
+        if (migrated.summarizer || migrated.researchSummarizer)
           setResearchSummarizerDefaultModelState(
-            parsed.summarizer || parsed.researchSummarizer,
+            migrated.summarizer || migrated.researchSummarizer,
           );
       }
     } catch {}
@@ -418,17 +305,6 @@ export function useAiModels() {
     });
     return cancelIdle;
   }, [loadCustomModels, loadDefaults, loadApiKey]);
-
-  // Combine built-in models and custom models
-  useEffect(() => {
-    const combined = [...BUILTIN_MODELS];
-    for (const cm of customModels) {
-      if (!combined.some((m) => m.model_id === cm.model_id)) {
-        combined.push(cm);
-      }
-    }
-    setModels(combined);
-  }, [customModels]);
 
   const refreshPollenBalance = useCallback(
     async (tokenToUse?: string) => {
@@ -704,31 +580,34 @@ export function useAiModels() {
     }
   }, [loadCustomModels, refreshPollenBalance, refreshFreeUsage, refreshHordeStatus]);
 
+  const models = useMemo<Model[]>(() => {
+    const serverFreeModels: Model[] = Object.values(freeUsage?.models || {}).map(
+      (entry) => ({
+        id: `free:${entry.id}`,
+        provider: "pollinations",
+        model_id: entry.id,
+        name: entry.name,
+        rate: entry.rateDisplay,
+        category: "free",
+      }),
+    );
+    const combined = [...serverFreeModels];
+    for (const cm of customModels) {
+      if (!combined.some((m) => m.model_id === cm.model_id)) {
+        combined.push(cm);
+      }
+    }
+    return combined;
+  }, [freeUsage, customModels]);
+
   const freeModels = useMemo(
     () => models.filter((m) => m.category === "free"),
-    [models],
-  );
-  const standardModels = useMemo(
-    () =>
-      models.filter(
-        (m) =>
-          !m.isCustom &&
-          !m.isPaid &&
-          m.category !== "paid" &&
-          m.category !== "free",
-      ),
-    [models],
-  );
-  const paidModels = useMemo(
-    () => models.filter((m) => !m.isCustom && (m.isPaid || m.category === "paid")),
     [models],
   );
 
   return {
     models,
     freeModels,
-    standardModels,
-    paidModels,
     customModels,
     freeUsage,
     refreshFreeUsage,

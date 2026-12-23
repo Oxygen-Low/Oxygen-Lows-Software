@@ -978,7 +978,7 @@ Let me know if you want any modifications!`;
       expect(capturedProxyBody.model).toBe("openrouter/free");
     });
 
-    it("T4-04: Falls back to horde for agent-search when model is unconfigured and apiKey is not provided", async () => {
+    it("T4-04: Falls back to the free model for agent-search when model is unconfigured and apiKey is not provided", async () => {
       let capturedSearchBody: any = null;
 
       global.fetch = vi.fn().mockImplementation((url: string, init: any) => {
@@ -986,7 +986,7 @@ Let me know if you want any modifications!`;
           capturedSearchBody = JSON.parse(init.body);
           return Promise.resolve({
             ok: true,
-            json: () => Promise.resolve({ result: "Horde fallback findings" }),
+            json: () => Promise.resolve({ result: "Free fallback findings" }),
           });
         }
         if (url === "/api/ai/proxy") {
@@ -1021,8 +1021,10 @@ Let me know if you want any modifications!`;
         model: { provider: "openrouter", model_id: "openrouter/free" },
       });
 
-      expect(capturedSearchBody.researchProvider).toBe("horde");
-      expect(capturedSearchBody.researchModel).toBe("Fast");
+      expect(capturedSearchBody.researchProvider).toBe("pollinations");
+      expect(capturedSearchBody.researchModel).toBe(
+        "community/YoannDev90/vercel-nemotron-3.5-lightning:free",
+      );
     });
   });
 });

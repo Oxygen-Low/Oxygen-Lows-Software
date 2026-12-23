@@ -506,21 +506,21 @@ export const es = {
     chatbotModelBusy:
       "Demasiados usuarios están usando este modelo; espera un momento e inténtalo de nuevo.",
     defaultModelFallbackWarning:
-      "El modelo predeterminado principal (Pollinations GPT-6 Luna) no está disponible actualmente (límite de velocidad). Recurriendo a AI Horde ({model}). La calidad puede verse reducida.",
+      "El modelo predeterminado principal no está disponible actualmente (límite de velocidad). Recurriendo al modelo gratuito ({model}). La calidad puede verse reducida.",
     defaultModelFallbackNotice:
-      "Generado a través del respaldo AI Horde ({model}) debido a la indisponibilidad del modelo principal.",
+      "Generado a través del modelo gratuito ({model}) porque el modelo principal no estaba disponible.",
     customModelFallbackWarning:
-      "El modelo seleccionado ({sourceModel}) no está disponible actualmente. Recurriendo a AI Horde ({model}). La calidad puede verse reducida.",
+      "El modelo seleccionado ({sourceModel}) no está disponible actualmente. Recurriendo al modelo gratuito ({model}). La calidad puede verse reducida.",
     customModelFallbackNotice:
-      "Generado a través del respaldo AI Horde ({model}) porque {sourceModel} no estaba disponible.",
+      "Generado a través del modelo gratuito ({model}) porque {sourceModel} no estaba disponible.",
     pollinations404FallbackWarning:
-      "Pollinations devolvió un error 404 (No encontrado). Cambiando a la copia de seguridad de AI Horde ({model}). La calidad puede verse reducida.",
+      "Pollinations devolvió un error 404 (No encontrado). Cambiando al modelo gratuito ({model}). La calidad puede verse reducida.",
     pollinations404FallbackNotice:
-      "Generado a través del respaldo AI Horde ({model}) debido a un error 404 de Pollinations.",
+      "Generado a través del modelo gratuito ({model}) debido a un error 404 de Pollinations.",
     pollinations401FallbackWarning:
-      "Pollinations requiere una clave API (HTTP 401). Cambiando a la copia de seguridad de AI Horde ({model}). Puedes añadir una clave de enter.pollinations.ai en Modelos.",
+      "Pollinations requiere una clave API (HTTP 401). Cambiando al modelo gratuito ({model}). Puedes añadir una clave de enter.pollinations.ai en Modelos.",
     pollinations401FallbackNotice:
-      "Generado a través del respaldo AI Horde ({model}) debido al requisito de clave API de Pollinations (401).",
+      "Generado a través del modelo gratuito ({model}) debido al requisito de clave API de Pollinations (401).",
     pollinationsGateRequired:
       "Se requiere una clave de API de Pollinations. Configúrela en la configuración de la Cuenta.",
     agentSearchTitle: "BÃºsqueda Agente",

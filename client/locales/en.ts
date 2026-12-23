@@ -461,21 +461,21 @@ export const en = {
     chatbotModelBusy:
       "Too many users are using this model, please wait then try again.",
     defaultModelFallbackWarning:
-      "The main default model (Pollinations GPT-6 Luna) is currently unavailable (rate limited). Falling back to AI Horde ({model}). Quality may be decreased.",
+      "The main default model is currently unavailable (rate limited). Falling back to the free model ({model}). Quality may be decreased.",
     defaultModelFallbackNotice:
-      "Generated via AI Horde ({model}) fallback due to main default model unavailability.",
+      "Generated via the free model ({model}) because the main default model was unavailable.",
     customModelFallbackWarning:
-      "The selected model ({sourceModel}) is currently unavailable. Falling back to AI Horde ({model}). Quality may be decreased.",
+      "The selected model ({sourceModel}) is currently unavailable. Falling back to the free model ({model}). Quality may be decreased.",
     customModelFallbackNotice:
-      "Generated via AI Horde ({model}) fallback because {sourceModel} was unavailable.",
+      "Generated via the free model ({model}) because {sourceModel} was unavailable.",
     pollinations404FallbackWarning:
-      "Pollinations returned a 404 (Not Found) error. Falling back to AI Horde backup ({model}). Quality may be decreased.",
+      "Pollinations returned a 404 (Not Found) error. Falling back to the free model ({model}). Quality may be decreased.",
     pollinations404FallbackNotice:
-      "Generated via AI Horde ({model}) fallback due to Pollinations 404 error.",
+      "Generated via the free model ({model}) because Pollinations returned a 404 error.",
     pollinations401FallbackWarning:
-      "Pollinations requires an API key (HTTP 401). Falling back to AI Horde backup ({model}). You can add a key from enter.pollinations.ai in Models settings.",
+      "Pollinations requires an API key (HTTP 401). Falling back to the free model ({model}). You can add a key from enter.pollinations.ai in Models settings.",
     pollinations401FallbackNotice:
-      "Generated via AI Horde ({model}) fallback due to Pollinations API key requirement (401).",
+      "Generated via the free model ({model}) because Pollinations required an API key (401).",
     pollinationsGateRequired:
       "A Pollinations API key is required. Please configure it in Account settings.",
     agentSearchTitle: "Agent Search",

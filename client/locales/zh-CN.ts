@@ -474,21 +474,21 @@ export const zhCN = {
       "ä¸»å¯†é’¥å·²é”å®šã€‚è¯·åœ¨è´¦æˆ·æˆ–æ¨¡åž‹è®¾ç½®ä¸­è§£é”ï¼Œä»¥ä½¿ç”¨å·²é…ç½®çš„ API å¯†é’¥ã€‚",
     chatbotModelBusy: "使用此模型的用户过多，请稍候再试。",
     defaultModelFallbackWarning:
-      "默认主要模型（Pollinations GPT-6 Luna）当前不可用（超出速率限制）。正在回退至 AI Horde（{model}），质量可能会有所下降。",
+      "默认主要模型当前不可用（超出速率限制）。正在回退至免费模型（{model}），质量可能会有所下降。",
     defaultModelFallbackNotice:
-      "由于默认主要模型不可用，已通过 AI Horde（{model}）回退模型生成。",
+      "由于默认主要模型不可用，已通过免费模型（{model}）生成。",
     customModelFallbackWarning:
-      "所选模型（{sourceModel}）当前不可用。正在回退至 AI Horde（{model}），质量可能会有所下降。",
+      "所选模型（{sourceModel}）当前不可用。正在回退至免费模型（{model}），质量可能会有所下降。",
     customModelFallbackNotice:
-      "由于模型 {sourceModel} 不可用，已通过 AI Horde（{model}）回退模型生成。",
+      "由于模型 {sourceModel} 不可用，已通过免费模型（{model}）生成。",
     pollinations404FallbackWarning:
-      "Pollinations 返回 404 (未找到) 错误。正在回退到 AI Horde ({model}) 备用模型，质量可能会有所下降。",
+      "Pollinations 返回 404 (未找到) 错误。正在回退到免费模型（{model}），质量可能会有所下降。",
     pollinations404FallbackNotice:
-      "由于 Pollinations 404 错误，已通过 AI Horde ({model}) 备用模型生成。",
+      "由于 Pollinations 404 错误，已通过免费模型（{model}）生成。",
     pollinations401FallbackWarning:
-      "Pollinations 需要 API 密钥 (HTTP 401)。正在回退到 AI Horde ({model}) 备用模型。您可以在模型设置中添加来自 enter.pollinations.ai 的密钥。",
+      "Pollinations 需要 API 密钥 (HTTP 401)。正在回退到免费模型（{model}）。您可以在模型设置中添加来自 enter.pollinations.ai 的密钥。",
     pollinations401FallbackNotice:
-      "由于 Pollinations 需要 API 密钥 (401)，已通过 AI Horde ({model}) 备用模型生成。",
+      "由于 Pollinations 需要 API 密钥 (401)，已通过免费模型（{model}）生成。",
     pollinationsGateRequired:
       "需要 Pollinations API 密钥。请在“账户”设置中进行配置。",
     agentSearchTitle: "æ™ºèƒ½æœç´¢",

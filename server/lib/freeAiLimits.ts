@@ -10,7 +10,15 @@ import {
 export interface FreeModelConfig {
   id: string;
   name: string;
-  tierName: "Best" | "Standard" | "Cheap" | "Free" | "Horde";
+  tierName:
+    | "Frontier"
+    | "Alt Frontier"
+    | "Sub-Frontier"
+    | "Best"
+    | "Standard"
+    | "Cheap"
+    | "Free"
+    | "Horde";
   provider?: "pollinations" | "horde";
   // Backward compatibility
   baseDailyLimit?: number;
@@ -18,43 +26,59 @@ export interface FreeModelConfig {
 }
 
 export const FREE_MODELS: Record<string, FreeModelConfig> = {
-  "deepseek/deepseek-v4.1-flash": {
-    id: "deepseek/deepseek-v4.1-flash",
+  "anthropic/claude-opus-5.6": {
+    id: "anthropic/claude-opus-5.6",
+    name: "Frontier",
+    tierName: "Frontier",
+    provider: "pollinations",
+    baseDailyLimit: 25,
+    outputMultiplier: 1,
+  },
+  "openai/gpt-6.3-astra": {
+    id: "openai/gpt-6.3-astra",
+    name: "Alt Frontier",
+    tierName: "Alt Frontier",
+    provider: "pollinations",
+    baseDailyLimit: 25,
+    outputMultiplier: 1,
+  },
+  "moonshotai/kimi-k3.1-pro": {
+    id: "moonshotai/kimi-k3.1-pro",
+    name: "Sub-Frontier",
+    tierName: "Sub-Frontier",
+    provider: "pollinations",
+    baseDailyLimit: 25,
+    outputMultiplier: 1,
+  },
+  "deepseek/deepseek-v4.1-flash-1214": {
+    id: "deepseek/deepseek-v4.1-flash-1214",
     name: "Best",
     tierName: "Best",
     provider: "pollinations",
     baseDailyLimit: 25,
     outputMultiplier: 1,
   },
-  "openai/gpt-6-luna": {
-    id: "openai/gpt-6-luna",
+  "anthropic/claude-haiku-5.5": {
+    id: "anthropic/claude-haiku-5.5",
     name: "Standard",
     tierName: "Standard",
     provider: "pollinations",
     baseDailyLimit: 25,
     outputMultiplier: 1,
   },
-  "openai/gpt-oss-20b": {
-    id: "openai/gpt-oss-20b",
+  "openai/gpt-6-luna": {
+    id: "openai/gpt-6-luna",
     name: "Cheap",
     tierName: "Cheap",
     provider: "pollinations",
     baseDailyLimit: 25,
     outputMultiplier: 1,
   },
-  "community/Saauf/mistral-large-4": {
-    id: "community/Saauf/mistral-large-4",
+  "community/YoannDev90/vercel-nemotron-3.5-lightning:free": {
+    id: "community/YoannDev90/vercel-nemotron-3.5-lightning:free",
     name: "Free",
     tierName: "Free",
     provider: "pollinations",
-    baseDailyLimit: 25,
-    outputMultiplier: 0,
-  },
-  "Qwen/Qwen3.6-35B-A3B": {
-    id: "Qwen/Qwen3.6-35B-A3B",
-    name: "Horde Model",
-    tierName: "Horde",
-    provider: "horde",
     baseDailyLimit: 25,
     outputMultiplier: 0,
   },

@@ -56,18 +56,28 @@ describe("AI Router - Free Models API and Proxy", () => {
     expect(json.baseDailyPoints).toBe(25);
     expect(json.effectiveLimitPoints).toBe(25);
     expect(json.remainingPoints).toBe(25);
-    expect(json.models["deepseek/deepseek-v4.1-flash"]).toBeDefined();
-    expect(json.models["deepseek/deepseek-v4.1-flash"].rateDisplay).toBeDefined();
+    expect(json.models["deepseek/deepseek-v4.1-flash-1214"]).toBeDefined();
+    expect(json.models["deepseek/deepseek-v4.1-flash-1214"].rateDisplay).toBeDefined();
+    expect(json.models["anthropic/claude-opus-5.6"]).toBeDefined();
+    expect(json.models["anthropic/claude-opus-5.6"].name).toBe("Frontier");
+    expect(json.models["openai/gpt-6.3-astra"]).toBeDefined();
+    expect(json.models["openai/gpt-6.3-astra"].name).toBe("Alt Frontier");
+    expect(json.models["moonshotai/kimi-k3.1-pro"]).toBeDefined();
+    expect(json.models["moonshotai/kimi-k3.1-pro"].name).toBe("Sub-Frontier");
+    expect(json.models["anthropic/claude-haiku-5.5"]).toBeDefined();
+    expect(json.models["anthropic/claude-haiku-5.5"].name).toBe("Standard");
+    expect(json.models["openai/gpt-6-luna"]).toBeDefined();
+    expect(json.models["openai/gpt-6-luna"].name).toBe("Cheap");
     expect(json.models["openai/gpt-6-luna"].rateDisplay).toBeDefined();
-    expect(json.models["openai/gpt-oss-20b"].rateDisplay).toBeDefined();
-    expect(json.models["community/Saauf/mistral-large-4"]).toBeDefined();
-    expect(json.models["community/Saauf/mistral-large-4"].rateDisplay).toBe("0 pts");
-    expect(json.models["community/Saauf/mistral-large-4"].name).toBe("Free");
-    expect(json.models["community/Saauf/mistral-large-4"].provider).toBe("pollinations");
-    expect(json.models["Qwen/Qwen3.6-35B-A3B"]).toBeDefined();
-    expect(json.models["Qwen/Qwen3.6-35B-A3B"].rateDisplay).toBe("0 pts");
-    expect(json.models["Qwen/Qwen3.6-35B-A3B"].name).toBe("Horde Model");
-    expect(json.models["Qwen/Qwen3.6-35B-A3B"].provider).toBe("horde");
+    const freeId = "community/YoannDev90/vercel-nemotron-3.5-lightning:free";
+    expect(json.models[freeId]).toBeDefined();
+    expect(json.models[freeId].rateDisplay).toBe("0 pts");
+    expect(json.models[freeId].name).toBe("Free");
+    expect(json.models[freeId].provider).toBe("pollinations");
+    expect(json.models["Qwen/Qwen3.6-35B-A3B"]).toBeUndefined();
+    expect(json.models["openai/gpt-oss-20b"]).toBeUndefined();
+    expect(json.models["community/Saauf/mistral-large-4"]).toBeUndefined();
+    expect(Object.keys(json.models)).toHaveLength(7);
   });
 
   it("POST /proxy rejects unauthenticated access to free models", async () => {
@@ -77,7 +87,7 @@ describe("AI Router - Free Models API and Proxy", () => {
         "Content-Type": "application/json",
       },
       body: JSON.stringify({
-        model: "deepseek/deepseek-v4.1-flash",
+        model: "deepseek/deepseek-v4.1-flash-1214",
         category: "free",
         messages: [{ role: "user", content: "Hello" }],
       }),
@@ -116,7 +126,7 @@ describe("AI Router - Free Models API and Proxy", () => {
           "cf-connecting-ip": "100.200.50.2",
         },
         body: JSON.stringify({
-          model: "deepseek/deepseek-v4.1-flash",
+          model: "deepseek/deepseek-v4.1-flash-1214",
           category: "free",
           messages: [{ role: "user", content: "Hello" }],
           stream: false,
@@ -137,7 +147,7 @@ describe("AI Router - Free Models API and Proxy", () => {
   it("POST /proxy enforces daily limits and returns 429 when quota exceeded", async () => {
     const ip = "100.200.50.3";
     // Pre-consume 25 points
-    recordFreeModelUsage(mockUser.id, "deepseek/deepseek-v4.1-flash", ip, 1_000_000, 1_000_000);
+    recordFreeModelUsage(mockUser.id, "deepseek/deepseek-v4.1-flash-1214", ip, 1_000_000, 1_000_000);
 
     const res = await aiRouter.request("/proxy", {
       method: "POST",
@@ -147,7 +157,7 @@ describe("AI Router - Free Models API and Proxy", () => {
         "cf-connecting-ip": ip,
       },
       body: JSON.stringify({
-        model: "deepseek/deepseek-v4.1-flash",
+        model: "deepseek/deepseek-v4.1-flash-1214",
         category: "free",
         messages: [{ role: "user", content: "Test message" }],
       }),
@@ -164,17 +174,17 @@ describe("AI Router - Free Models API and Proxy", () => {
   it("POST /proxy splits limit when multiple accounts access from same IP", async () => {
     const ip = "100.200.50.4";
     // User 1 accesses
-    recordFreeModelUsage(mockUser.id, "deepseek/deepseek-v4.1-flash", ip, 100, 0);
+    recordFreeModelUsage(mockUser.id, "deepseek/deepseek-v4.1-flash-1214", ip, 100, 0);
     // User 2 accesses from same IP
-    recordFreeModelUsage("user-free-test-2", "deepseek/deepseek-v4.1-flash", ip, 100, 0);
+    recordFreeModelUsage("user-free-test-2", "deepseek/deepseek-v4.1-flash-1214", ip, 100, 0);
 
     // Limit is now 25 / 2 = 12.5 points
-    const limit = getEffectiveDailyLimit("deepseek/deepseek-v4.1-flash", ip, mockUser.id);
+    const limit = getEffectiveDailyLimit("deepseek/deepseek-v4.1-flash-1214", ip, mockUser.id);
     expect(limit.userCountOnIp).toBe(2);
     expect(limit.effectiveLimit).toBe(12.5);
 
     // If User 1 has consumed 12.5 points:
-    recordFreeModelUsage(mockUser.id, "deepseek/deepseek-v4.1-flash", ip, 500_000, 500_000);
+    recordFreeModelUsage(mockUser.id, "deepseek/deepseek-v4.1-flash-1214", ip, 500_000, 500_000);
 
     const res = await aiRouter.request("/proxy", {
       method: "POST",
@@ -184,7 +194,7 @@ describe("AI Router - Free Models API and Proxy", () => {
         "cf-connecting-ip": ip,
       },
       body: JSON.stringify({
-        model: "deepseek/deepseek-v4.1-flash",
+        model: "deepseek/deepseek-v4.1-flash-1214",
         category: "free",
         messages: [{ role: "user", content: "Test message" }],
       }),
@@ -196,37 +206,34 @@ describe("AI Router - Free Models API and Proxy", () => {
     expect(json.error).toContain("split between 2 accounts on this IP");
   });
 
-  it("POST /proxy routes Horde Model (Qwen/Qwen3.6-35B-A3B) via AI Horde instead of Pollinations without consuming points", async () => {
+  it("POST /proxy routes a removed Horde model through Pollinations and rejects unknown non-free models", async () => {
     let pollinationsCalled = false;
     let hordeCalled = false;
-    let requestedHordeModel = "";
+    let requestedModel = "";
 
     const originalFetch = globalThis.fetch;
     globalThis.fetch = vi.fn().mockImplementation(async (url: any, opts: any) => {
       const urlStr = String(url);
       if (isHostnameForUrl(urlStr, "pollinations.ai")) {
         pollinationsCalled = true;
-        return new Response(JSON.stringify({ choices: [{ message: { content: "Polli response" } }] }));
-      }
-      if (isHostnameForUrl(urlStr, "stablehorde.net")) {
-        hordeCalled = true;
         try {
-          const body = JSON.parse(opts?.body || "{}");
-          requestedHordeModel = body.model;
+          requestedModel = JSON.parse(opts?.body || "{}").model;
         } catch {}
         return new Response(
           JSON.stringify({
-            choices: [{ message: { role: "assistant", content: "Response from AI Horde Gemma model." } }],
+            choices: [{ message: { role: "assistant", content: "Response from Pollinations." } }],
+            usage: { prompt_tokens: 5, completion_tokens: 5, total_tokens: 10 },
           }),
           { status: 200, headers: { "Content-Type": "application/json" } },
         );
+      }
+      if (isHostnameForUrl(urlStr, "stablehorde.net")) {
+        hordeCalled = true;
       }
       return originalFetch(url, opts);
     });
 
     const ip = "100.200.50.9";
-    // First max out user points on Pollinations
-    recordFreeModelUsage(mockUser.id, "deepseek/deepseek-v4.1-flash", ip, 500_000, 500_000);
     const pointsBefore = getUserDailyPointsUsage(mockUser.id);
 
     const res = await aiRouter.request("/proxy", {
@@ -238,22 +245,21 @@ describe("AI Router - Free Models API and Proxy", () => {
       },
       body: JSON.stringify({
         model: "Qwen/Qwen3.6-35B-A3B",
+        provider: "pollinations",
         category: "free",
-        messages: [{ role: "user", content: "Hello from horde model" }],
+        messages: [{ role: "user", content: "Hello from removed horde model" }],
       }),
     });
 
-    expect(res.status).toBe(200);
-    expect(pollinationsCalled).toBe(false);
-    expect(hordeCalled).toBe(true);
-    expect(requestedHordeModel).toBe("Qwen/Qwen3.6-35B-A3B");
-
-    // Points should not have increased
-    const pointsAfter = getUserDailyPointsUsage(mockUser.id);
-    expect(pointsAfter).toBe(pointsBefore);
+    // Since Qwen is no longer in FREE_MODELS, it is treated as a normal org
+    // provider request (not free-tier) and still never touches Horde.
+    expect(hordeCalled).toBe(false);
+    expect(pollinationsCalled).toBe(true);
+    expect(requestedModel).toBe("Qwen/Qwen3.6-35B-A3B");
+    expect(getUserDailyPointsUsage(mockUser.id)).toBe(pointsBefore);
   });
 
-  it("POST /proxy returns a friendly busy message for Free (community/Saauf/mistral-large-4) when Pollinations rate limits", async () => {
+  it("POST /proxy returns a friendly busy message for the Free model when Pollinations rate limits", async () => {
     let pollinationsCalled = false;
     let hordeCalled = false;
 
@@ -283,7 +289,7 @@ describe("AI Router - Free Models API and Proxy", () => {
           "cf-connecting-ip": ip,
         },
         body: JSON.stringify({
-          model: "community/Saauf/mistral-large-4",
+          model: "community/YoannDev90/vercel-nemotron-3.5-lightning:free",
           category: "free",
           messages: [{ role: "user", content: "Hello free model" }],
         }),

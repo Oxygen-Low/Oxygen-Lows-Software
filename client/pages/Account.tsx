@@ -83,12 +83,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { SUPPORTED_LANGUAGES, getLanguageOption } from "@/lib/languages";
 import { CountryFlag } from "@/components/ui/CountryFlag";
-import {
-  useAiModels,
-  type Model,
-  POPULAR_PRESETS,
-  BUILTIN_MODELS,
-} from "@/hooks/useAiModels";
+import { useAiModels, type Model } from "@/hooks/useAiModels";
 import { formatModelLabel } from "@/utils/aiUtils";
 import { Link } from "react-router-dom";
 
@@ -272,21 +267,6 @@ export default function Account() {
 
   const freeModelsList = useMemo(
     () => models.filter((m) => m.category === "free"),
-    [models],
-  );
-  const standardModels = useMemo(
-    () =>
-      models.filter(
-        (m) =>
-          !m.isCustom &&
-          !m.isPaid &&
-          m.category !== "paid" &&
-          m.category !== "free",
-      ),
-    [models],
-  );
-  const paidModels = useMemo(
-    () => models.filter((m) => !m.isCustom && (m.isPaid || m.category === "paid")),
     [models],
   );
   const customModelsList = useMemo(
@@ -2030,88 +2010,6 @@ export default function Account() {
                         </div>
                       );
                     })}
-                  </div>
-                </div>
-
-                {/* 4b. Standard Models (Quest Pollen) */}
-                <div className="space-y-2.5">
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1">
-                    <h4 className="text-xs font-semibold uppercase tracking-wider text-slate-300">
-                      {t("account.standardModels", undefined, "Standard Models")}
-                    </h4>
-                    <span className="text-[11px] text-cyan-400 font-medium">
-                      {t(
-                        "account.questPollenNotice",
-                        undefined,
-                        "All models in this section use quest pollen, not paid pollen.",
-                      )}
-                    </span>
-                  </div>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
-                    {standardModels.map((m) => (
-                      <div
-                        key={m.model_id}
-                        className="p-3 rounded-lg bg-slate-950 border border-slate-800/80 hover:border-slate-700 transition space-y-1"
-                      >
-                        <div className="flex items-center justify-between gap-2">
-                          <p className="text-xs font-semibold text-white truncate">
-                            {m.name || m.model_id}
-                          </p>
-                          {m.rate && (
-                            <Badge
-                              variant="outline"
-                              className="text-[9px] px-1.5 py-0 border-cyan-800/60 bg-cyan-950/40 text-cyan-300 shrink-0 font-normal"
-                            >
-                              {m.rate}
-                            </Badge>
-                          )}
-                        </div>
-                        <p className="text-[10px] text-slate-400 truncate font-mono">
-                          {m.model_id}
-                        </p>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-
-                {/* 4b. Paid Models (Paid Pollen) */}
-                <div className="space-y-2.5">
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1">
-                    <h4 className="text-xs font-semibold uppercase tracking-wider text-slate-300">
-                      {t("account.paidModels", undefined, "Paid Models")}
-                    </h4>
-                    <span className="text-[11px] text-emerald-400 font-medium">
-                      {t(
-                        "account.paidPollenNotice",
-                        undefined,
-                        "All models in this section use paid pollen, not quest pollen.",
-                      )}
-                    </span>
-                  </div>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
-                    {paidModels.map((m) => (
-                      <div
-                        key={m.model_id}
-                        className="p-3 rounded-lg bg-slate-950 border border-slate-800/80 hover:border-slate-700 transition space-y-1"
-                      >
-                        <div className="flex items-center justify-between gap-2">
-                          <p className="text-xs font-semibold text-white truncate">
-                            {m.name || m.model_id}
-                          </p>
-                          {m.rate && (
-                            <Badge
-                              variant="outline"
-                              className="text-[9px] px-1.5 py-0 border-emerald-800/60 bg-emerald-950/40 text-emerald-300 shrink-0 font-normal"
-                            >
-                              {m.rate}
-                            </Badge>
-                          )}
-                        </div>
-                        <p className="text-[10px] text-slate-400 truncate font-mono">
-                          {m.model_id}
-                        </p>
-                      </div>
-                    ))}
                   </div>
                 </div>
 

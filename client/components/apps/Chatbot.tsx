@@ -69,6 +69,7 @@ import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { CodeHighlighter } from "@/components/ui/CodeHighlighter";
 import { formatModelLabel, parseAiProxyError } from "@/utils/aiUtils";
+import { FREE_FALLBACK_MODEL } from "@shared/modelMigration";
 import {
   isCategoryEncryptionEnabled,
   getActiveMasterKey,
@@ -766,10 +767,6 @@ interface Character {
   stats?: any;
 }
 
-const HORDE_FALLBACK_FAST_MODEL = "Qwen/Qwen3.6-35B-A3B";
-const HORDE_FALLBACK_SMART_MODEL =
-  "aphrodite/TheDrummer/Behemoth-X-123B-v2.1";
-
 const memoizedMarkdownComponents = {
   code({ node, inline, className, children, ...props }: any) {
     const match = /language-(\w+)/.exec(className || "");
@@ -946,42 +943,34 @@ const ChatMessage = React.memo(
                     ? t(
                         "apps.pollinations401FallbackNotice",
                         {
-                          model:
-                            m.fallbackModel ||
-                            "Qwen/Qwen3.6-35B-A3B",
+                          model: m.fallbackModel || FREE_FALLBACK_MODEL,
                         },
-                        `Generated via AI Horde (${m.fallbackModel || "Qwen/Qwen3.6-35B-A3B"}) fallback due to Pollinations API key requirement (401).`,
+                        `Generated via the free fallback model (${m.fallbackModel || FREE_FALLBACK_MODEL}) due to Pollinations API key requirement (401).`,
                       )
                     : m.fallbackReason === "not_found"
                     ? t(
                         "apps.pollinations404FallbackNotice",
                         {
-                          model:
-                            m.fallbackModel ||
-                            "Qwen/Qwen3.6-35B-A3B",
+                          model: m.fallbackModel || FREE_FALLBACK_MODEL,
                         },
-                        `Generated via AI Horde (${m.fallbackModel || "Qwen/Qwen3.6-35B-A3B"}) fallback due to Pollinations 404 error.`,
+                        `Generated via the free fallback model (${m.fallbackModel || FREE_FALLBACK_MODEL}) due to Pollinations 404 error.`,
                       )
                     : m.fallbackSourceModel &&
-                      m.fallbackSourceModel !== "openai/gpt-6-luna"
+                      m.fallbackSourceModel !== FREE_FALLBACK_MODEL
                     ? t(
                         "apps.customModelFallbackNotice",
                         {
                           sourceModel: m.fallbackSourceModel,
-                          model:
-                            m.fallbackModel ||
-                            "Qwen/Qwen3.6-35B-A3B",
+                          model: m.fallbackModel || FREE_FALLBACK_MODEL,
                         },
-                        `Generated via AI Horde (${m.fallbackModel || "Qwen/Qwen3.6-35B-A3B"}) fallback because ${m.fallbackSourceModel} was unavailable.`,
+                        `Generated via the free fallback model (${m.fallbackModel || FREE_FALLBACK_MODEL}) because ${m.fallbackSourceModel} was unavailable.`,
                       )
                     : t(
                         "apps.defaultModelFallbackNotice",
                         {
-                          model:
-                            m.fallbackModel ||
-                            "Qwen/Qwen3.6-35B-A3B",
+                          model: m.fallbackModel || FREE_FALLBACK_MODEL,
                         },
-                        `Generated via AI Horde (${m.fallbackModel || "Qwen/Qwen3.6-35B-A3B"}) fallback due to main default model unavailability.`,
+                        `Generated via the free fallback model (${m.fallbackModel || FREE_FALLBACK_MODEL}) due to main default model unavailability.`,
                       )}
                 </span>
               </div>
@@ -1809,12 +1798,12 @@ export function ChatbotApp() {
       models.find((m) => m.category === "free" && m.provider !== "horde")
         ?.model_id ||
       models.find((m) => m.category === "free")?.model_id ||
-      "community/Saauf/mistral-large-4",
+      FREE_FALLBACK_MODEL,
     [models],
   );
 
   const requestedModel =
-    userSelectedModel || chatbotDefaultModel || "openai/gpt-6-luna";
+    userSelectedModel || chatbotDefaultModel || FREE_FALLBACK_MODEL;
   const selectedModel = useMemo(() => {
     const requested = models.find((m) => m.model_id === requestedModel);
     // Fall back to a free model whenever the requested model needs a key that
@@ -1871,20 +1860,6 @@ export function ChatbotApp() {
 
   const freeModels = useMemo(() => {
     return models.filter((m) => m.category === "free");
-  }, [models]);
-
-  const standardModels = useMemo(() => {
-    return models.filter(
-      (m) =>
-        !m.isCustom &&
-        !m.isPaid &&
-        m.category !== "paid" &&
-        m.category !== "free",
-    );
-  }, [models]);
-
-  const paidModels = useMemo(() => {
-    return models.filter((m) => !m.isCustom && (m.isPaid || m.category === "paid"));
   }, [models]);
 
   const customModels = useMemo(() => {
@@ -2136,44 +2111,37 @@ export function ChatbotApp() {
 
       if (title === "New Chat") {
         try {
-          const fetchTitleViaProxy = async (hordeModel: string) => {
-            return await fetch("/api/ai/proxy", {
-              method: "POST",
-              headers: {
-                "Content-Type": "application/json",
-                Authorization: `Bearer ${session?.access_token}`,
-              },
-              body: JSON.stringify({
-                provider: "horde",
-                model: hordeModel,
-                messages: [
-                  {
-                    role: "user",
-                    content: `Generate a short 3-5 word title for a chat that starts with this message: "${firstMsg}". Output ONLY the title, no quotes or prefix.`,
-                  },
-                ],
-                stream: false,
-                apiKey: "0000000000",
-                skipWebsiteKnowledge: true,
-              }),
-            });
-          };
-
-          let response = await fetchTitleViaProxy(HORDE_FALLBACK_FAST_MODEL);
-          if (!response.ok) {
-            response = await fetchTitleViaProxy(HORDE_FALLBACK_SMART_MODEL);
-          }
+          const response = await fetch("/api/ai/proxy", {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              Authorization: `Bearer ${session?.access_token}`,
+            },
+            body: JSON.stringify({
+              provider: "pollinations",
+              model: FREE_FALLBACK_MODEL,
+              category: "free",
+              messages: [
+                {
+                  role: "user",
+                  content: `Generate a short 3-5 word title for a chat that starts with this message: "${firstMsg}". Output ONLY the title, no quotes or prefix.`,
+                },
+              ],
+              stream: false,
+              skipWebsiteKnowledge: true,
+            }),
+          });
 
           if (response.ok && typeof response.json === "function") {
             const data = await response.json();
-            const hordeTitle =
+            const fallbackTitle =
               data.choices?.[0]?.message?.content?.trim() || "";
-            if (hordeTitle) {
-              title = hordeTitle.replace(/^["']|["']$/g, "");
+            if (fallbackTitle) {
+              title = fallbackTitle.replace(/^["']|["']$/g, "");
             }
           }
-        } catch (hordeErr) {
-          console.warn("Horde title fallback failed:", hordeErr);
+        } catch (fallbackErr) {
+          console.warn("Free-model title fallback failed:", fallbackErr);
         }
       }
 
@@ -2352,13 +2320,13 @@ export function ChatbotApp() {
       return fullContent;
     };
 
-    const runHordeFallback = async (
-      fallbackModelId: string,
+    const runFreeModelFallback = async (
       reason: "rate_limit" | "not_found" | "auth_required" = "rate_limit",
     ): Promise<string> => {
-      const effectiveSourceModel = model || "openai/gpt-6-luna";
+      const fallbackModelId = FREE_FALLBACK_MODEL;
+      const effectiveSourceModel = model || FREE_FALLBACK_MODEL;
       const isDefaultPollinationsModel =
-        !model || model === "openai/gpt-6-luna";
+        !model || model === FREE_FALLBACK_MODEL;
       const matchedModelObj =
         models.find(
           (m) =>
@@ -2391,7 +2359,7 @@ export function ChatbotApp() {
           t(
             "apps.pollinations401FallbackWarning",
             { model: fallbackModelId },
-            `Pollinations requires an API key (HTTP 401). Falling back to AI Horde backup (${fallbackModelId}). You can add a key from enter.pollinations.ai in Models settings.`,
+            `Pollinations requires an API key (HTTP 401). Falling back to the free model (${fallbackModelId}). You can add a key from enter.pollinations.ai in Models settings.`,
           ),
         );
       } else if (reason === "not_found") {
@@ -2399,7 +2367,7 @@ export function ChatbotApp() {
           t(
             "apps.pollinations404FallbackWarning",
             { model: fallbackModelId },
-            `Pollinations returned a 404 (Not Found) error. Falling back to AI Horde backup (${fallbackModelId}). Quality may be decreased.`,
+            `Pollinations returned a 404 (Not Found) error. Falling back to the free model (${fallbackModelId}). Quality may be decreased.`,
           ),
         );
       } else if (!isDefaultPollinationsModel) {
@@ -2407,7 +2375,7 @@ export function ChatbotApp() {
           t(
             "apps.customModelFallbackWarning",
             { sourceModel: sourceModelDisplay, model: fallbackModelId },
-            `The selected model (${sourceModelDisplay}) is currently unavailable. Falling back to AI Horde (${fallbackModelId}). Quality may be decreased.`,
+            `The selected model (${sourceModelDisplay}) is currently unavailable. Falling back to the free model (${fallbackModelId}). Quality may be decreased.`,
           ),
         );
       } else {
@@ -2415,7 +2383,7 @@ export function ChatbotApp() {
           t(
             "apps.defaultModelFallbackWarning",
             { model: fallbackModelId },
-            `The main default model (GPT-6 Luna) is currently unavailable (rate limited). Falling back to AI Horde (${fallbackModelId}). Quality may be decreased.`,
+            `The main default model is currently unavailable (rate limited). Falling back to the free model (${fallbackModelId}). Quality may be decreased.`,
           ),
         );
       }
@@ -2428,8 +2396,9 @@ export function ChatbotApp() {
         },
         signal,
         body: JSON.stringify({
-          provider: "horde",
+          provider: "pollinations",
           model: fallbackModelId,
+          category: "free",
           messages: sanitizedMsgs,
           stream: true,
           skipWebsiteKnowledge: true,
@@ -2439,10 +2408,13 @@ export function ChatbotApp() {
       const res = await fetch("/api/ai/proxy", fetchOptions);
       if (!res.ok) {
         const errorText = await parseAiProxyError(res);
-        console.warn(`[Chatbot] Horde fallback (${fallbackModelId}) failed:`, errorText);
+        console.warn(
+          `[Chatbot] Free-model fallback (${fallbackModelId}) failed:`,
+          errorText,
+        );
         throw new Error(errorText);
       }
-      return await streamResponseData(res, "horde");
+      return await streamResponseData(res, "pollinations");
     };
 
     if (provider === "pollinations") {
@@ -2467,7 +2439,7 @@ export function ChatbotApp() {
         }
       }
       if (
-        (!isDirectKey || model === "community/Saauf/mistral-large-4") &&
+        (!isDirectKey || model === FREE_FALLBACK_MODEL) &&
         session?.access_token
       ) {
         try {
@@ -2480,7 +2452,7 @@ export function ChatbotApp() {
             signal,
             body: JSON.stringify({
               provider: "pollinations",
-              model: model || "openai/gpt-6-luna",
+              model: model || FREE_FALLBACK_MODEL,
               messages: sanitizedMsgs,
               stream: true,
               skipWebsiteKnowledge: true,
@@ -2500,7 +2472,7 @@ export function ChatbotApp() {
               errMsg.includes("Daily token limit reached") ||
               errMsg.includes("Daily limit reached") ||
               lowerErr.includes("free_tier_limit_reached");
-            if (errStatus === 429 && model === "community/Saauf/mistral-large-4") {
+            if (errStatus === 429 && model === FREE_FALLBACK_MODEL) {
               throw Object.assign(
                 new Error(
                   t(
@@ -2534,17 +2506,7 @@ export function ChatbotApp() {
             const fallbackReason: "rate_limit" | "not_found" | "auth_required" =
               is401 ? "auth_required" : is404 ? "not_found" : "rate_limit";
 
-            try {
-              return await runHordeFallback(
-                HORDE_FALLBACK_FAST_MODEL,
-                fallbackReason,
-              );
-            } catch (fastErr: any) {
-              return await runHordeFallback(
-                HORDE_FALLBACK_SMART_MODEL,
-                fallbackReason,
-              );
-            }
+            return await runFreeModelFallback(fallbackReason);
           }
           const streamRes = await streamResponseData(res, "pollinations");
           if (
@@ -2565,27 +2527,17 @@ export function ChatbotApp() {
             throw err;
           }
           console.warn(
-            "Pollinations proxy stream failed, falling back to Horde:",
+            "Pollinations proxy stream failed, falling back to free model:",
             err,
           );
-          try {
-            return await runHordeFallback(
-              HORDE_FALLBACK_FAST_MODEL,
-              "rate_limit",
-            );
-          } catch (fastErr: any) {
-            return await runHordeFallback(
-              HORDE_FALLBACK_SMART_MODEL,
-              "rate_limit",
-            );
-          }
+          return await runFreeModelFallback("rate_limit");
         }
       }
 
       try {
         let directContent = "";
         await streamPollinationsClient({
-          model: model || "openai/gpt-6-luna",
+          model: model || FREE_FALLBACK_MODEL,
           messages: sanitizedMsgs,
           signal,
           apiKey: isDirectKey ? apiKey : undefined,
@@ -2620,7 +2572,7 @@ export function ChatbotApp() {
           err?.message?.includes("402");
         const is400 = err?.statusCode === 400;
 
-        if (model === "community/Saauf/mistral-large-4" && isRateLimit) {
+        if (model === FREE_FALLBACK_MODEL && isRateLimit) {
           throw new Error(
             t(
               "apps.chatbotModelBusy",
@@ -2636,21 +2588,7 @@ export function ChatbotApp() {
             : is404
             ? "not_found"
             : "rate_limit";
-          try {
-            return await runHordeFallback(
-              HORDE_FALLBACK_FAST_MODEL,
-              fallbackReason,
-            );
-          } catch (fastErr: any) {
-            console.warn(
-              "Horde Fast fallback failed, attempting Smart fallback:",
-              fastErr,
-            );
-            return await runHordeFallback(
-              HORDE_FALLBACK_SMART_MODEL,
-              fallbackReason,
-            );
-          }
+          return await runFreeModelFallback(fallbackReason);
         } else {
           throw err;
         }
@@ -3030,7 +2968,7 @@ export function ChatbotApp() {
 
       const finalResearchProvider = "pollinations";
       const finalResearchModel =
-        selectedModel || researchAgentDefaultModel || "openai/gpt-6-luna";
+        selectedModel || researchAgentDefaultModel || FREE_FALLBACK_MODEL;
       const finalApiKey = pollinationsApiKey || undefined;
 
       const agentRes = await fetch("/api/ai/agent-search", {
@@ -4912,178 +4850,6 @@ export function ChatbotApp() {
                                       {m.provider === "horde"
                                         ? ` • ${m.rate || "0 pts"}`
                                         : (usageInfo?.rateDisplay || m.rate ? ` • ${usageInfo?.rateDisplay || m.rate}` : "")}
-                                    </span>
-                                  </div>
-                                  {isCurrentSelected && (
-                                    <Check className="w-4 h-4 text-primary absolute right-3 top-1/2 -translate-y-1/2" />
-                                  )}
-                                </button>
-                              );
-                            })}
-                          </div>
-                        </>
-                      )}
-
-                      {standardModels.length > 0 && (
-                        <>
-                          <div className="px-3 pt-3 pb-1">
-                            <p className="text-[10px] uppercase tracking-wider text-slate-400 font-display font-medium">
-                              {t("account.standardModels", undefined, "Standard Models")}
-                            </p>
-                            <p
-                              className={cn(
-                                "text-[10px] mt-0.5 leading-snug",
-                                pollinationsLocked
-                                  ? "text-amber-400/90"
-                                  : "text-cyan-400/90",
-                              )}
-                            >
-                              {pollinationsLocked
-                                ? t(
-                                    "chatbot.modelsLockedNotice",
-                                    undefined,
-                                    "Connect Pollinations to use these models.",
-                                  )
-                                : t(
-                                    "account.questPollenNotice",
-                                    undefined,
-                                    "All models in this section use quest pollen, not paid pollen.",
-                                  )}
-                            </p>
-                          </div>
-                          <div className="px-2">
-                            {standardModels.map((m) => {
-                              const locked = isModelLocked(m);
-                              const isCurrentSelected =
-                                !locked &&
-                                selectedModel === m.model_id &&
-                                selectedCategory !== "free";
-                              return (
-                                <button
-                                  key={`standard-${m.model_id}`}
-                                  onClick={() => {
-                                    if (locked) {
-                                      handleLockedModelClick();
-                                      return;
-                                    }
-                                    setSelectedModel(m.model_id);
-                                    setSelectedCategory("standard");
-                                    setModelDropdownOpen(false);
-                                  }}
-                                  aria-disabled={locked}
-                                  title={
-                                    locked
-                                      ? t(
-                                          "chatbot.modelLockedNotice",
-                                          undefined,
-                                          "Connect Pollinations in Account settings to unlock this model.",
-                                        )
-                                      : undefined
-                                  }
-                                  className={cn(
-                                    "w-full text-left px-3 py-2 rounded-lg transition-colors group relative",
-                                    locked
-                                      ? "opacity-50 cursor-not-allowed"
-                                      : "hover:bg-white/5",
-                                    isCurrentSelected ? "bg-white/5" : "",
-                                  )}
-                                >
-                                  <div className="text-sm text-white font-medium flex items-center gap-1.5">
-                                    {m.name || m.model_id}
-                                    {locked && (
-                                      <Lock className="w-3 h-3 text-amber-400 shrink-0" />
-                                    )}
-                                  </div>
-                                  <div className="text-[11px] text-slate-400 truncate flex items-center justify-between w-full">
-                                    <span>
-                                      {m.model_id}
-                                      {m.rate ? ` • ${m.rate}` : ""}
-                                    </span>
-                                  </div>
-                                  {isCurrentSelected && (
-                                    <Check className="w-4 h-4 text-primary absolute right-3 top-1/2 -translate-y-1/2" />
-                                  )}
-                                </button>
-                              );
-                            })}
-                          </div>
-                        </>
-                      )}
-
-                      {paidModels.length > 0 && (
-                        <>
-                          <div className="px-3 pt-3 pb-1">
-                            <p className="text-[10px] uppercase tracking-wider text-slate-400 font-display font-medium">
-                              {t("account.paidModels", undefined, "Paid Models")}
-                            </p>
-                            <p
-                              className={cn(
-                                "text-[10px] mt-0.5 leading-snug",
-                                pollinationsLocked
-                                  ? "text-amber-400/90"
-                                  : "text-emerald-400/90",
-                              )}
-                            >
-                              {pollinationsLocked
-                                ? t(
-                                    "chatbot.modelsLockedNotice",
-                                    undefined,
-                                    "Connect Pollinations to use these models.",
-                                  )
-                                : t(
-                                    "account.paidPollenNotice",
-                                    undefined,
-                                    "All models in this section use paid pollen, not quest pollen.",
-                                  )}
-                            </p>
-                          </div>
-                          <div className="px-2">
-                            {paidModels.map((m) => {
-                              const locked = isModelLocked(m);
-                              const isCurrentSelected =
-                                !locked &&
-                                selectedModel === m.model_id &&
-                                selectedCategory === "paid";
-                              return (
-                                <button
-                                  key={`paid-${m.model_id}`}
-                                  onClick={() => {
-                                    if (locked) {
-                                      handleLockedModelClick();
-                                      return;
-                                    }
-                                    setSelectedModel(m.model_id);
-                                    setSelectedCategory("paid");
-                                    setModelDropdownOpen(false);
-                                  }}
-                                  aria-disabled={locked}
-                                  title={
-                                    locked
-                                      ? t(
-                                          "chatbot.modelLockedNotice",
-                                          undefined,
-                                          "Connect Pollinations in Account settings to unlock this model.",
-                                        )
-                                      : undefined
-                                  }
-                                  className={cn(
-                                    "w-full text-left px-3 py-2 rounded-lg transition-colors group relative",
-                                    locked
-                                      ? "opacity-50 cursor-not-allowed"
-                                      : "hover:bg-white/5",
-                                    isCurrentSelected ? "bg-white/5" : "",
-                                  )}
-                                >
-                                  <div className="text-sm text-white font-medium flex items-center gap-1.5">
-                                    {m.name || m.model_id}
-                                    {locked && (
-                                      <Lock className="w-3 h-3 text-amber-400 shrink-0" />
-                                    )}
-                                  </div>
-                                  <div className="text-[11px] text-slate-400 truncate flex items-center justify-between w-full">
-                                    <span>
-                                      {m.model_id}
-                                      {m.rate ? ` • ${m.rate}` : ""}
                                     </span>
                                   </div>
                                   {isCurrentSelected && (

@@ -385,22 +385,20 @@ describe("dataStore", () => {
     });
 
     // Check initial defaults
+    const freeFallback =
+      "community/YoannDev90/vercel-nemotron-3.5-lightning:free";
     const initialPrefs = queryTable({
       table: "user_preferences",
       userId: testUserId,
       single: true,
     });
-    expect(initialPrefs.chatbot_default_model).toBe("Fast");
-    expect(initialPrefs.chatbot_default_provider).toBe("horde");
-    expect(initialPrefs.research_agent_default_model).toBe(
-      "Qwen/Qwen3.6-35B-A3B",
-    );
-    expect(initialPrefs.research_agent_default_provider).toBe("horde");
-    expect(initialPrefs.research_summarizer_default_model).toBe(
-      "Qwen/Qwen3.6-35B-A3B",
-    );
+    expect(initialPrefs.chatbot_default_model).toBe(freeFallback);
+    expect(initialPrefs.chatbot_default_provider).toBe("pollinations");
+    expect(initialPrefs.research_agent_default_model).toBe(freeFallback);
+    expect(initialPrefs.research_agent_default_provider).toBe("pollinations");
+    expect(initialPrefs.research_summarizer_default_model).toBe(freeFallback);
     expect(initialPrefs.research_summarizer_default_provider).toBe(
-      "horde",
+      "pollinations",
     );
 
     // Test upsert_user_preferences RPC with p_ prefixes
@@ -443,8 +441,8 @@ describe("dataStore", () => {
     expect(rpcResult2.last_provider).toBe("openrouter");
     expect(rpcResult2.chatbot_default_model).toBe("deepseek/deepseek-r1");
     expect(rpcResult2.chatbot_default_provider).toBe("openrouter");
-    expect(rpcResult2.research_agent_default_model).toBe("Fast");
-    expect(rpcResult2.research_agent_default_provider).toBe("horde");
+    expect(rpcResult2.research_agent_default_model).toBe(freeFallback);
+    expect(rpcResult2.research_agent_default_provider).toBe("pollinations");
     // Verify untouched fields preserved
     expect(rpcResult2.research_summarizer_default_model).toBe("gemini-2.5-pro");
     expect(rpcResult2.research_summarizer_default_provider).toBe("google");
@@ -456,8 +454,28 @@ describe("dataStore", () => {
       single: true,
     });
     expect(persisted.chatbot_default_model).toBe("deepseek/deepseek-r1");
-    expect(persisted.research_agent_default_model).toBe("Fast");
+    expect(persisted.research_agent_default_model).toBe(freeFallback);
     expect(persisted.research_summarizer_default_model).toBe("gemini-2.5-pro");
+
+    // Legacy saved IDs and providers are migrated on write
+    const migrated = callRpc(
+      "upsert_user_preferences",
+      {
+        chatbot_default_model: "deepseek/deepseek-v4.1-flash",
+        chatbot_default_provider: "horde",
+        research_agent_default_model: "Qwen/Qwen3.6-35B-A3B",
+        research_summarizer_default_model: "community/Saauf/mistral-large-4",
+        last_model_id: "openai/gpt-oss-20b",
+        last_provider: "horde",
+      },
+      testUserId,
+    );
+    expect(migrated.chatbot_default_model).toBe("deepseek/deepseek-v4.1-flash-1214");
+    expect(migrated.chatbot_default_provider).toBe("pollinations");
+    expect(migrated.research_agent_default_model).toBe(freeFallback);
+    expect(migrated.research_summarizer_default_model).toBe(freeFallback);
+    expect(migrated.last_model_id).toBe("openai/gpt-6-luna");
+    expect(migrated.last_provider).toBe("pollinations");
   });
 
   it("should store category encryption flags on the account via user_preferences", () => {

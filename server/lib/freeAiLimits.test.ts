@@ -21,15 +21,22 @@ describe("freeAiLimits (Points Usage System)", () => {
   });
 
   it("should have correct model definitions and tier names", () => {
-    expect(FREE_MODELS["deepseek/deepseek-v4.1-flash"].tierName).toBe("Best");
-    expect(FREE_MODELS["openai/gpt-6-luna"].tierName).toBe("Standard");
-    expect(FREE_MODELS["openai/gpt-oss-20b"].tierName).toBe("Cheap");
-    expect(FREE_MODELS["community/Saauf/mistral-large-4"].tierName).toBe("Free");
-    expect(FREE_MODELS["community/Saauf/mistral-large-4"].name).toBe("Free");
-    expect(FREE_MODELS["community/Saauf/mistral-large-4"].provider).toBe("pollinations");
-    expect(FREE_MODELS["Qwen/Qwen3.6-35B-A3B"].tierName).toBe("Horde");
-    expect(FREE_MODELS["Qwen/Qwen3.6-35B-A3B"].name).toBe("Horde Model");
-    expect(FREE_MODELS["Qwen/Qwen3.6-35B-A3B"].provider).toBe("horde");
+    expect(FREE_MODELS["anthropic/claude-opus-5.6"].tierName).toBe("Frontier");
+    expect(FREE_MODELS["anthropic/claude-opus-5.6"].name).toBe("Frontier");
+    expect(FREE_MODELS["openai/gpt-6.3-astra"].tierName).toBe("Alt Frontier");
+    expect(FREE_MODELS["openai/gpt-6.3-astra"].name).toBe("Alt Frontier");
+    expect(FREE_MODELS["moonshotai/kimi-k3.1-pro"].tierName).toBe("Sub-Frontier");
+    expect(FREE_MODELS["moonshotai/kimi-k3.1-pro"].name).toBe("Sub-Frontier");
+    expect(FREE_MODELS["deepseek/deepseek-v4.1-flash-1214"].tierName).toBe("Best");
+    expect(FREE_MODELS["anthropic/claude-haiku-5.5"].tierName).toBe("Standard");
+    expect(FREE_MODELS["openai/gpt-6-luna"].tierName).toBe("Cheap");
+    expect(FREE_MODELS["community/YoannDev90/vercel-nemotron-3.5-lightning:free"].tierName).toBe("Free");
+    expect(FREE_MODELS["community/YoannDev90/vercel-nemotron-3.5-lightning:free"].name).toBe("Free");
+    expect(FREE_MODELS["community/YoannDev90/vercel-nemotron-3.5-lightning:free"].provider).toBe("pollinations");
+    expect(FREE_MODELS["Qwen/Qwen3.6-35B-A3B"]).toBeUndefined();
+    expect(FREE_MODELS["openai/gpt-oss-20b"]).toBeUndefined();
+    expect(FREE_MODELS["community/Saauf/mistral-large-4"]).toBeUndefined();
+    expect(Object.keys(FREE_MODELS)).toHaveLength(7);
   });
 
   it("should give full base limit (25 points = $0.25) to a single user on an IP", () => {
@@ -37,7 +44,7 @@ describe("freeAiLimits (Points Usage System)", () => {
     const userId = "user1";
     const now = Date.now();
 
-    const limit = getEffectiveDailyLimit("deepseek/deepseek-v4.1-flash", ip, userId, now);
+    const limit = getEffectiveDailyLimit("deepseek/deepseek-v4.1-flash-1214", ip, userId, now);
     expect(limit.baseLimit).toBe(DEFAULT_BASE_DAILY_POINTS);
     expect(limit.userCountOnIp).toBe(1);
     expect(limit.effectiveLimit).toBe(25);
@@ -53,7 +60,7 @@ describe("freeAiLimits (Points Usage System)", () => {
     recordUserIpAccess("userA", ip, now);
     expect(getDistinctUsersOnIpInLastWeek(ip, now)).toEqual(["userA"]);
 
-    let limitA = getEffectiveDailyLimit("deepseek/deepseek-v4.1-flash", ip, "userA", now);
+    let limitA = getEffectiveDailyLimit("deepseek/deepseek-v4.1-flash-1214", ip, "userA", now);
     expect(limitA.userCountOnIp).toBe(1);
     expect(limitA.effectiveLimit).toBe(25);
 
@@ -63,8 +70,8 @@ describe("freeAiLimits (Points Usage System)", () => {
     expect(getDistinctUsersOnIpInLastWeek(ip, day2)).toHaveLength(2);
 
     // Now both userA and userB get 25 / 2 = 12.5 points
-    limitA = getEffectiveDailyLimit("deepseek/deepseek-v4.1-flash", ip, "userA", day2);
-    const limitB = getEffectiveDailyLimit("deepseek/deepseek-v4.1-flash", ip, "userB", day2);
+    limitA = getEffectiveDailyLimit("deepseek/deepseek-v4.1-flash-1214", ip, "userA", day2);
+    const limitB = getEffectiveDailyLimit("deepseek/deepseek-v4.1-flash-1214", ip, "userB", day2);
 
     expect(limitA.userCountOnIp).toBe(2);
     expect(limitA.effectiveLimit).toBe(12.5);
@@ -76,7 +83,7 @@ describe("freeAiLimits (Points Usage System)", () => {
     recordUserIpAccess("userC", ip, day3);
 
     // 3 users: 25 / 3 = 8.3 points
-    const limit3Users = getEffectiveDailyLimit("deepseek/deepseek-v4.1-flash", ip, "userA", day3);
+    const limit3Users = getEffectiveDailyLimit("deepseek/deepseek-v4.1-flash-1214", ip, "userA", day3);
     expect(limit3Users.userCountOnIp).toBe(3);
     expect(limit3Users.effectiveLimit).toBe(8.3);
   });
@@ -93,7 +100,7 @@ describe("freeAiLimits (Points Usage System)", () => {
     const activeUsers = getDistinctUsersOnIpInLastWeek(ip, t0);
     expect(activeUsers).toEqual(["userCurrent"]);
 
-    const limit = getEffectiveDailyLimit("deepseek/deepseek-v4.1-flash", ip, "userCurrent", t0);
+    const limit = getEffectiveDailyLimit("deepseek/deepseek-v4.1-flash-1214", ip, "userCurrent", t0);
     expect(limit.userCountOnIp).toBe(1);
     expect(limit.effectiveLimit).toBe(25);
   });
@@ -141,12 +148,12 @@ describe("freeAiLimits (Points Usage System)", () => {
     const day2 = Date.parse("2026-10-22T00:01:00Z");
 
     // Exhaust points on day 1
-    recordFreeModelUsage(userId, "deepseek/deepseek-v4.1-flash", ip, 1_000_000, 1_000_000, day1);
-    expect(checkFreeModelAllowance(userId, "deepseek/deepseek-v4.1-flash", ip, 1, day1).allowed).toBe(false);
+    recordFreeModelUsage(userId, "deepseek/deepseek-v4.1-flash-1214", ip, 1_000_000, 1_000_000, day1);
+    expect(checkFreeModelAllowance(userId, "deepseek/deepseek-v4.1-flash-1214", ip, 1, day1).allowed).toBe(false);
 
     // On day 2 (next UTC day), quota should be completely reset to 25 points
     expect(getUserDailyPointsUsage(userId, "2026-10-22")).toBe(0);
-    const checkDay2 = checkFreeModelAllowance(userId, "deepseek/deepseek-v4.1-flash", ip, 500, day2);
+    const checkDay2 = checkFreeModelAllowance(userId, "deepseek/deepseek-v4.1-flash-1214", ip, 500, day2);
     expect(checkDay2.allowed).toBe(true);
     expect(checkDay2.remainingPoints).toBe(25);
   });
@@ -156,7 +163,7 @@ describe("freeAiLimits (Points Usage System)", () => {
     const userId = "userOverview";
     const now = Date.now();
 
-    recordFreeModelUsage(userId, "deepseek/deepseek-v4.1-flash", ip, 1000, 1000, now);
+    recordFreeModelUsage(userId, "deepseek/deepseek-v4.1-flash-1214", ip, 1000, 1000, now);
 
     const all = getAllFreeModelsUsage(userId, ip, now);
     expect(all.userId).toBe(userId);
@@ -166,9 +173,14 @@ describe("freeAiLimits (Points Usage System)", () => {
     expect(all.effectiveLimitPoints).toBe(25);
     expect(all.usedPoints).toBeGreaterThan(0);
     expect(all.remainingPoints).toBeLessThan(25);
-    expect(all.models["deepseek/deepseek-v4.1-flash"].rateDisplay).toBeDefined();
+    expect(all.models["deepseek/deepseek-v4.1-flash-1214"].rateDisplay).toBeDefined();
+    expect(all.models["anthropic/claude-haiku-5.5"].rateDisplay).toBeDefined();
     expect(all.models["openai/gpt-6-luna"].rateDisplay).toBeDefined();
-    expect(all.models["openai/gpt-oss-20b"].rateDisplay).toBeDefined();
+    expect(all.models["anthropic/claude-opus-5.6"].rateDisplay).toBeDefined();
+    expect(all.models["openai/gpt-6.3-astra"].rateDisplay).toBeDefined();
+    expect(all.models["moonshotai/kimi-k3.1-pro"].rateDisplay).toBeDefined();
+    expect(all.models["community/YoannDev90/vercel-nemotron-3.5-lightning:free"].rateDisplay).toBe("0 pts");
+    expect(all.models["Qwen/Qwen3.6-35B-A3B"]).toBeUndefined();
   });
 
   it("should stream tokens through createFreeAiTrackingStream and invoke callback with usage", async () => {
@@ -248,33 +260,27 @@ describe("freeAiLimits (Points Usage System)", () => {
     expect(recordedOut).toBe(2);
   });
 
-  it("Horde Model (Qwen/Qwen3.6-35B-A3B) does not use any usage points and is allowed even when limit is reached", () => {
+  it("Free model (vercel-nemotron) uses 0 points and is allowed even when limit is reached", () => {
     const ip = "198.51.100.99";
     const userId = "user-backup-test";
     const now = Date.now();
 
     // 1. Max out daily points limit using a Pollinations model (25 points)
-    recordFreeModelUsage(userId, "deepseek/deepseek-v4.1-flash", ip, 500_000, 500_000, now);
+    recordFreeModelUsage(userId, "deepseek/deepseek-v4.1-flash-1214", ip, 500_000, 500_000, now);
     const lunaAllowance = checkFreeModelAllowance(userId, "openai/gpt-6-luna", ip, 100, now);
     expect(lunaAllowance.allowed).toBe(false);
 
-    // 2. Horde Model should still be allowed because it does not use usage points
-    const hordeAllowance = checkFreeModelAllowance(userId, "Qwen/Qwen3.6-35B-A3B", ip, 100, now);
-    expect(hordeAllowance.allowed).toBe(true);
-
-    // 3. Recording usage on Horde Model should add 0 points
-    const recordResult = recordFreeModelUsage(userId, "Qwen/Qwen3.6-35B-A3B", ip, 1000, 1000, now);
+    const freeId = "community/YoannDev90/vercel-nemotron-3.5-lightning:free";
+    // 2. Free model has 0 cost pricing and adds 0 points
+    const recordResult = recordFreeModelUsage(userId, freeId, ip, 1000, 1000, now);
     expect(recordResult.addedPoints).toBe(0);
 
-    // 4. Usage overview should list Horde Model with 0 pts rate
+    // 3. Usage overview should list the Free model with 0 pts rate and no Horde entry
     const allUsage = getAllFreeModelsUsage(userId, ip, now);
-    expect(allUsage.models["Qwen/Qwen3.6-35B-A3B"]).toBeDefined();
-    expect(allUsage.models["Qwen/Qwen3.6-35B-A3B"].name).toBe("Horde Model");
-    expect(allUsage.models["Qwen/Qwen3.6-35B-A3B"].rateDisplay).toBe("0 pts");
-    expect(allUsage.models["Qwen/Qwen3.6-35B-A3B"].provider).toBe("horde");
-    expect(allUsage.models["community/Saauf/mistral-large-4"]).toBeDefined();
-    expect(allUsage.models["community/Saauf/mistral-large-4"].name).toBe("Free");
-    expect(allUsage.models["community/Saauf/mistral-large-4"].rateDisplay).toBe("0 pts");
-    expect(allUsage.models["community/Saauf/mistral-large-4"].provider).toBe("pollinations");
+    expect(allUsage.models[freeId]).toBeDefined();
+    expect(allUsage.models[freeId].name).toBe("Free");
+    expect(allUsage.models[freeId].rateDisplay).toBe("0 pts");
+    expect(allUsage.models[freeId].provider).toBe("pollinations");
+    expect(allUsage.models["Qwen/Qwen3.6-35B-A3B"]).toBeUndefined();
   });
 });

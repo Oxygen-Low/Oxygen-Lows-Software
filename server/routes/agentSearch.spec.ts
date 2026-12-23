@@ -68,7 +68,9 @@ describe("Agent Search Route", () => {
   });
 
   test("Exports HORDE_FAST_MODEL constant", () => {
-    expect(HORDE_FAST_MODEL).toBe("Qwen/Qwen3.6-35B-A3B");
+    expect(HORDE_FAST_MODEL).toBe(
+      "community/YoannDev90/vercel-nemotron-3.5-lightning:free",
+    );
     expect(HORDE_URL).toBe("https://oai.stablehorde.net/v1/chat/completions");
   });
 
@@ -143,7 +145,7 @@ describe("Agent Search Route", () => {
       .spyOn(globalThis, "fetch")
       .mockImplementation(async (url, init) => {
         const urlStr = String(url);
-        if (isHostnameForUrl(urlStr, "stablehorde.net")) {
+        if (isHostnameForUrl(urlStr, "stablehorde.net") || isHostnameForUrl(urlStr, "pollinations.ai")) {
           const reqBody = JSON.parse((init?.body as string) || "{}");
           capturedHordeModel = reqBody.model;
           return new Response(
@@ -194,7 +196,7 @@ describe("Agent Search Route", () => {
       .spyOn(globalThis, "fetch")
       .mockImplementation(async (url, init) => {
         const urlStr = String(url);
-        if (isHostnameForUrl(urlStr, "stablehorde.net")) {
+        if (isHostnameForUrl(urlStr, "stablehorde.net") || isHostnameForUrl(urlStr, "pollinations.ai")) {
           const reqBody = JSON.parse((init?.body as string) || "{}");
           capturedHordeModel = reqBody.model;
           return new Response(
@@ -234,7 +236,7 @@ describe("Agent Search Route", () => {
       .spyOn(globalThis, "fetch")
       .mockImplementation(async (url, init) => {
         const urlStr = String(url);
-        if (isHostnameForUrl(urlStr, "stablehorde.net")) {
+        if (isHostnameForUrl(urlStr, "stablehorde.net") || isHostnameForUrl(urlStr, "pollinations.ai")) {
           const reqBody = JSON.parse((init?.body as string) || "{}");
           capturedHordeModel = reqBody.model;
           return new Response(
@@ -275,7 +277,7 @@ describe("Agent Search Route", () => {
       .spyOn(globalThis, "fetch")
       .mockImplementation(async (url, init) => {
         const urlStr = String(url);
-        if (isHostnameForUrl(urlStr, "stablehorde.net")) {
+        if (isHostnameForUrl(urlStr, "stablehorde.net") || isHostnameForUrl(urlStr, "pollinations.ai")) {
           callCount++;
           const reqBody = JSON.parse((init?.body as string) || "{}");
           if (callCount > 1) {
@@ -326,7 +328,7 @@ describe("Agent Search Route", () => {
     let callCount = 0;
     vi.spyOn(globalThis, "fetch").mockImplementation(async (url, init) => {
       const urlStr = String(url);
-      if (isHostnameForUrl(urlStr, "stablehorde.net")) {
+      if (isHostnameForUrl(urlStr, "stablehorde.net") || isHostnameForUrl(urlStr, "pollinations.ai")) {
         callCount++;
         if (callCount > 1) {
           summarizerCalled = true;
@@ -375,7 +377,7 @@ describe("Agent Search Route", () => {
     let capturedHordeModel = "";
     vi.spyOn(globalThis, "fetch").mockImplementation(async (url, init) => {
       const urlStr = String(url);
-      if (isHostnameForUrl(urlStr, "stablehorde.net")) {
+      if (isHostnameForUrl(urlStr, "stablehorde.net") || isHostnameForUrl(urlStr, "pollinations.ai")) {
         const reqBody = JSON.parse((init?.body as string) || "{}");
         capturedHordeModel = reqBody.model;
         return new Response(
@@ -416,7 +418,7 @@ describe("Agent Search Route", () => {
     let capturedHordeModel = "";
     vi.spyOn(globalThis, "fetch").mockImplementation(async (url, init) => {
       const urlStr = String(url);
-      if (isHostnameForUrl(urlStr, "stablehorde.net")) {
+      if (isHostnameForUrl(urlStr, "stablehorde.net") || isHostnameForUrl(urlStr, "pollinations.ai")) {
         const reqBody = JSON.parse((init?.body as string) || "{}");
         capturedHordeModel = reqBody.model;
         return new Response(
@@ -478,7 +480,7 @@ describe("Agent Search Route", () => {
   test("Streams generic status messages rather than hardcoding 'fast'", async () => {
     vi.spyOn(globalThis, "fetch").mockImplementation(async (url) => {
       const urlStr = String(url);
-      if (isHostnameForUrl(urlStr, "stablehorde.net")) {
+      if (isHostnameForUrl(urlStr, "stablehorde.net") || isHostnameForUrl(urlStr, "pollinations.ai")) {
         return new Response(
           JSON.stringify({
             choices: [{ message: { content: '{"action": "done"}' } }],
@@ -523,7 +525,7 @@ describe("Agent Search Route", () => {
           headers: { "Content-Type": "text/html" },
         });
       }
-      if (isHostnameForUrl(urlStr, "stablehorde.net")) {
+      if (isHostnameForUrl(urlStr, "stablehorde.net") || isHostnameForUrl(urlStr, "pollinations.ai")) {
         hordeCallCount++;
         const reqBody = init?.body ? JSON.parse(init.body) : {};
         if (reqBody.tools) {

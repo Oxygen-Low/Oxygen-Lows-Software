@@ -145,6 +145,69 @@ describe("Account Component", () => {
           json: () => Promise.resolve({}),
         });
       }
+      if (String(url).includes("/api/ai/free-usage")) {
+        return Promise.resolve({
+          ok: true,
+          json: () =>
+            Promise.resolve({
+              userId: "u",
+              ip: "127.0.0.1",
+              date: "2026-12-23",
+              userCountOnIp: 1,
+              models: {
+                "anthropic/claude-opus-5.6": {
+                  id: "anthropic/claude-opus-5.6",
+                  name: "Frontier",
+                  tierName: "Frontier",
+                  provider: "pollinations",
+                  rateDisplay: "~0.93 pts / 1k",
+                },
+                "openai/gpt-6.3-astra": {
+                  id: "openai/gpt-6.3-astra",
+                  name: "Alt Frontier",
+                  tierName: "Alt Frontier",
+                  provider: "pollinations",
+                  rateDisplay: "~1.4 pts / 1k",
+                },
+                "moonshotai/kimi-k3.1-pro": {
+                  id: "moonshotai/kimi-k3.1-pro",
+                  name: "Sub-Frontier",
+                  tierName: "Sub-Frontier",
+                  provider: "pollinations",
+                  rateDisplay: "~0.40 pts / 1k",
+                },
+                "deepseek/deepseek-v4.1-flash-1214": {
+                  id: "deepseek/deepseek-v4.1-flash-1214",
+                  name: "Best",
+                  tierName: "Best",
+                  provider: "pollinations",
+                  rateDisplay: "~0.04 pts / 1k",
+                },
+                "anthropic/claude-haiku-5.5": {
+                  id: "anthropic/claude-haiku-5.5",
+                  name: "Standard",
+                  tierName: "Standard",
+                  provider: "pollinations",
+                  rateDisplay: "~0.018 pts / 1k",
+                },
+                "openai/gpt-6-luna": {
+                  id: "openai/gpt-6-luna",
+                  name: "Cheap",
+                  tierName: "Cheap",
+                  provider: "pollinations",
+                  rateDisplay: "~0.03 pts / 1k",
+                },
+                "community/YoannDev90/vercel-nemotron-3.5-lightning:free": {
+                  id: "community/YoannDev90/vercel-nemotron-3.5-lightning:free",
+                  name: "Free",
+                  tierName: "Free",
+                  provider: "pollinations",
+                  rateDisplay: "0 pts",
+                },
+              },
+            }),
+        });
+      }
       return Promise.resolve({
         ok: true,
         json: () => Promise.resolve([]),
@@ -354,33 +417,26 @@ describe("Account Component", () => {
         "No Pollinations account needed. Daily 25 points usage limit applies per user and splits between accounts sharing an IP.",
       ),
     ).toBeDefined();
-    expect(screen.getByText("deepseek/deepseek-v4.1-flash")).toBeDefined();
-    expect(screen.getByText("openai/gpt-oss-20b")).toBeDefined();
+    await screen.findByText("anthropic/claude-opus-5.6");
+    expect(screen.getByText("openai/gpt-6.3-astra")).toBeDefined();
+    expect(screen.getByText("moonshotai/kimi-k3.1-pro")).toBeDefined();
+    expect(screen.getByText("deepseek/deepseek-v4.1-flash-1214")).toBeDefined();
+    expect(screen.getByText("anthropic/claude-haiku-5.5")).toBeDefined();
+    expect(screen.getByText("openai/gpt-6-luna")).toBeDefined();
+    expect(
+      screen.getByText("community/YoannDev90/vercel-nemotron-3.5-lightning:free"),
+    ).toBeDefined();
+    expect(screen.getByText("Frontier")).toBeDefined();
+    expect(screen.getByText("Alt Frontier")).toBeDefined();
+    expect(screen.getByText("Sub-Frontier")).toBeDefined();
+    expect(screen.getByText("~0.40 pts / 1k")).toBeDefined();
     expect(screen.getByText("~0.04 pts / 1k")).toBeDefined();
     expect(screen.getByText("~0.03 pts / 1k")).toBeDefined();
-    expect(screen.getByText("~0.01 pts / 1k")).toBeDefined();
-    expect(screen.getByText("Standard Models")).toBeDefined();
-    expect(
-      screen.getByText(
-        "All models in this section use quest pollen, not paid pollen.",
-      ),
-    ).toBeDefined();
-    expect(screen.getByText("Paid Models")).toBeDefined();
-    expect(
-      screen.getByText(
-        "All models in this section use paid pollen, not quest pollen.",
-      ),
-    ).toBeDefined();
-    expect(screen.getByText("xiaomi/mimo-v2.5")).toBeDefined();
-    expect(screen.getByText("anthropic/claude-haiku-5.5")).toBeDefined();
-    expect(screen.getByText("google/gemini-3.8-flash")).toBeDefined();
-    expect(screen.getByText("google/gemini-4-argon")).toBeDefined();
-    expect(screen.getByText("anthropic/claude-fable-5.1")).toBeDefined();
-    expect(screen.getByText("58.8K/$1")).toBeDefined();
-    expect(screen.getByText("1.7K/$1")).toBeDefined();
-    expect(screen.getByText("300/$1")).toBeDefined();
-    expect(screen.getByText("45/$1")).toBeDefined();
-    expect(screen.getByText("7/$1")).toBeDefined();
+    expect(screen.queryByText("Standard Models")).toBeNull();
+    expect(screen.queryByText("Paid Models")).toBeNull();
+    expect(screen.queryByText("openai/gpt-oss-20b")).toBeNull();
+    expect(screen.queryByText("Qwen/Qwen3.6-35B-A3B")).toBeNull();
+    expect(screen.queryByText("xiaomi/mimo-v2.5")).toBeNull();
   });
 
   it("opens Add Model dialog when clicking Add Model button", async () => {

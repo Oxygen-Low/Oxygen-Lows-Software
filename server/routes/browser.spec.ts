@@ -588,7 +588,9 @@ Disallow: /fallback-blocked`;
       expect(body.sources).toHaveLength(1);
       expect(body.sources[0].domain).toBe("example.com");
       expect(body.sources.length).toBeLessThanOrEqual(3);
-      expect(pollinationsBody?.model).toBe("community/Saauf/mistral-large-4");
+      expect(pollinationsBody?.model).toBe(
+        "community/YoannDev90/vercel-nemotron-3.5-lightning:free"
+      );
       expect(pollinationsBody?.messages?.[1]?.content).toContain(
         "general knowledge question"
       );
@@ -597,12 +599,12 @@ Disallow: /fallback-blocked`;
     }
   });
 
-  it("falls back to AI Horde when the Pollinations community model fails", async () => {
+  it("falls back to Pollinations classic when the Pollinations free model fails", async () => {
     _resetBrowserOverviewCacheForTesting();
     saveIndex([]);
 
-    let hordeCalled = false;
-    let hordeBody: any = null;
+    let classicCalled = false;
+    let classicBody: any = null;
     const fetchSpy = vi
       .spyOn(globalThis, "fetch")
       .mockImplementation(async (input: any, init?: any) => {
@@ -625,21 +627,24 @@ Disallow: /fallback-blocked`;
             { status: 429 }
           );
         }
-        if (url.includes("stablehorde.net")) {
-          hordeCalled = true;
-          hordeBody = JSON.parse(init?.body || "{}");
+        if (url.includes("text.pollinations.ai")) {
+          classicCalled = true;
+          classicBody = JSON.parse(init?.body || "{}");
           return new Response(
             JSON.stringify({
               choices: [
                 {
                   message: {
-                    content: "Horde overview: tables are often wooden.",
+                    content: "Classic overview: tables are often wooden.",
                   },
                 },
               ],
             }),
             { status: 200, headers: { "Content-Type": "application/json" } }
           );
+        }
+        if (url.includes("stablehorde.net")) {
+          throw new Error("Horde fallback must not be called");
         }
         return new Response(JSON.stringify({ error: "unexpected" }), {
           status: 500,
@@ -648,14 +653,13 @@ Disallow: /fallback-blocked`;
 
     try {
       const res = await browserRouter.fetch(
-        new Request("http://localhost/overview?q=fallback-horde-test")
+        new Request("http://localhost/overview?q=fallback-free-test")
       );
       expect(res.status).toBe(200);
       const body = await res.json();
-      expect(body.overview).toContain("Horde overview");
-      expect(hordeCalled).toBe(true);
-      expect(hordeBody?.model).toBe("Qwen/Qwen3.6-35B-A3B");
-      expect(hordeBody?.reasoning_effort).toBe("low");
+      expect(body.overview).toContain("Classic overview");
+      expect(classicCalled).toBe(true);
+      expect(classicBody?.model).toBe("openai-fast");
     } finally {
       fetchSpy.mockRestore();
     }
@@ -709,7 +713,7 @@ Disallow: /fallback-blocked`;
     }
   });
 
-  it("falls back to the Pollinations classic model when Horde returns empty content", async () => {
+  it("falls back to the Pollinations classic model when the free model fails", async () => {
     _resetBrowserOverviewCacheForTesting();
     saveIndex([]);
 

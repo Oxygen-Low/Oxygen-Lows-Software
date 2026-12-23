@@ -608,7 +608,7 @@ describe("Challenger 2 Empirical Stress & Edge Case Test Suite", () => {
       vi.spyOn(globalThis, "fetch").mockImplementation(async (url, init) => {
         const urlStr = String(url);
         const reqBody = JSON.parse((init?.body as string) || "{}");
-        if (isHostnameForUrl(urlStr, "stablehorde.net")) {
+        if (isHostnameForUrl(urlStr, "stablehorde.net") || isHostnameForUrl(urlStr, "pollinations.ai")) {
           modelsCalled.push(reqBody.model);
           return new Response(
             JSON.stringify({
@@ -742,7 +742,7 @@ describe("Challenger 2 Empirical Stress & Edge Case Test Suite", () => {
       delete process.env.CLOUDFLARE_TOKEN;
 
       vi.spyOn(globalThis, "fetch").mockImplementation(async (url) => {
-        if (isHostnameForUrl(String(url), "stablehorde.net")) {
+        if (isHostnameForUrl(String(url), "stablehorde.net") || isHostnameForUrl(String(url), "pollinations.ai")) {
           return new Response(
             JSON.stringify({
               choices: [{ message: { content: '{"action": "done"}' } }],

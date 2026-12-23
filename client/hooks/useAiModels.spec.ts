@@ -63,6 +63,70 @@ describe("useAiModels Hook (Pollinations Exclusive)", () => {
             }),
         });
       }
+      if (typeof url === "string" && url.includes("/api/ai/free-usage")) {
+        return Promise.resolve({
+          ok: true,
+          status: 200,
+          json: () =>
+            Promise.resolve({
+              userId: "test-user-id",
+              ip: "127.0.0.1",
+              date: "2026-12-23",
+              userCountOnIp: 1,
+              models: {
+                "anthropic/claude-opus-5.6": {
+                  id: "anthropic/claude-opus-5.6",
+                  name: "Frontier",
+                  tierName: "Frontier",
+                  provider: "pollinations",
+                  rateDisplay: "~0.93 pts / 1k",
+                },
+                "openai/gpt-6.3-astra": {
+                  id: "openai/gpt-6.3-astra",
+                  name: "Alt Frontier",
+                  tierName: "Alt Frontier",
+                  provider: "pollinations",
+                  rateDisplay: "~1.4 pts / 1k",
+                },
+                "moonshotai/kimi-k3.1-pro": {
+                  id: "moonshotai/kimi-k3.1-pro",
+                  name: "Sub-Frontier",
+                  tierName: "Sub-Frontier",
+                  provider: "pollinations",
+                  rateDisplay: "~0.40 pts / 1k",
+                },
+                "deepseek/deepseek-v4.1-flash-1214": {
+                  id: "deepseek/deepseek-v4.1-flash-1214",
+                  name: "Best",
+                  tierName: "Best",
+                  provider: "pollinations",
+                  rateDisplay: "~0.04 pts / 1k",
+                },
+                "anthropic/claude-haiku-5.5": {
+                  id: "anthropic/claude-haiku-5.5",
+                  name: "Standard",
+                  tierName: "Standard",
+                  provider: "pollinations",
+                  rateDisplay: "~0.018 pts / 1k",
+                },
+                "openai/gpt-6-luna": {
+                  id: "openai/gpt-6-luna",
+                  name: "Cheap",
+                  tierName: "Cheap",
+                  provider: "pollinations",
+                  rateDisplay: "~0.03 pts / 1k",
+                },
+                "community/YoannDev90/vercel-nemotron-3.5-lightning:free": {
+                  id: "community/YoannDev90/vercel-nemotron-3.5-lightning:free",
+                  name: "Free",
+                  tierName: "Free",
+                  provider: "pollinations",
+                  rateDisplay: "0 pts",
+                },
+              },
+            }),
+        });
+      }
       return Promise.resolve({
         ok: true,
         status: 200,
@@ -78,26 +142,50 @@ describe("useAiModels Hook (Pollinations Exclusive)", () => {
     global.fetch = originalFetch;
   });
 
-  it("loads only Pollinations in supported providers and contains built-in models", async () => {
+  it("loads only Pollinations in supported providers and derives free models from the server", async () => {
     const { result } = renderHook(() => useAiModels());
 
     expect(SUPPORTED_PROVIDERS.length).toBe(1);
     expect(SUPPORTED_PROVIDERS[0].id).toBe("pollinations");
+    expect(BUILTIN_MODELS.length).toBe(0);
 
-    expect(result.current.models.length).toBeGreaterThan(0);
+    await waitFor(() => {
+      expect(result.current.freeModels.length).toBe(7);
+    });
     expect(
-      result.current.models.some((m) => m.provider === "horde" && m.model_id === "Qwen/Qwen3.6-35B-A3B"),
+      result.current.freeModels.some((m) => m.model_id === "anthropic/claude-opus-5.6" && m.name === "Frontier"),
     ).toBe(true);
-    expect(result.current.freeModels.length).toBe(5);
-    expect(result.current.freeModels.some((m) => m.model_id === "deepseek/deepseek-v4.1-flash")).toBe(true);
-    expect(result.current.freeModels.some((m) => m.model_id === "openai/gpt-6-luna")).toBe(true);
-    expect(result.current.freeModels.some((m) => m.model_id === "openai/gpt-oss-20b")).toBe(true);
-    expect(result.current.freeModels.some((m) => m.model_id === "community/Saauf/mistral-large-4" && m.name === "Free" && m.provider === "pollinations")).toBe(true);
-    expect(result.current.freeModels.some((m) => m.model_id === "Qwen/Qwen3.6-35B-A3B" && m.name === "Horde Model" && m.provider === "horde")).toBe(true);
-    expect(result.current.standardModels.length).toBe(5);
-    expect(result.current.paidModels.length).toBe(5);
-    expect(result.current.paidModels.some((m) => m.model_id === "xiaomi/mimo-v2.5")).toBe(true);
-    expect(result.current.paidModels.some((m) => m.model_id === "anthropic/claude-fable-5.1")).toBe(true);
+    expect(
+      result.current.freeModels.some((m) => m.model_id === "openai/gpt-6.3-astra" && m.name === "Alt Frontier"),
+    ).toBe(true);
+    expect(
+      result.current.freeModels.some((m) => m.model_id === "moonshotai/kimi-k3.1-pro" && m.name === "Sub-Frontier"),
+    ).toBe(true);
+    expect(
+      result.current.freeModels.some((m) => m.model_id === "deepseek/deepseek-v4.1-flash-1214" && m.name === "Best"),
+    ).toBe(true);
+    expect(
+      result.current.freeModels.some((m) => m.model_id === "anthropic/claude-haiku-5.5" && m.name === "Standard"),
+    ).toBe(true);
+    expect(
+      result.current.freeModels.some((m) => m.model_id === "openai/gpt-6-luna" && m.name === "Cheap"),
+    ).toBe(true);
+    expect(
+      result.current.freeModels.some(
+        (m) =>
+          m.model_id === "community/YoannDev90/vercel-nemotron-3.5-lightning:free" &&
+          m.name === "Free" &&
+          m.provider === "pollinations",
+      ),
+    ).toBe(true);
+    expect(
+      result.current.models.some((m) => m.provider === "horde"),
+    ).toBe(false);
+    expect(
+      result.current.freeModels.some((m) => m.model_id === "Qwen/Qwen3.6-35B-A3B"),
+    ).toBe(false);
+    expect((result.current as any).standardModels).toBeUndefined();
+    expect((result.current as any).paidModels).toBeUndefined();
   });
 
   it("manages Pollinations API key server-side and queries Pollen balance", async () => {

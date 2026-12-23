@@ -3,42 +3,30 @@ import { formatModelLabel } from "./aiUtils";
 
 describe("formatModelLabel", () => {
   it("should handle pollinations provider", () => {
-    expect(formatModelLabel("pollinations", "deepseek/deepseek-v4.1-flash")).toBe(
-      "Best",
+    expect(formatModelLabel("pollinations", "anthropic/claude-opus-5.6")).toBe(
+      "Frontier",
     );
-    expect(formatModelLabel("pollinations", "openai/gpt-oss-20b")).toBe(
-      "Cheap",
+    expect(formatModelLabel("pollinations", "openai/gpt-6.3-astra")).toBe(
+      "Alt Frontier",
     );
-    expect(formatModelLabel("pollinations", "amazon/nova-micro-v1")).toBe(
-      "Cheap",
+    expect(formatModelLabel("pollinations", "moonshotai/kimi-k3.1-pro")).toBe(
+      "Sub-Frontier",
+    );
+    expect(
+      formatModelLabel("pollinations", "deepseek/deepseek-v4.1-flash-1214"),
+    ).toBe("Best");
+    expect(formatModelLabel("pollinations", "anthropic/claude-haiku-5.5")).toBe(
+      "Standard",
     );
     expect(formatModelLabel("pollinations", "openai/gpt-6-luna")).toBe(
-      "Fast",
-    );
-    expect(formatModelLabel("pollinations", "openai/gpt-5.6-terra")).toBe(
-      "Balanced",
-    );
-    expect(formatModelLabel("pollinations", "openai/gpt-6.1-sol")).toBe(
-      "Smart",
-    );
-    expect(formatModelLabel("pollinations", "openai/gpt-6-astra")).toBe(
-      "Smartest",
-    );
-    expect(formatModelLabel("pollinations", "xiaomi/mimo-v2.5")).toBe(
       "Cheap",
     );
-    expect(formatModelLabel("pollinations", "anthropic/claude-haiku-5.5")).toBe(
-      "Fast",
-    );
-    expect(formatModelLabel("pollinations", "google/gemini-3.8-flash")).toBe(
-      "Balanced",
-    );
-    expect(formatModelLabel("pollinations", "google/gemini-4-argon")).toBe(
-      "Smart",
-    );
-    expect(formatModelLabel("pollinations", "anthropic/claude-fable-5.1")).toBe(
-      "Smartest",
-    );
+    expect(
+      formatModelLabel(
+        "pollinations",
+        "community/YoannDev90/vercel-nemotron-3.5-lightning:free",
+      ),
+    ).toBe("Free");
     expect(formatModelLabel("pollinations", "unknown-model")).toBe(
       "unknown-model",
     );
@@ -53,12 +41,6 @@ describe("formatModelLabel", () => {
     );
     expect(formatModelLabel("horde", "Writing")).toBe(
       "Writing - aphrodite/TheDrummer/Behemoth-X-123B-v2.1",
-    );
-    expect(formatModelLabel("horde", "Qwen/Qwen3.6-35B-A3B")).toBe(
-      "Horde Model - Qwen/Qwen3.6-35B-A3B",
-    );
-    expect(formatModelLabel("horde", "Horde Model")).toBe(
-      "Horde Model - Qwen/Qwen3.6-35B-A3B",
     );
     expect(formatModelLabel("horde", "UnknownModel")).toBe(
       "AI Horde - UnknownModel",

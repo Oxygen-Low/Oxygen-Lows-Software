@@ -11,6 +11,10 @@ import { db, getAuthenticatedClient } from "@/lib/db";
 import { storage } from "@/lib/storage";
 import { useAuth } from "@/hooks/useAuth";
 import { normalizeRelativePath } from "@shared/pathUtils";
+import {
+  migrateModelId,
+  migrateProvider,
+} from "@shared/modelMigration";
 import { runWhenIdle } from "@/lib/idle";
 
 // Allow custom string which can be "custom:<primaryHex>-<backgroundHex>"
@@ -135,14 +139,16 @@ export const ThemeProvider = ({ children }: ThemeProviderProps) => {
   const [useGradient, setUseGradientState] = useState<boolean>(true);
   const [lastModelId, setLastModelId] = useState<string | null>(() => {
     try {
-      return localStorage.getItem("last_model_id") || null;
+      const stored = localStorage.getItem("last_model_id") || null;
+      return stored ? (migrateModelId(stored) as string) : null;
     } catch {
       return null;
     }
   });
   const [lastProvider, setLastProvider] = useState<string | null>(() => {
     try {
-      return localStorage.getItem("last_provider") || null;
+      const stored = localStorage.getItem("last_provider") || null;
+      return stored ? (migrateProvider(stored) as string) : null;
     } catch {
       return null;
     }
@@ -151,11 +157,11 @@ export const ThemeProvider = ({ children }: ThemeProviderProps) => {
     string | null
   >(() => {
     try {
-      return (
+      const stored =
         localStorage.getItem("chatbot_default_model") ||
         localStorage.getItem("last_model_id") ||
-        null
-      );
+        null;
+      return stored ? (migrateModelId(stored) as string) : null;
     } catch {
       return null;
     }
@@ -164,11 +170,11 @@ export const ThemeProvider = ({ children }: ThemeProviderProps) => {
     string | null
   >(() => {
     try {
-      return (
+      const stored =
         localStorage.getItem("chatbot_default_provider") ||
         localStorage.getItem("last_provider") ||
-        null
-      );
+        null;
+      return stored ? (migrateProvider(stored) as string) : null;
     } catch {
       return null;
     }
@@ -176,7 +182,8 @@ export const ThemeProvider = ({ children }: ThemeProviderProps) => {
   const [researchAgentDefaultModel, setResearchAgentDefaultModelState] =
     useState<string | null>(() => {
       try {
-        return localStorage.getItem("research_agent_default_model") || null;
+        const stored = localStorage.getItem("research_agent_default_model") || null;
+        return stored ? (migrateModelId(stored) as string) : null;
       } catch {
         return null;
       }
@@ -184,7 +191,8 @@ export const ThemeProvider = ({ children }: ThemeProviderProps) => {
   const [researchAgentDefaultProvider, setResearchAgentDefaultProviderState] =
     useState<string | null>(() => {
       try {
-        return localStorage.getItem("research_agent_default_provider") || null;
+        const stored = localStorage.getItem("research_agent_default_provider") || null;
+        return stored ? (migrateProvider(stored) as string) : null;
       } catch {
         return null;
       }
@@ -194,7 +202,8 @@ export const ThemeProvider = ({ children }: ThemeProviderProps) => {
     setResearchSummarizerDefaultModelState,
   ] = useState<string | null>(() => {
     try {
-      return localStorage.getItem("research_summarizer_default_model") || null;
+      const stored = localStorage.getItem("research_summarizer_default_model") || null;
+      return stored ? (migrateModelId(stored) as string) : null;
     } catch {
       return null;
     }
@@ -204,9 +213,9 @@ export const ThemeProvider = ({ children }: ThemeProviderProps) => {
     setResearchSummarizerDefaultProviderState,
   ] = useState<string | null>(() => {
     try {
-      return (
-        localStorage.getItem("research_summarizer_default_provider") || null
-      );
+      const stored =
+        localStorage.getItem("research_summarizer_default_provider") || null;
+      return stored ? (migrateProvider(stored) as string) : null;
     } catch {
       return null;
     }
@@ -372,21 +381,59 @@ export const ThemeProvider = ({ children }: ThemeProviderProps) => {
         setUseGradientState(initialGradient);
 
         try {
-          const lModel = localStorage.getItem("last_model_id") || null;
-          const lProv = localStorage.getItem("last_provider") || null;
-          const cModel =
+          const lModelRaw = localStorage.getItem("last_model_id") || null;
+          const lModel = lModelRaw ? (migrateModelId(lModelRaw) as string) : null;
+          const lProvRaw = localStorage.getItem("last_provider") || null;
+          const lProv = lProvRaw ? (migrateProvider(lProvRaw) as string) : null;
+          const cModelRaw =
             localStorage.getItem("chatbot_default_model") || lModel;
-          const cProv =
+          const cModel = cModelRaw
+            ? (migrateModelId(cModelRaw) as string)
+            : null;
+          const cProvRaw =
             localStorage.getItem("chatbot_default_provider") || lProv;
-          const rModel =
+          const cProv = cProvRaw
+            ? (migrateProvider(cProvRaw) as string)
+            : null;
+          const rModelRaw =
             localStorage.getItem("research_agent_default_model") || null;
-          const rProv =
+          const rModel = rModelRaw
+            ? (migrateModelId(rModelRaw) as string)
+            : null;
+          const rProvRaw =
             localStorage.getItem("research_agent_default_provider") || null;
-          const sModel =
+          const rProv = rProvRaw
+            ? (migrateProvider(rProvRaw) as string)
+            : null;
+          const sModelRaw =
             localStorage.getItem("research_summarizer_default_model") || null;
-          const sProv =
+          const sModel = sModelRaw
+            ? (migrateModelId(sModelRaw) as string)
+            : null;
+          const sProvRaw =
             localStorage.getItem("research_summarizer_default_provider") ||
             null;
+          const sProv = sProvRaw
+            ? (migrateProvider(sProvRaw) as string)
+            : null;
+
+          // Persist migrated values so stale IDs do not survive reloads.
+          if (lModel && lModel !== lModelRaw)
+            localStorage.setItem("last_model_id", lModel);
+          if (lProv && lProv !== lProvRaw)
+            localStorage.setItem("last_provider", lProv);
+          if (cModel && cModel !== cModelRaw)
+            localStorage.setItem("chatbot_default_model", cModel);
+          if (cProv && cProv !== cProvRaw)
+            localStorage.setItem("chatbot_default_provider", cProv);
+          if (rModel && rModel !== rModelRaw)
+            localStorage.setItem("research_agent_default_model", rModel);
+          if (rProv && rProv !== rProvRaw)
+            localStorage.setItem("research_agent_default_provider", rProv);
+          if (sModel && sModel !== sModelRaw)
+            localStorage.setItem("research_summarizer_default_model", sModel);
+          if (sProv && sProv !== sProvRaw)
+            localStorage.setItem("research_summarizer_default_provider", sProv);
 
           setLastModelId(lModel);
           setLastProvider(lProv);
@@ -422,21 +469,30 @@ export const ThemeProvider = ({ children }: ThemeProviderProps) => {
         const loadedTheme = (data?.theme as Theme) || "default";
         const loadedFont = data?.font || "font-zilla";
         const loadedGradient = data?.use_gradient ?? true;
-        const loadedModelId =
-          data?.last_model_id || data?.chatbot_default_model || null;
-        const loadedProvider =
-          data?.last_provider || data?.chatbot_default_provider || null;
-        const loadedChatbotModel = data?.chatbot_default_model || loadedModelId;
-        const loadedChatbotProvider =
-          data?.chatbot_default_provider || loadedProvider;
-        const loadedResearchAgentModel =
-          data?.research_agent_default_model || null;
-        const loadedResearchAgentProvider =
-          data?.research_agent_default_provider || null;
-        const loadedResearchSummarizerModel =
-          data?.research_summarizer_default_model || null;
-        const loadedResearchSummarizerProvider =
-          data?.research_summarizer_default_provider || null;
+        const loadedModelId = migrateModelId(
+          data?.last_model_id || data?.chatbot_default_model || null,
+        );
+        const loadedProvider = migrateProvider(
+          data?.last_provider || data?.chatbot_default_provider || null,
+        );
+        const loadedChatbotModel = migrateModelId(
+          data?.chatbot_default_model || loadedModelId,
+        );
+        const loadedChatbotProvider = migrateProvider(
+          data?.chatbot_default_provider || loadedProvider,
+        );
+        const loadedResearchAgentModel = migrateModelId(
+          data?.research_agent_default_model || null,
+        );
+        const loadedResearchAgentProvider = migrateProvider(
+          data?.research_agent_default_provider || null,
+        );
+        const loadedResearchSummarizerModel = migrateModelId(
+          data?.research_summarizer_default_model || null,
+        );
+        const loadedResearchSummarizerProvider = migrateProvider(
+          data?.research_summarizer_default_provider || null,
+        );
 
         setThemeState(loadedTheme);
         setFontState(loadedFont);

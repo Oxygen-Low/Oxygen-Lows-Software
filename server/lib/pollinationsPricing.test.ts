@@ -14,7 +14,7 @@ describe("Pollinations Pricing Module", () => {
   });
 
   it("returns fallback pricing for known free models", () => {
-    const deepseek = getModelPricing("deepseek/deepseek-v4.1-flash");
+    const deepseek = getModelPricing("deepseek/deepseek-v4.1-flash-1214");
     expect(deepseek.promptPointsPer1k).toBe(0.015);
     expect(deepseek.completionPointsPer1k).toBe(0.06);
 
@@ -22,9 +22,27 @@ describe("Pollinations Pricing Module", () => {
     expect(luna.promptPointsPer1k).toBe(0.01);
     expect(luna.completionPointsPer1k).toBe(0.05);
 
-    const oss = getModelPricing("openai/gpt-oss-20b");
-    expect(oss.promptPointsPer1k).toBe(0.005);
-    expect(oss.completionPointsPer1k).toBe(0.018);
+    const haiku = getModelPricing("anthropic/claude-haiku-5.5");
+    expect(haiku.promptPointsPer1k).toBe(0.0075);
+    expect(haiku.completionPointsPer1k).toBe(0.0375);
+
+    const opus = getModelPricing("anthropic/claude-opus-5.6");
+    expect(opus.promptPointsPer1k).toBe(0.4);
+    expect(opus.completionPointsPer1k).toBe(2.0);
+
+    const astra = getModelPricing("openai/gpt-6.3-astra");
+    expect(astra.promptPointsPer1k).toBe(0.6);
+    expect(astra.completionPointsPer1k).toBe(3.0);
+
+    const kimi = getModelPricing("moonshotai/kimi-k3.1-pro");
+    expect(kimi.promptPointsPer1k).toBe(0.1725);
+    expect(kimi.completionPointsPer1k).toBe(0.8625);
+
+    const free = getModelPricing(
+      "community/YoannDev90/vercel-nemotron-3.5-lightning:free",
+    );
+    expect(free.promptPointsPer1k).toBe(0);
+    expect(free.completionPointsPer1k).toBe(0);
   });
 
   it("calculates points cost correctly (1 Pollen = 100 Points = 100 Cents)", () => {

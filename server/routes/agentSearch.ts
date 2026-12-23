@@ -16,13 +16,16 @@ import {
   resolveHordeModel,
 } from "../lib/hordeContinuation.ts";
 import { safeParseJson } from "../../shared/jsonRepair.ts";
+import { FREE_FALLBACK_MODEL } from "../../shared/modelMigration.ts";
 import { getUserApiKey } from "../lib/userApiKeys.ts";
 import { removeHtmlElementBlocks } from "../lib/htmlText.ts";
 
 export const agentSearchRouter = new Hono();
 
 export const HORDE_URL = "https://oai.stablehorde.net/v1/chat/completions";
-export const HORDE_FAST_MODEL = "Qwen/Qwen3.6-35B-A3B";
+export const FREE_FALLBACK_AGENT_MODEL = FREE_FALLBACK_MODEL;
+// Backward-compatible alias; the agent-search default is now the free fallback model.
+export const HORDE_FAST_MODEL = FREE_FALLBACK_AGENT_MODEL;
 
 
 // Max research tool rounds with Horde (up to 100 calls)
@@ -847,7 +850,7 @@ agentSearchRouter.post(
           userPrefs.research_agent_provider) ||
         null;
       const effectiveResearchProvider =
-        reqResearchProvider || prefResearchProvider || "horde";
+        reqResearchProvider || prefResearchProvider || "pollinations";
 
       const reqResearchModel =
         typeof researchModel === "string" &&
@@ -864,7 +867,7 @@ agentSearchRouter.post(
           userPrefs.research_agent_model_id) ||
         null;
       const effectiveResearchModel =
-        reqResearchModel || prefResearchModel || HORDE_FAST_MODEL;
+        reqResearchModel || prefResearchModel || FREE_FALLBACK_AGENT_MODEL;
 
       const rawSummarizerProvider =
         (typeof summarizerProvider === "string" && summarizerProvider.trim()) ||
@@ -896,6 +899,8 @@ agentSearchRouter.post(
           return process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY || "";
         if (prov === "grok" || prov === "xai")
           return process.env.GROK_API_KEY || process.env.XAI_API_KEY || "";
+        if (prov === "pollinations")
+          return process.env.POLLINATIONS_API_KEY || "";
         return "";
       };
 

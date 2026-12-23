@@ -36,6 +36,7 @@ import {
   createFreeAiTrackingStream,
 } from "../lib/freeAiLimits.ts";
 import { validateAiUrl } from "../lib/safeAiUrl.ts";
+import { FREE_FALLBACK_MODEL } from "../../shared/modelMigration.ts";
 
 export const aiRouter = new Hono();
 
@@ -1177,7 +1178,7 @@ aiRouter.post("/proxy", apiLimiter, async (c) => {
           upstreamErrorMsg || "Invalid or expired API key for this provider.";
       else if (status === 429)
         userMessage =
-          model === "community/Saauf/mistral-large-4"
+          model === FREE_FALLBACK_MODEL
             ? "Too many users are using this model, please wait then try again."
             : upstreamErrorMsg || "Rate limit exceeded. Please try again later.";
       else if (status === 503 || status === 502)
@@ -1332,16 +1333,16 @@ aiRouter.post("/fetch-provider-models", apiLimiter, async (c) => {
       } catch {}
       return c.json({
         models: [
-          { id: "amazon/nova-micro-v1", name: "Cheap" },
-          { id: "openai/gpt-6-luna", name: "Fast" },
-          { id: "openai/gpt-5.6-terra", name: "Balanced" },
-          { id: "openai/gpt-6.1-sol", name: "Smart" },
-          { id: "openai/gpt-6-astra", name: "Smartest" },
-          { id: "xiaomi/mimo-v2.5", name: "Cheap" },
-          { id: "anthropic/claude-haiku-5.5", name: "Fast" },
-          { id: "google/gemini-3.8-flash", name: "Balanced" },
-          { id: "google/gemini-4-argon", name: "Smart" },
-          { id: "anthropic/claude-fable-5.1", name: "Smartest" },
+          { id: "anthropic/claude-opus-5.6", name: "Frontier" },
+          { id: "openai/gpt-6.3-astra", name: "Alt Frontier" },
+          { id: "moonshotai/kimi-k3.1-pro", name: "Sub-Frontier" },
+          { id: "deepseek/deepseek-v4.1-flash-1214", name: "Best" },
+          { id: "anthropic/claude-haiku-5.5", name: "Standard" },
+          { id: "openai/gpt-6-luna", name: "Cheap" },
+          {
+            id: "community/YoannDev90/vercel-nemotron-3.5-lightning:free",
+            name: "Free",
+          },
         ],
       });
     }

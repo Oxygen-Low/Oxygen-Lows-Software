@@ -15,10 +15,7 @@ import {
   textMatchesQueryTerm,
   type WebSearchSource,
 } from "../lib/webSearch.ts";
-import {
-  fetchHordeNonStreamWithContinuation,
-  resolveHordeModel,
-} from "../lib/hordeContinuation.ts";
+import { FREE_FALLBACK_MODEL } from "../../shared/modelMigration.ts";
 
 export const browserRouter = new Hono();
 
@@ -35,14 +32,11 @@ const OVERVIEW_CONTEXT_SOURCES = 6;
 const OVERVIEW_CACHE_TTL_MS = 15 * 60 * 1000;
 const OVERVIEW_CACHE_MAX_ENTRIES = 200;
 const POLLINATIONS_CHAT_URL = "https://gen.pollinations.ai/v1/chat/completions";
-const POLLINATIONS_COMMUNITY_MODEL = "community/Saauf/mistral-large-4";
+const POLLINATIONS_COMMUNITY_MODEL = FREE_FALLBACK_MODEL;
 const POLLINATIONS_CLASSIC_URL = "https://text.pollinations.ai/openai";
 const POLLINATIONS_CLASSIC_MODEL = "openai-fast";
-const HORDE_CHAT_URL = "https://oai.stablehorde.net/v1/chat/completions";
-const HORDE_OVERVIEW_MODEL = "Qwen/Qwen3.6-35B-A3B";
 const POLLINATIONS_OVERVIEW_TIMEOUT_MS = 10_000;
 const POLLINATIONS_CLASSIC_TIMEOUT_MS = 20_000;
-const HORDE_OVERVIEW_TIMEOUT_MS = 30_000;
 
 interface OverviewSource {
   title: string;
@@ -343,48 +337,6 @@ async function requestPollinationsClassicOverview(
   }
 }
 
-async function requestHordeOverview(
-  messages: Array<{ role: "system" | "user"; content: string }>,
-  externalSignal?: AbortSignal
-): Promise<string> {
-  const controller = new AbortController();
-  const abortFromExternal = () => controller.abort();
-  externalSignal?.addEventListener("abort", abortFromExternal, { once: true });
-  if (externalSignal?.aborted) controller.abort();
-  const timeout = setTimeout(
-    () => controller.abort(),
-    HORDE_OVERVIEW_TIMEOUT_MS
-  );
-
-  try {
-    const res = await fetchHordeNonStreamWithContinuation({
-      targetUrl: HORDE_CHAT_URL,
-      fetchHeaders: {
-        Authorization: `Bearer ${process.env.HORDE_API_KEY || "0000000000"}`,
-      },
-      requestBody: {
-        model: resolveHordeModel(HORDE_OVERVIEW_MODEL),
-        messages,
-        temperature: 0.3,
-        max_tokens: 600,
-        // Qwen3.6 is a reasoning model. Without this it can spend the whole
-        // token budget on hidden reasoning and return empty visible content.
-        reasoning_effort: "low",
-      },
-      signal: controller.signal,
-    });
-
-    if (!res.ok) {
-      throw new Error(`AI Horde overview request failed with status ${res.status}`);
-    }
-
-    return extractCompletionText(await res.json());
-  } finally {
-    clearTimeout(timeout);
-    externalSignal?.removeEventListener("abort", abortFromExternal);
-  }
-}
-
 async function generateOverview(
   query: string,
   sources: OverviewSource[],
@@ -399,64 +351,24 @@ async function generateOverview(
     if (pollinationsText) return pollinationsText;
   } catch (err) {
     console.warn(
-      "[browser-overview] Pollinations community model failed; trying AI Horde.",
+      "[browser-overview] Pollinations free model failed; trying Pollinations classic.",
       err instanceof Error ? err.message : "unknown error"
     );
   }
 
-  // Both fallbacks are attempted concurrently so a queued Horde job cannot
-  // leave the user staring at a loading skeleton. The first usable answer
-  // wins and the losing request is aborted.
-  const fallbackController = new AbortController();
-  const fallbackText = await new Promise<string>((resolve) => {
-    let pending = 2;
-    let settled = false;
-
-    const finish = (text: string) => {
-      if (settled) return;
-      settled = true;
-      fallbackController.abort();
-      resolve(text);
-    };
-
-    const run = (
-      label: string,
-      task: Promise<string>
-    ) => {
-      task
-        .then((text) => {
-          if (settled) return;
-          const normalized = normalizeOverviewText(text);
-          if (normalized) {
-            finish(normalized);
-            return;
-          }
-          console.warn(
-            `[browser-overview] ${label} returned no visible text; waiting for the other fallback.`
-          );
-          if (--pending === 0) finish("");
-        })
-        .catch((err) => {
-          if (settled) return;
-          console.warn(
-            `[browser-overview] ${label} failed; waiting for the other fallback.`,
-            err instanceof Error ? err.message : "unknown error"
-          );
-          if (--pending === 0) finish("");
-        });
-    };
-
-    run(
-      "AI Horde",
-      requestHordeOverview(messages, fallbackController.signal)
+  try {
+    const classicText = normalizeOverviewText(
+      await requestPollinationsClassicOverview(messages)
     );
-    run(
-      "Pollinations classic",
-      requestPollinationsClassicOverview(messages, fallbackController.signal)
+    if (classicText) return classicText;
+  } catch (err) {
+    console.warn(
+      "[browser-overview] Pollinations classic failed.",
+      err instanceof Error ? err.message : "unknown error"
     );
-  });
+  }
 
-  return fallbackText || null;
+  return null;
 }
 
 async function buildOverviewPayload(query: string): Promise<OverviewPayload> {

@@ -1,6 +1,11 @@
 import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
+import {
+  FREE_FALLBACK_MODEL,
+  FREE_FALLBACK_PROVIDER,
+  migrateModelPreferences,
+} from "../../shared/modelMigration.ts";
 
 export const DATA_DIR = process.env.OXYGEN_DATA_DIR
   ? path.resolve(process.env.OXYGEN_DATA_DIR)
@@ -532,14 +537,14 @@ export function initUserFolder(
     theme: "dark",
     volume: 80,
     show_online_status: true,
-    chatbot_default_model: "Fast",
-    chatbot_default_provider: "horde",
-    research_agent_default_model: "Qwen/Qwen3.6-35B-A3B",
-    research_agent_default_provider: "horde",
-    research_summarizer_default_model: "Qwen/Qwen3.6-35B-A3B",
-    research_summarizer_default_provider: "horde",
-    last_model_id: "Fast",
-    last_provider: "horde",
+    chatbot_default_model: FREE_FALLBACK_MODEL,
+    chatbot_default_provider: FREE_FALLBACK_PROVIDER,
+    research_agent_default_model: FREE_FALLBACK_MODEL,
+    research_agent_default_provider: FREE_FALLBACK_PROVIDER,
+    research_summarizer_default_model: FREE_FALLBACK_MODEL,
+    research_summarizer_default_provider: FREE_FALLBACK_PROVIDER,
+    last_model_id: FREE_FALLBACK_MODEL,
+    last_provider: FREE_FALLBACK_PROVIDER,
     encrypt_characters: false,
     encrypt_data_save: false,
     encrypt_chatbot: false,
@@ -1156,34 +1161,7 @@ export function getTableRows(table: string, userId?: string | number): any[] {
 
 function sanitizePreferences(pref: any): any {
   if (!pref || typeof pref !== "object") return pref;
-  const updated = { ...pref };
-  if (updated.chatbot_default_provider === "cloudflare") {
-    updated.chatbot_default_provider = "horde";
-    if (updated.chatbot_default_model?.startsWith("@cf/")) {
-      updated.chatbot_default_model = "Fast";
-    }
-  }
-  if (updated.research_agent_default_provider === "cloudflare") {
-    updated.research_agent_default_provider = "horde";
-    if (updated.research_agent_default_model?.startsWith("@cf/")) {
-      updated.research_agent_default_model =
-        "Qwen/Qwen3.6-35B-A3B";
-    }
-  }
-  if (updated.research_summarizer_default_provider === "cloudflare") {
-    updated.research_summarizer_default_provider = "horde";
-    if (updated.research_summarizer_default_model?.startsWith("@cf/")) {
-      updated.research_summarizer_default_model =
-        "Qwen/Qwen3.6-35B-A3B";
-    }
-  }
-  if (updated.last_provider === "cloudflare") {
-    updated.last_provider = "horde";
-    if (updated.last_model_id?.startsWith("@cf/")) {
-      updated.last_model_id = "Fast";
-    }
-  }
-  return updated;
+  return migrateModelPreferences(pref);
 }
 
   if (normTable === "user_preferences") {
@@ -1624,12 +1602,13 @@ export function normalizeUserPreferences(
   args: Record<string, any>,
 ): Record<string, any> {
   if (!args || typeof args !== "object") return {};
-  const normalized: Record<string, any> = {};
+  const stripped: Record<string, any> = {};
   for (const [rawKey, val] of Object.entries(args)) {
     if (val === undefined) continue;
     const key = rawKey.startsWith("p_") ? rawKey.substring(2) : rawKey;
-    normalized[key] = val;
+    stripped[key] = val;
   }
+  const normalized: Record<string, any> = migrateModelPreferences(stripped);
 
   // Synchronize chatbot model and provider aliases
   if (normalized.chatbot_default_model && !normalized.last_model_id) {
