@@ -20,14 +20,11 @@ namespace DesktopApp
     /// Manages the local llama.cpp installation and the llama-server processes.
     ///
     /// Security notes:
-    /// - All release URLs are verified against the ggml-org/llama.cpp GitHub
-    ///   release API; only URLs returned by that API (and redirecting through
-    ///   GitHub-controlled asset hosts) are ever downloaded.
-    /// - Downloads are size-capped and SHA256-verified when the release asset
-    ///   advertises a digest.
-    /// - Archives from the project's own release must additionally carry a
-    ///   detached ECDSA signature that verifies against a key embedded in this
-    ///   client; this is checked before extraction or execution.
+    /// - All release URLs are verified against the official ggml-org/llama.cpp
+    ///   GitHub release API; only URLs returned by that API (and redirecting
+    ///   through GitHub-controlled asset hosts) are ever downloaded.
+    /// - Downloads are size-capped and must carry the SHA-256 digest published
+    ///   by the GitHub Releases API for the selected upstream asset.
     /// - Model files may only live inside a dedicated models directory. Paths
     ///   coming from the webview are resolved and confined to that directory.
     /// </summary>
@@ -39,29 +36,7 @@ namespace DesktopApp
             "https://api.github.com/repos/ggml-org/llama.cpp/releases/tags/";
         private const string ReleasePageUrl =
             "https://github.com/ggml-org/llama.cpp/releases";
-        // The app's own release ships a llama.cpp build from the upstream main
-        // branch, which includes Hy4 Flash support. We prefer this asset so the
-        // desktop and Android apps share one pinned build; upstream releases
-        // remain a fallback.
-        private const string AppReleasesApiUrl =
-            "https://api.github.com/repos/Oxygen-Low/Oxygen-Lows-Software/releases/latest";
-        private const string AppReleasePageUrl =
-            "https://github.com/Oxygen-Low/Oxygen-Lows-Software/releases";
-        private const string PreferredWindowsAsset = "llama-win-x64.zip";
-        private const string PreferredAndroidAssetPrefix = "llama-android-";
         private const long MaxAssetBytes = 2L * 1024 * 1024 * 1024; // 2 GiB
-
-        /// <summary>
-        /// Base64 SubjectPublicKeyInfo of the ECDSA P-256 release-signing key.
-        /// Archives from the project's own release are only installed (and
-        /// therefore executed) when accompanied by a "&lt;asset&gt;.sig" signature
-        /// that verifies against this key. The matching private key must be
-        /// held outside the release workflow's contents-write authority and
-        /// supplied to the workflow as the LLAMA_SIGNING_KEY secret. While this
-        /// value is empty, installation of project assets fails closed.
-        /// </summary>
-        // SHA-256 fingerprint: 7e59ec30373f1a5c0b5905c002b3a40274f5b74dd38e0ddff5dd98f33edc60db
-        private const string ReleaseSigningPublicKey = "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEwtgjX55UI95FW87UqINjWRVhNVjOmwfVQCwXwbFyYdT9sc3mU25O1//DJYXVg3qgIC/8XLrvR7KaBTzcZDC65w==";
 
         private static readonly string RootDirectory = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
@@ -144,13 +119,6 @@ namespace DesktopApp
             public string Url { get; set; } = "";
             public string Digest { get; set; } = "";
             public long Size { get; set; }
-            public string Platform { get; set; } = ""; // win | linux | mac
-            public string Arch { get; set; } = ""; // x64 | arm64
-            public bool IsCuda { get; set; }
-            /// <summary>URL of the detached signature (project release only).</summary>
-            public string SignatureUrl { get; set; } = "";
-            /// <summary>True when the asset must carry a valid project signature before use.</summary>
-            public bool RequireSignature { get; set; }
         }
 
         public LlamaManager()
@@ -260,14 +228,28 @@ namespace DesktopApp
                 string? url = FindNightlyTagUrl(doc.RootElement);
                 if (string.IsNullOrWhiteSpace(url) || !IsReleaseAssetUrl(url)) return null;
                 string tag = (await _httpClient.GetStringAsync(url).ConfigureAwait(false)).Trim();
-                return tag.Length > 0 && tag.Length <= 40 &&
-                       tag.All(c => char.IsLetterOrDigit(c) || c == '-' || c == '_' || c == '.')
-                    ? tag
-                    : null;
+                return ParseNightlyTag(tag);
             }
             catch (Exception ex) { Debug.WriteLine("Nightly tag lookup: " + ex.Message); }
             return null;
         }
+
+        internal static string? ParseNightlyTag(string? value)
+        {
+            string tag = (value ?? "").Trim();
+            return IsValidReleaseTag(tag) ? tag : null;
+        }
+
+        internal static bool IsValidReleaseTag(string? tag) =>
+            !string.IsNullOrWhiteSpace(tag) && tag.Length <= 64 &&
+            System.Text.RegularExpressions.Regex.IsMatch(tag, "^[A-Za-z0-9][A-Za-z0-9._-]*$");
+
+        internal static bool IsValidSha256Digest(string? digest) =>
+            !string.IsNullOrWhiteSpace(digest) &&
+            System.Text.RegularExpressions.Regex.IsMatch(digest, "^sha256:[0-9a-fA-F]{64}$");
+
+        internal static string ExpectedWindowsAssetName(string tag) =>
+            "llama-" + tag + "-bin-win-cpu-x64.zip";
 
         private static string? FindNightlyTagUrl(JsonElement root)
         {
@@ -285,7 +267,7 @@ namespace DesktopApp
 
         public async Task<ReleaseInfo> GetReleaseByTagAsync(string tag)
         {
-            if (string.IsNullOrWhiteSpace(tag) || !tag.All(c => char.IsLetterOrDigit(c) || c == '-' || c == '_' || c == '.'))
+            if (!IsValidReleaseTag(tag))
                 throw new InvalidOperationException("Invalid release tag");
             return await FetchReleaseAsync(ReleasesTagUrl + Uri.EscapeDataString(tag)).ConfigureAwait(false);
         }
@@ -296,128 +278,46 @@ namespace DesktopApp
             return ParseRelease(json);
         }
 
-        private static ReleaseInfo ParseRelease(string json)
+        internal static ReleaseInfo ParseRelease(string json)
         {
             using var doc = JsonDocument.Parse(json);
             var root = doc.RootElement;
             string tag = root.TryGetProperty("tag_name", out var t) ? t.GetString() ?? "" : "";
             string version = tag.TrimStart('b', 'v');
             var info = new ReleaseInfo { Version = version, Tag = tag };
+            if (!IsValidReleaseTag(tag)) return info;
+            string expectedAsset = ExpectedWindowsAssetName(tag);
             if (root.TryGetProperty("assets", out var assets) && assets.ValueKind == JsonValueKind.Array)
             {
                 foreach (var asset in assets.EnumerateArray())
                 {
                     string name = asset.TryGetProperty("name", out var n) ? n.GetString() ?? "" : "";
+                    if (!string.Equals(name, expectedAsset, StringComparison.OrdinalIgnoreCase)) continue;
                     string downloadUrl = asset.TryGetProperty("browser_download_url", out var u) ? u.GetString() ?? "" : "";
                     long size = asset.TryGetProperty("size", out var s) && s.TryGetInt64(out var sv) ? sv : 0;
                     string digest = asset.TryGetProperty("digest", out var d) ? d.GetString() ?? "" : "";
                     if (!IsReleaseAssetUrl(downloadUrl)) continue;
-                    if (digest.Length > 0 && !System.Text.RegularExpressions.Regex.IsMatch(digest, "^sha256:[0-9a-fA-F]{64}$")) continue;
-                    if (size > MaxAssetBytes) continue;
-                    var parsed = ParseAsset(name);
-                    if (parsed.Platform == "") continue;
+                    if (!IsValidSha256Digest(digest)) continue;
+                    if (size <= 0 || size > MaxAssetBytes) continue;
                     info.Assets.Add(new AssetInfo
                     {
                         Name = name,
                         Url = downloadUrl,
                         Digest = digest,
-                        Size = size,
-                        Platform = parsed.Platform,
-                        Arch = parsed.Arch,
-                        IsCuda = parsed.IsCuda
+                        Size = size
                     });
                 }
             }
             return info;
         }
 
-        /// <summary>
-        /// Fetches the llama.cpp build shipped on our own release (built from
-        /// the upstream main branch, so it includes Hy4 Flash support). Returns
-        /// null if the release has no such asset yet, in which case callers fall
-        /// back to the upstream ggml-org release.
-        /// </summary>
-        private async Task<ReleaseInfo?> FetchPreferredAppReleaseAsync()
-        {
-            try
-            {
-                string json = await GitHubReleaseCache
-                    .GetAsync(AppReleasesApiUrl, _httpClient).ConfigureAwait(false);
-                using var doc = JsonDocument.Parse(json);
-                var root = doc.RootElement;
-                string tag = root.TryGetProperty("tag_name", out var t) ? t.GetString() ?? "" : "";
-                if (root.TryGetProperty("assets", out var assets) && assets.ValueKind == JsonValueKind.Array)
-                {
-                    string signatureUrl = "";
-                    foreach (var sigAsset in assets.EnumerateArray())
-                    {
-                        string sigName = sigAsset.TryGetProperty("name", out var sn) ? sn.GetString() ?? "" : "";
-                        if (!string.Equals(sigName, PreferredWindowsAsset + ".sig", StringComparison.OrdinalIgnoreCase)) continue;
-                        string sigUrl = sigAsset.TryGetProperty("browser_download_url", out var su) ? su.GetString() ?? "" : "";
-                        if (IsProjectReleaseUrl(sigUrl)) signatureUrl = sigUrl;
-                    }
-                    foreach (var asset in assets.EnumerateArray())
-                    {
-                        string name = asset.TryGetProperty("name", out var n) ? n.GetString() ?? "" : "";
-                        if (!string.Equals(name, PreferredWindowsAsset, StringComparison.OrdinalIgnoreCase)) continue;
-                        string url = asset.TryGetProperty("browser_download_url", out var u) ? u.GetString() ?? "" : "";
-                        long size = asset.TryGetProperty("size", out var s) && s.TryGetInt64(out var sv) ? sv : 0;
-                        string digest = asset.TryGetProperty("digest", out var d) ? d.GetString() ?? "" : "";
-                        if (!IsReleaseAssetUrl(url) || size <= 0 || size > MaxAssetBytes) continue;
-                        if (digest.Length > 0 && !System.Text.RegularExpressions.Regex.IsMatch(digest, "^sha256:[0-9a-fA-F]{64}$")) continue;
-                        var info = new ReleaseInfo
-                        {
-                            Version = tag.TrimStart('v'),
-                            Tag = tag,
-                            PageUrl = AppReleasePageUrl
-                        };
-                        info.Assets.Add(new AssetInfo
-                        {
-                            Name = name, Url = url, Digest = digest, Size = size,
-                            Platform = "win", Arch = "x64", IsCuda = false,
-                            SignatureUrl = signatureUrl, RequireSignature = true
-                        });
-                        return info;
-                    }
-                }
-            }
-            catch (Exception ex) { Debug.WriteLine("App release lookup: " + ex.Message); }
-            return null;
-        }
-
-        /// <summary>True for a github.com download URL on the project's own release.</summary>
-        private static bool IsProjectReleaseUrl(string? value)
-        {
-            if (!IsReleaseAssetUrl(value)) return false;
-            var uri = new Uri(value!);
-            return uri.Host == "github.com" &&
-                   uri.AbsolutePath.StartsWith("/Oxygen-Low/Oxygen-Lows-Software/releases/download/", StringComparison.OrdinalIgnoreCase);
-        }
-
-        public static bool IsReleaseAssetUrl(string? value)
+        internal static bool IsReleaseAssetUrl(string? value)
         {
             if (string.IsNullOrWhiteSpace(value) || !Uri.TryCreate(value, UriKind.Absolute, out var uri)) return false;
             if (uri.Scheme != Uri.UriSchemeHttps || uri.Port != 443 || !string.IsNullOrEmpty(uri.UserInfo)) return false;
             return uri.Host == "github.com"
-                ? uri.AbsolutePath.StartsWith("/ggml-org/llama.cpp/releases/download/", StringComparison.OrdinalIgnoreCase) ||
-                  uri.AbsolutePath.StartsWith("/Oxygen-Low/Oxygen-Lows-Software/releases/download/", StringComparison.OrdinalIgnoreCase)
+                ? uri.AbsolutePath.StartsWith("/ggml-org/llama.cpp/releases/download/", StringComparison.Ordinal)
                 : uri.Host == "objects.githubusercontent.com" || uri.Host == "release-assets.githubusercontent.com";
-        }
-
-        private static (string Platform, string Arch, bool IsCuda) ParseAsset(string name)
-        {
-            string lower = name.ToLowerInvariant();
-            string platform = lower.Contains("win") || lower.Contains("windows") ? "win"
-                : lower.Contains("mac") || lower.Contains("darwin") || lower.Contains("osx") ? "mac"
-                : lower.Contains("linux") ? "linux" : "";
-            string arch = lower.Contains("arm64") || lower.Contains("aarch64") ? "arm64"
-                : lower.Contains("x64") || lower.Contains("x86_64") || lower.Contains("amd64") ? "x64" : "";
-            bool cuda = lower.Contains("cuda") && !lower.Contains("nocuda") && !lower.Contains("cpu");
-            if (platform == "" || arch == "") return ("", "", cuda);
-            // Only binary archives; skip source tarballs and checksum files.
-            if (!(lower.EndsWith(".zip") || lower.EndsWith(".tar.gz") || lower.EndsWith(".tgz"))) return ("", "", cuda);
-            if (!lower.Contains("bin") && !lower.Contains("llama") && !lower.Contains("server")) return ("", "", cuda);
-            return (platform, arch, cuda);
         }
 
         public static bool IsNewerVersion(string latest, string current)
@@ -451,13 +351,10 @@ namespace DesktopApp
         }
 
         /// <summary>
-        /// Returns the newest available version string. Prefers the build on our
-        /// own release; falls back to upstream llama.cpp.
+        /// Returns the newest available official upstream llama.cpp release.
         /// </summary>
         public async Task<ReleaseInfo> GetPreferredReleaseAsync()
         {
-            var app = await FetchPreferredAppReleaseAsync().ConfigureAwait(false);
-            if (app != null) return app;
             return await GetLatestReleaseAsync().ConfigureAwait(false);
         }
 
@@ -557,24 +454,16 @@ namespace DesktopApp
         public async Task InstallAsync(string tag, Action<int>? progress = null, CancellationToken ct = default)
         {
             var release = string.IsNullOrEmpty(tag)
-                ? await FetchPreferredAppReleaseAsync().ConfigureAwait(false)
-                    ?? await GetLatestReleaseAsync().ConfigureAwait(false)
+                ? await GetLatestReleaseAsync().ConfigureAwait(false)
                 : await GetReleaseByTagAsync(tag).ConfigureAwait(false);
             if (release.Assets.Count == 0) throw new InvalidOperationException("No compatible llama.cpp release asset was found");
 
-            // Desktop app is Windows x64. Prefer a small CPU build so it works
-            // on machines without an NVIDIA GPU; CUDA builds are ~300 MB.
-            var candidates = release.Assets
-                .Where(a => a.Platform == "win" && a.Arch == "x64")
-                .ToList();
-            if (candidates.Count == 0) candidates = release.Assets.ToList();
-            var asset = candidates
-                .OrderBy(a => a.IsCuda ? 1 : 0)
-                .ThenBy(a => a.Size)
-                .First();
-            // Placeholder validation: the real asset list comes from the API.
+            // Only the exact official Windows x64 CPU archive is accepted by
+            // ParseRelease, so there is at most one valid candidate.
+            var asset = release.Assets[0];
             if (!IsReleaseAssetUrl(asset.Url)) throw new InvalidOperationException("Invalid release asset URL");
-            if (asset.Size > MaxAssetBytes) throw new InvalidOperationException("Release asset is too large");
+            if (!IsValidSha256Digest(asset.Digest)) throw new InvalidOperationException("Release asset is missing a SHA-256 digest");
+            if (asset.Size <= 0 || asset.Size > MaxAssetBytes) throw new InvalidOperationException("Release asset has an invalid size");
 
             string tempDir = Directory.CreateTempSubdirectory("oxygen-llama-").FullName;
             try
@@ -583,8 +472,7 @@ namespace DesktopApp
                 await DownloadVerifiedAsync(asset, archive, progress, ct).ConfigureAwait(false);
                 string extractDir = Path.Combine(tempDir, "extracted");
                 Directory.CreateDirectory(extractDir);
-                // Detect by magic bytes, not extension: an earlier release worker
-                // shipped an uncompressed TAR named "llama-win-x64.zip".
+                // Detect by magic bytes, not extension.
                 bool isZip;
                 using (var probe = File.OpenRead(archive))
                 {
@@ -660,20 +548,10 @@ namespace DesktopApp
 
         private async Task DownloadVerifiedAsync(AssetInfo asset, string destination, Action<int>? progress, CancellationToken ct)
         {
-            // Archives published on the project's own release are executed
-            // natively, so they must carry a detached signature that verifies
-            // against the key compiled into this client. Fail before any
-            // archive bytes are downloaded when that cannot be satisfied.
-            byte[]? signature = null;
-            if (asset.RequireSignature || IsProjectReleaseUrl(asset.Url))
-            {
-                if (string.IsNullOrWhiteSpace(ReleaseSigningPublicKey))
-                    throw new InvalidOperationException("Release signing key is not configured; refusing to install an unsigned asset");
-                if (string.IsNullOrEmpty(asset.SignatureUrl) || !IsProjectReleaseUrl(asset.SignatureUrl))
-                    throw new InvalidOperationException("Release asset has no signature; refusing to install");
-                signature = await DownloadSmallAssetAsync(asset.SignatureUrl, 1024, ct).ConfigureAwait(false);
-                if (signature.Length == 0) throw new InvalidOperationException("Release asset signature is empty");
-            }
+            if (!IsValidSha256Digest(asset.Digest))
+                throw new InvalidOperationException("Release asset is missing a SHA-256 digest");
+            if (asset.Size <= 0 || asset.Size > MaxAssetBytes)
+                throw new InvalidOperationException("Release asset has an invalid size");
 
             using var client = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false });
             string url = asset.Url;
@@ -706,91 +584,17 @@ namespace DesktopApp
                 while ((read = await stream.ReadAsync(buffer, ct).ConfigureAwait(false)) > 0)
                 {
                     total += read;
-                    if (asset.Size > 0 && total > asset.Size) throw new InvalidOperationException("Download size mismatch");
+                    if (total > asset.Size) throw new InvalidOperationException("Download size mismatch");
                     hash.AppendData(buffer, 0, read);
                     await output.WriteAsync(buffer.AsMemory(0, read), ct).ConfigureAwait(false);
-                    progress?.Invoke(asset.Size > 0 ? (int)Math.Min(99, total * 100 / asset.Size) : 0);
+                    progress?.Invoke((int)Math.Min(99, total * 100 / asset.Size));
                 }
-                if (asset.Size > 0 && total != asset.Size) throw new InvalidOperationException("Download size mismatch");
+                if (total != asset.Size) throw new InvalidOperationException("Download size mismatch");
                 byte[] actualHash = hash.GetHashAndReset();
-                if (asset.Digest.Length > 0)
-                {
-                    var expected = Convert.FromHexString(asset.Digest.Substring(7));
-                    if (!CryptographicOperations.FixedTimeEquals(actualHash, expected))
-                        throw new InvalidOperationException("Download integrity check failed");
-                }
-                if (signature != null && !VerifyAssetSignature(asset.Name, actualHash, signature))
-                    throw new InvalidOperationException("Release asset signature verification failed");
+                var expected = Convert.FromHexString(asset.Digest.Substring(7));
+                if (!CryptographicOperations.FixedTimeEquals(actualHash, expected))
+                    throw new InvalidOperationException("Download integrity check failed");
                 progress?.Invoke(100);
-            }
-            finally { response?.Dispose(); }
-        }
-
-        /// <summary>
-        /// Verifies the detached ECDSA P-256 signature over the statement
-        /// "oxygen-llama-asset-v1\n&lt;asset name&gt;\n&lt;sha256 hex&gt;\n" using the public
-        /// key compiled into this client. The private key is never part of the
-        /// GitHub release metadata, so replacing the archive (and its digest)
-        /// on the release is not sufficient to produce a valid signature.
-        /// </summary>
-        private static bool VerifyAssetSignature(string assetName, byte[] sha256, byte[] signature)
-        {
-            try
-            {
-                byte[] publicKey = Convert.FromBase64String(ReleaseSigningPublicKey);
-                using var ecdsa = ECDsa.Create();
-                ecdsa.ImportSubjectPublicKeyInfo(publicKey, out _);
-                byte[] statement = System.Text.Encoding.UTF8.GetBytes(
-                    "oxygen-llama-asset-v1\n" + assetName + "\n" + Convert.ToHexString(sha256).ToLowerInvariant() + "\n");
-                return ecdsa.VerifyData(statement, signature, HashAlgorithmName.SHA256,
-                    DSASignatureFormat.Rfc3279DerSequence);
-            }
-            catch (Exception ex) when (ex is CryptographicException || ex is FormatException || ex is ArgumentException)
-            {
-                return false;
-            }
-        }
-
-        /// <summary>
-        /// Downloads a small release asset (e.g. a detached signature) with the
-        /// same URL allow-listing and manual redirect validation as archives.
-        /// </summary>
-        private static async Task<byte[]> DownloadSmallAssetAsync(string url, int maxBytes, CancellationToken ct)
-        {
-            using var client = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false })
-            {
-                Timeout = TimeSpan.FromSeconds(20)
-            };
-            HttpResponseMessage? response = null;
-            try
-            {
-                for (int redirects = 0; redirects <= 5; redirects++)
-                {
-                    if (!IsReleaseAssetUrl(url)) throw new InvalidOperationException("Invalid download destination");
-                    response = await client.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
-                    int code = (int)response.StatusCode;
-                    if (code >= 300 && code < 400)
-                    {
-                        var location = response.Headers.Location;
-                        response.Dispose(); response = null;
-                        if (location == null || redirects == 5) throw new InvalidOperationException("Invalid download redirect");
-                        url = new Uri(new Uri(url), location).AbsoluteUri;
-                        continue;
-                    }
-                    break;
-                }
-                if (response == null) throw new InvalidOperationException("No download response");
-                response.EnsureSuccessStatusCode();
-                using var stream = await response.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
-                using var ms = new MemoryStream();
-                var buffer = new byte[1024];
-                int read;
-                while ((read = await stream.ReadAsync(buffer, ct).ConfigureAwait(false)) > 0)
-                {
-                    if (ms.Length + read > maxBytes) throw new InvalidOperationException("Signature is too large");
-                    ms.Write(buffer, 0, read);
-                }
-                return ms.ToArray();
             }
             finally { response?.Dispose(); }
         }

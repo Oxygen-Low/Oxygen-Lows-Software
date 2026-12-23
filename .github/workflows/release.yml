@@ -146,16 +146,6 @@ jobs:
           rm -f "$RUNNER_TEMP/update-signing.pem"
           gh release upload "$RELEASE_TAG" "$INSTALLER" "${INSTALLER}.sig" --clobber
 
-  build-dependencies:
-    name: "Build Dependencies (llama.cpp Windows + Android)"
-    needs: version
-    permissions:
-      contents: write
-    uses: ./.github/workflows/build-dependencies.yml
-    with:
-      tag_name: ${{ needs.version.outputs.tag_name }}
-    secrets: inherit
-
   build-android:
     name: Build Android App
     needs: version

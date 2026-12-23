@@ -3770,7 +3770,7 @@ export const es = {
     notInstalled: "No instalado",
     version: "Versión",
     latest: "última",
-    llamaDesc: "Motor de inferencia local usado por AI Runner y el chatbot. Esta compilación sigue llama.cpp upstream e incluye compatibilidad con Hy4 Flash.",
+    llamaDesc: "Motor de inferencia local usado por AI Runner y el chatbot. Los binarios se descargan de las versiones oficiales de llama.cpp.",
     install: "Instalar",
     update: "Actualizar",
     reinstallUpdate: "Reinstalar / Actualizar",

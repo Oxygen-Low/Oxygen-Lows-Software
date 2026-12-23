@@ -3,21 +3,23 @@ package com.oxygenlow.oxygen_lows_software
 import android.content.Context
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import java.security.MessageDigest
+import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.TimeUnit
 import kotlin.math.min
 
 /**
  * Manages the llama.cpp binary and local GGUF models on Android.
  *
- * The cross-compiled llama-server binary is shipped by the release worker as
- * `llama-android-<arch>.zip` on the app's own GitHub release. Only URLs from
- * that release are downloaded, with a size cap, optional SHA-256 check and a
- * mandatory detached ECDSA signature verified against an embedded public key.
+ * llama-server is downloaded from the official ggml-org/llama.cpp GitHub
+ * releases. Only allow-listed upstream release URLs are accepted; downloads
+ * must match the SHA-256 digest and size published by the GitHub Releases API.
  */
 class LlamaManager(private val context: Context) {
     private val root = File(context.filesDir, "llama")
@@ -31,39 +33,7 @@ class LlamaManager(private val context: Context) {
     private val processes = ConcurrentHashMap<Int, Process>()
 
     companion object {
-        private const val RELEASE_API =
-            "https://api.github.com/repos/Oxygen-Low/Oxygen-Lows-Software/releases/latest"
-        private const val MAX_ASSET = 2L * 1024 * 1024 * 1024
-
-        /**
-         * Base64 X.509 SubjectPublicKeyInfo of the ECDSA P-256 release-signing key.
-         * Must match the key embedded in the desktop client. While empty,
-         * installation fails closed.
-         */
-        // SHA-256 fingerprint: 7e59ec30373f1a5c0b5905c002b3a40274f5b74dd38e0ddff5dd98f33edc60db
-        private const val RELEASE_SIGNING_PUBLIC_KEY = "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEwtgjX55UI95FW87UqINjWRVhNVjOmwfVQCwXwbFyYdT9sc3mU25O1//DJYXVg3qgIC/8XLrvR7KaBTzcZDC65w=="
-
-        fun isReleaseUrl(value: String?): Boolean {
-            if (value.isNullOrBlank()) return false
-            return try {
-                val uri = java.net.URI.create(value)
-                uri.scheme == "https" && uri.host in setOf(
-                    "github.com", "objects.githubusercontent.com", "release-assets.githubusercontent.com"
-                ) && (uri.host != "github.com" || uri.path.startsWith("/Oxygen-Low/Oxygen-Lows-Software/releases/download/"))
-            } catch (e: Exception) { false }
-        }
-
-        fun isNewer(latest: String, current: String): Boolean {
-            if (latest.isBlank()) return false
-            if (current.isBlank()) return true
-            val a = latest.trimStart('v', 'b').split('.', '-').map { it.toIntOrNull() ?: 0 }
-            val b = current.trimStart('v', 'b').split('.', '-').map { it.toIntOrNull() ?: 0 }
-            for (i in 0 until maxOf(a.size, b.size)) {
-                val av = a.getOrElse(i) { 0 }; val bv = b.getOrElse(i) { 0 }
-                if (av != bv) return av > bv
-            }
-            return false
-        }
+        private const val MAX_POINTER_BYTES = 128
     }
 
     init {
@@ -84,9 +54,27 @@ class LlamaManager(private val context: Context) {
 
     fun isInstalled(): Boolean = installedVersion.isNotBlank() && findServer() != null
 
+    private fun findServerUnder(dir: File): File? {
+        if (!dir.exists()) return null
+        return dir.walkTopDown().firstOrNull { it.isFile && it.name == "llama-server" }
+    }
+
     private fun findServer(): File? {
-        val candidates = listOf(File(binDir, "llama-server"), File(binDir, "llama-server-arm64"))
-        return candidates.firstOrNull { it.exists() && it.canExecute() }
+        if (installedVersion.isNotBlank()) {
+            val preferred = findServerUnder(File(binDir, LlamaReleasePolicy.versionDirectoryName(installedVersion)))
+            if (preferred != null && preferred.canExecute()) return preferred
+        }
+        val legacy = File(binDir, "llama-server")
+        if (legacy.exists() && legacy.canExecute()) return legacy
+        val dirs = binDir.listFiles()
+            ?.filter { it.isDirectory && !it.name.startsWith(".") }
+            ?.sortedByDescending { it.lastModified() }
+            ?: emptyList()
+        for (dir in dirs) {
+            val candidate = findServerUnder(dir)
+            if (candidate != null && candidate.canExecute()) return candidate
+        }
+        return null
     }
 
     /** Resolve a model file name inside the models directory (no traversal). */
@@ -103,120 +91,188 @@ class LlamaManager(private val context: Context) {
 
     fun checkUpdate(): JSONObject {
         val release = fetchLatestRelease()
-        val latest = release.optString("version", "")
-        val hasUpdate = isNewer(latest, installedVersion) && latest != ignoredVersion
+        val latest = releaseVersion(release)
+        val hasUpdate = LlamaReleasePolicy.isNewer(latest, installedVersion) && latest != ignoredVersion
         return JSONObject().apply {
             put("currentVersion", installedVersion)
             put("latestVersion", latest)
             put("hasUpdate", hasUpdate)
             put("ignored", latest == ignoredVersion && latest.isNotBlank())
-            put("releaseUrl", "https://github.com/Oxygen-Low/Oxygen-Lows-Software/releases")
+            put("releaseUrl", LlamaReleasePolicy.RELEASE_PAGE)
         }
     }
 
-    private fun fetchLatestRelease(): JSONObject {
-        val text = GitHubReleaseCache.get(context, RELEASE_API)
-        val root = JSONObject(text)
-        val tag = root.optString("tag_name", "")
-        val assets = root.optJSONArray("assets") ?: JSONArray()
-        return JSONObject().apply {
-            put("version", tag.trimStart('v', 'b'))
-            put("assets", assets)
+    private fun releaseVersion(release: JSONObject): String {
+        val tag = release.optString("tag_name", "")
+        return if (LlamaReleasePolicy.isValidTag(tag)) LlamaReleasePolicy.versionFromTag(tag) else ""
+    }
+
+    private fun findNightlyTagUrl(root: JSONObject): String? {
+        val assets = root.optJSONArray("assets") ?: return null
+        for (i in 0 until assets.length()) {
+            val asset = assets.optJSONObject(i) ?: continue
+            if (asset.optString("name", "") != "nightly-tag.txt") continue
+            val url = asset.optString("browser_download_url", "")
+            if (LlamaReleasePolicy.isReleaseAssetUrl(url)) return url
         }
+        return null
+    }
+
+    private fun findAndroidAsset(release: JSONObject): JSONObject? {
+        val tag = release.optString("tag_name", "")
+        if (!LlamaReleasePolicy.isValidTag(tag)) return null
+        val expectedName = LlamaReleasePolicy.expectedAndroidAsset(tag)
+        val assets = release.optJSONArray("assets") ?: return null
+        for (i in 0 until assets.length()) {
+            val asset = assets.optJSONObject(i) ?: continue
+            if (asset.optString("name", "") != expectedName) continue
+            val url = asset.optString("browser_download_url", "")
+            if (!LlamaReleasePolicy.isReleaseAssetUrl(url)) continue
+            val size = asset.optLong("size", 0)
+            if (size <= 0 || size > LlamaReleasePolicy.MAX_ASSET) continue
+            if (!LlamaReleasePolicy.isValidSha256Digest(asset.optString("digest", ""))) continue
+            return asset
+        }
+        return null
+    }
+
+    private fun fetchLatestRelease(): JSONObject {
+        val root = JSONObject(GitHubReleaseCache.get(context, LlamaReleasePolicy.RELEASES_API))
+        if (findAndroidAsset(root) != null) return root
+
+        // The stable "latest" release can carry only a nightly-tag.txt pointer
+        // to the prerelease that holds the actual binaries.
+        val pointerUrl = findNightlyTagUrl(root) ?: return root
+        val pointerBytes = downloadSmall(pointerUrl, MAX_POINTER_BYTES)
+        val nightlyTag = LlamaReleasePolicy.parseNightlyTag(String(pointerBytes, Charsets.UTF_8))
+            ?: throw IllegalStateException("Invalid llama.cpp nightly tag pointer")
+        val nightly = JSONObject(GitHubReleaseCache.get(context, LlamaReleasePolicy.releaseTagUrl(nightlyTag)))
+        return if (findAndroidAsset(nightly) != null) nightly else root
     }
 
     fun install(tag: String = "", onProgress: (Int) -> Unit) {
         val release = if (tag.isBlank()) fetchLatestRelease() else {
-            require(tag.all { it.isLetterOrDigit() || it in "-_." }) { "Invalid release tag" }
-            JSONObject(GitHubReleaseCache.get(context, "$RELEASE_API/tags/$tag"))
+            require(LlamaReleasePolicy.isValidTag(tag)) { "Invalid release tag" }
+            JSONObject(GitHubReleaseCache.get(context, LlamaReleasePolicy.releaseTagUrl(tag)))
         }
-        val version = release.optString("version", "").ifBlank {
-            release.optString("tag_name", "").trimStart('v', 'b')
-        }
-        val assets = release.optJSONArray("assets") ?: JSONArray()
-        var chosen: JSONObject? = null
-        // Only 64-bit ARM binaries are shipped (upstream llama.cpp does not
+        val version = releaseVersion(release)
+        if (version.isBlank()) throw IllegalStateException("No compatible llama.cpp release asset was found")
+
+        // Only 64-bit ARM binaries are available (upstream llama.cpp does not
         // build for armeabi-v7a). Google Play requires 64-bit support anyway.
         val hasArm64 = android.os.Build.SUPPORTED_ABIS.any { it.contains("arm64", true) }
         if (!hasArm64) throw IllegalStateException("This device is not 64-bit ARM; a compatible llama.cpp build is not available")
-        val wanted = "arm64"
-        for (i in 0 until assets.length()) {
-            val asset = assets.getJSONObject(i)
-            val name = asset.optString("name", "")
-            if (!name.contains("llama-android-$wanted") || !name.endsWith(".zip")) continue
-            val url = asset.optString("browser_download_url", "")
-            if (!isReleaseUrl(url)) continue
-            val size = asset.optLong("size", 0)
-            if (size <= 0 || size > MAX_ASSET) continue
-            chosen = asset; break
-        }
-        val asset = chosen ?: throw IllegalStateException("No llama.cpp Android binary in this release")
+
+        val asset = findAndroidAsset(release)
+            ?: throw IllegalStateException("No compatible llama.cpp release asset was found")
         val url = asset.getString("browser_download_url")
-        val expectedSize = asset.optLong("size", 0)
-        val digest = asset.optString("digest", "").removePrefix("sha256:")
-        val assetName = asset.optString("name", "")
+        val expectedSize = asset.getLong("size")
+        val digest = asset.getString("digest").removePrefix("sha256:")
 
-        // The archive is executed natively, so it must carry a detached
-        // signature that verifies against the key compiled into the app. Fail
-        // before downloading the archive when that cannot be satisfied.
-        require(RELEASE_SIGNING_PUBLIC_KEY.isNotBlank()) {
-            "Release signing key is not configured; refusing to install an unsigned asset"
-        }
-        var signatureUrl = ""
-        for (i in 0 until assets.length()) {
-            val candidate = assets.getJSONObject(i)
-            if (candidate.optString("name", "") != "$assetName.sig") continue
-            val candidateUrl = candidate.optString("browser_download_url", "")
-            if (isReleaseUrl(candidateUrl)) { signatureUrl = candidateUrl; break }
-        }
-        check(signatureUrl.isNotBlank()) { "Release asset has no signature; refusing to install" }
-        val signature = downloadSmall(signatureUrl, 1024)
-        check(signature.isNotEmpty()) { "Release asset signature is empty" }
+        val temp = File(context.cacheDir, "llama-download.tar.gz")
+        val stage = File(root, ".stage-" + UUID.randomUUID().toString().replace("-", ""))
+        val finalDir = File(binDir, LlamaReleasePolicy.versionDirectoryName(version))
+        try {
+            val actualDigest = downloadVerified(url, temp, expectedSize, digest, onProgress)
+            if (!actualDigest.equals(digest, ignoreCase = true)) {
+                throw IllegalStateException("Integrity check failed")
+            }
 
-        val temp = File(context.cacheDir, "llama-download.zip")
-        val actualDigest = downloadVerified(url, temp, expectedSize, digest, onProgress)
-        if (!verifyAssetSignature(assetName, actualDigest, signature)) {
+            stage.mkdirs()
+            LlamaArchiveExtractor.extractTarGz(temp, stage)
+            val server = findServerUnder(stage)
+                ?: throw IllegalStateException("Archive did not contain llama-server")
+            markExecutable(stage)
+            verifyServerBinary(server)
+
+            stopAll()
+            binDir.mkdirs()
+            val backup = if (finalDir.exists()) {
+                val moved = File(binDir, ".old-" + UUID.randomUUID().toString().replace("-", ""))
+                if (!finalDir.renameTo(moved)) {
+                    throw IllegalStateException("Could not stage existing llama.cpp installation")
+                }
+                moved
+            } else null
+            val previous = binDir.listFiles()
+                ?.filter {
+                    it.canonicalPath != finalDir.canonicalPath &&
+                        (backup == null || it.canonicalPath != backup.canonicalPath)
+                }
+                ?: emptyList()
+            try {
+                if (!stage.renameTo(finalDir)) {
+                    stage.copyRecursively(finalDir, overwrite = true)
+                    stage.deleteRecursively()
+                }
+            } catch (e: Exception) {
+                finalDir.deleteRecursively()
+                backup?.renameTo(finalDir)
+                throw e
+            }
+
+            config.put("installedVersion", version)
+            config.put("ignoredVersion", "")
+            saveConfig()
+            backup?.deleteRecursively()
+            previous.forEach { runCatching { it.deleteRecursively() } }
+            onProgress(100)
+        } finally {
             temp.delete()
-            throw IllegalStateException("Release asset signature verification failed")
+            stage.deleteRecursively()
         }
-
-        // Extract only the server binary; use a staging directory.
-        val stage = File(root, ".stage")
-        stage.deleteRecursively(); stage.mkdirs()
-        unzip(temp, stage)
-        val server = stage.walkTopDown().firstOrNull { it.name == "llama-server" }
-            ?: throw IllegalStateException("Archive did not contain llama-server")
-        val target = File(binDir, "llama-server")
-        target.delete()
-        server.copyTo(target, overwrite = true)
-        if (!target.setExecutable(true)) throw IllegalStateException("Could not mark binary executable")
-        stage.deleteRecursively(); temp.delete()
-
-        config.put("installedVersion", version)
-        config.put("ignoredVersion", "")
-        saveConfig()
-        onProgress(100)
     }
 
-    /** Verifies the detached ECDSA P-256 signature over the asset statement. */
-    private fun verifyAssetSignature(assetName: String, sha256Hex: String, signature: ByteArray): Boolean {
-        return try {
-            val keyBytes = java.util.Base64.getDecoder().decode(RELEASE_SIGNING_PUBLIC_KEY)
-            val publicKey = java.security.KeyFactory.getInstance("EC")
-                .generatePublic(java.security.spec.X509EncodedKeySpec(keyBytes))
-            val verifier = java.security.Signature.getInstance("SHA256withECDSA")
-            verifier.initVerify(publicKey)
-            verifier.update("oxygen-llama-asset-v1\n$assetName\n${sha256Hex.lowercase()}\n".toByteArray(Charsets.UTF_8))
-            verifier.verify(signature)
-        } catch (e: Exception) { false }
+    private fun markExecutable(dir: File) {
+        dir.walkTopDown().forEach { file ->
+            if (file.isDirectory) {
+                file.setReadable(true, false)
+                file.setExecutable(true, false)
+            } else if (file.name == "llama-server" || file.name.endsWith(".so")) {
+                file.setReadable(true, false)
+                file.setExecutable(true, false)
+            }
+        }
     }
 
-    /** Downloads a small release asset (e.g. a signature) with the same URL allow-listing. */
+    private fun verifyServerBinary(server: File) {
+        val process = ProcessBuilder(server.absolutePath, "--version")
+            .directory(server.parentFile)
+            .redirectErrorStream(true)
+            .start()
+        val output = StringBuilder()
+        val drain = Thread {
+            try {
+                process.inputStream.bufferedReader().use { reader ->
+                    reader.forEachLine { line ->
+                        if (output.length < 8000) output.appendLine(line)
+                    }
+                }
+            } catch (_: Exception) { }
+        }
+        drain.isDaemon = true
+        drain.start()
+        if (!process.waitFor(15, TimeUnit.SECONDS)) {
+            process.destroyForcibly()
+            throw IllegalStateException("llama-server did not respond to its startup check")
+        }
+        drain.join(5000)
+        val log = output.toString().trim()
+        if (process.exitValue() != 0 || log.isEmpty()) {
+            throw IllegalStateException(
+                "llama-server failed its startup check (exit code ${process.exitValue()})"
+            )
+        }
+    }
+
+    /** Downloads a small upstream asset such as nightly-tag.txt. */
     private fun downloadSmall(url: String, maxBytes: Int): ByteArray {
         var current = url
         var redirects = 0
         while (true) {
-            if (!isReleaseUrl(current)) throw IllegalStateException("Invalid download destination")
+            if (!LlamaReleasePolicy.isReleaseAssetUrl(current)) {
+                throw IllegalStateException("Invalid download destination")
+            }
             val conn = URL(current).openConnection() as HttpURLConnection
             conn.instanceFollowRedirects = false
             conn.connectTimeout = 20000; conn.readTimeout = 30000
@@ -226,16 +282,17 @@ class LlamaManager(private val context: Context) {
                         val loc = conn.getHeaderField("Location") ?: throw IllegalStateException("Invalid redirect")
                         current = java.net.URI.create(current).resolve(loc).toString()
                         if (++redirects > 5) throw IllegalStateException("Too many redirects")
-                        continue
                     }
                     200 -> {
-                        val out = java.io.ByteArrayOutputStream()
+                        val out = ByteArrayOutputStream()
                         val buffer = ByteArray(1024)
                         conn.inputStream.use { input ->
                             while (true) {
                                 val read = input.read(buffer)
                                 if (read <= 0) break
-                                if (out.size() + read > maxBytes) throw IllegalStateException("Signature is too large")
+                                if (out.size() + read > maxBytes) {
+                                    throw IllegalStateException("Downloaded file is too large")
+                                }
                                 out.write(buffer, 0, read)
                             }
                         }
@@ -248,67 +305,55 @@ class LlamaManager(private val context: Context) {
     }
 
     private fun downloadVerified(url: String, dest: File, expected: Long, digest: String, onProgress: (Int) -> Unit): String {
+        if (expected <= 0 || expected > LlamaReleasePolicy.MAX_ASSET) {
+            throw IllegalStateException("Release asset has an invalid size")
+        }
+        if (!LlamaReleasePolicy.isValidSha256Digest("sha256:$digest")) {
+            throw IllegalStateException("Release asset is missing a SHA-256 digest")
+        }
         var current = url
         var redirects = 0
         while (true) {
-            if (!isReleaseUrl(current)) throw IllegalStateException("Invalid download destination")
+            if (!LlamaReleasePolicy.isReleaseAssetUrl(current)) {
+                throw IllegalStateException("Invalid download destination")
+            }
             val conn = URL(current).openConnection() as HttpURLConnection
             conn.instanceFollowRedirects = false
             conn.connectTimeout = 20000; conn.readTimeout = 30000
-            when (val code = conn.responseCode) {
-                in 300..399 -> {
-                    val loc = conn.getHeaderField("Location") ?: throw IllegalStateException("Invalid redirect")
-                    current = java.net.URI.create(current).resolve(loc).toString()
-                    conn.disconnect()
-                    if (++redirects > 5) throw IllegalStateException("Too many redirects")
-                    continue
-                }
-                200 -> {
-                    val md = MessageDigest.getInstance("SHA-256")
-                    var total = 0L
-                    val buffer = ByteArray(64 * 1024)
-                    FileOutputStream(dest).use { out ->
-                        conn.inputStream.use { input ->
-                            while (true) {
-                                val read = input.read(buffer)
-                                if (read <= 0) break
-                                total += read
-                                if (expected > 0 && total > expected) throw IllegalStateException("Size mismatch")
-                                md.update(buffer, 0, read)
-                                out.write(buffer, 0, read)
-                                if (expected > 0) onProgress(min(99, (total * 100 / expected).toInt()))
+            try {
+                when (val code = conn.responseCode) {
+                    in 300..399 -> {
+                        val loc = conn.getHeaderField("Location") ?: throw IllegalStateException("Invalid redirect")
+                        current = java.net.URI.create(current).resolve(loc).toString()
+                        if (++redirects > 5) throw IllegalStateException("Too many redirects")
+                    }
+                    200 -> {
+                        val md = MessageDigest.getInstance("SHA-256")
+                        var total = 0L
+                        val buffer = ByteArray(64 * 1024)
+                        FileOutputStream(dest).use { out ->
+                            conn.inputStream.use { input ->
+                                while (true) {
+                                    val read = input.read(buffer)
+                                    if (read <= 0) break
+                                    total += read
+                                    if (total > expected) throw IllegalStateException("Size mismatch")
+                                    md.update(buffer, 0, read)
+                                    out.write(buffer, 0, read)
+                                    onProgress(min(99, (total * 100 / expected).toInt()))
+                                }
                             }
                         }
+                        if (total != expected) throw IllegalStateException("Size mismatch")
+                        val actual = md.digest().joinToString("") { "%02x".format(it) }
+                        if (!actual.equals(digest, ignoreCase = true)) {
+                            throw IllegalStateException("Integrity check failed")
+                        }
+                        return actual
                     }
-                    if (expected > 0 && total != expected) throw IllegalStateException("Size mismatch")
-                    val actual = md.digest().joinToString("") { "%02x".format(it) }
-                    if (digest.isNotBlank() && !actual.equals(digest, ignoreCase = true)) {
-                        throw IllegalStateException("Integrity check failed")
-                    }
-                    conn.disconnect()
-                    return actual
+                    else -> throw IllegalStateException("Download failed: $code")
                 }
-                else -> { conn.disconnect(); throw IllegalStateException("Download failed: $code") }
-            }
-        }
-    }
-
-    private fun unzip(zip: File, dest: File) {
-        val stream = java.util.zip.ZipInputStream(zip.inputStream().buffered())
-        val buf = ByteArray(64 * 1024)
-        stream.use { zis ->
-            while (true) {
-                val entry = zis.nextEntry ?: break
-                val name = entry.name.replace('\\', '/')
-                if (name.startsWith("/") || name.contains("..")) { zis.closeEntry(); continue }
-                val out = File(dest, name)
-                if (entry.isDirectory) { out.mkdirs(); zis.closeEntry(); continue }
-                out.parentFile?.mkdirs()
-                FileOutputStream(out).use { os ->
-                    while (true) { val n = zis.read(buf); if (n <= 0) break; os.write(buf, 0, n) }
-                }
-                zis.closeEntry()
-            }
+            } finally { conn.disconnect() }
         }
     }
 
@@ -630,7 +675,7 @@ class LlamaManager(private val context: Context) {
         if (settings.optBoolean("useJinja", false)) args.add("--jinja")
 
         val builder = ProcessBuilder(listOf(exe.absolutePath) + args)
-            .directory(binDir)
+            .directory(exe.parentFile ?: binDir)
             .redirectErrorStream(true)
         val process = builder.start()
         processes[actualPort] = process

@@ -3749,7 +3749,7 @@ export const en = {
     notInstalled: "Not installed",
     version: "Version",
     latest: "latest",
-    llamaDesc: "Local inference engine used by AI Runner and the chatbot. This build tracks upstream llama.cpp and includes Hy4 Flash support.",
+    llamaDesc: "Local inference engine used by AI Runner and the chatbot. Binaries are downloaded from the official llama.cpp releases.",
     install: "Install",
     update: "Update",
     reinstallUpdate: "Reinstall / Update",

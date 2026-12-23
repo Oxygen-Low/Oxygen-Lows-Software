@@ -14,7 +14,7 @@ namespace DesktopApp
     /// Shared, on-disk cache for GitHub release API responses.
     ///
     /// Unauthenticated GitHub API calls are limited to 60 requests/hour per IP.
-    /// The app checks for llama.cpp and application updates in several places,
+    /// The app checks for app updates and llama.cpp updates in several places,
     /// so without caching those calls quickly exhaust the limit (especially on
     /// shared/NAT IPs). Responses are reused for an hour and revalidated with
     /// ETag; a 304 response does not count against the rate limit. When GitHub

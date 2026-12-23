@@ -1477,7 +1477,7 @@ public partial class MainWindow : Window
         if (ex is System.IO.IOException)
             return "Could not write llama.cpp files. Check free disk space and antivirus settings.";
         if (message.IndexOf("No compatible", StringComparison.OrdinalIgnoreCase) >= 0)
-            return "No compatible llama.cpp build is available for this release yet.";
+            return "No compatible llama.cpp build is available from the official releases.";
         if (message.IndexOf("integrity", StringComparison.OrdinalIgnoreCase) >= 0 ||
             message.IndexOf("size mismatch", StringComparison.OrdinalIgnoreCase) >= 0)
             return "The downloaded file failed verification. Please try again.";

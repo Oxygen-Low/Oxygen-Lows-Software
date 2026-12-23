@@ -8,7 +8,7 @@ import java.net.URL
  * Shared, on-disk cache for GitHub release API responses.
  *
  * Unauthenticated GitHub API calls are limited to 60 requests/hour per IP.
- * App updates, llama.cpp updates and installs all read the same release, so
+ * App updates and llama.cpp updates read their respective GitHub releases, so
  * responses are cached for an hour and revalidated with ETag. When GitHub
  * reports rate limiting, stale cached data is served instead of failing.
  */
