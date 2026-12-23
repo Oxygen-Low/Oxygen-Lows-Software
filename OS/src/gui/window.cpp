@@ -44,6 +44,41 @@ static void update_client_bounds(Window* win) {
     if (win->client_bounds.height < 0) win->client_bounds.height = 0;
 }
 
+// Clamp a window into the usable desktop area above the taskbar. This keeps
+// windows from overflowing small VirtualBox/fallback resolutions and leaves a
+// visible margin so an app never appears to fill the whole screen.
+static void clamp_bounds_to_work_area(Rect& b) {
+    int32_t screen_w = static_cast<int32_t>(fb_get_width());
+    int32_t screen_h = static_cast<int32_t>(fb_get_height());
+    if (screen_w <= 0 || screen_h <= 0) return;
+
+    int32_t margin = WINDOW_SCREEN_MARGIN;
+    int32_t work_h = screen_h - WINDOW_TASKBAR_HEIGHT;
+    if (work_h < WINDOW_MIN_HEIGHT) work_h = screen_h;
+
+    int32_t max_w = screen_w - margin * 2;
+    if (max_w < WINDOW_MIN_WIDTH) max_w = screen_w;
+    int32_t max_h = work_h - margin * 2;
+    if (max_h < WINDOW_MIN_HEIGHT) max_h = work_h;
+
+    if (b.width < WINDOW_MIN_WIDTH) b.width = (max_w >= WINDOW_MIN_WIDTH) ? WINDOW_MIN_WIDTH : max_w;
+    if (b.height < WINDOW_MIN_HEIGHT) b.height = (max_h >= WINDOW_MIN_HEIGHT) ? WINDOW_MIN_HEIGHT : max_h;
+    if (b.width > max_w) b.width = max_w;
+    if (b.height > max_h) b.height = max_h;
+    if (b.width < 1) b.width = 1;
+    if (b.height < 1) b.height = 1;
+
+    int32_t min_x = (max_w == screen_w) ? 0 : margin;
+    int32_t min_y = (max_h == work_h) ? 0 : margin;
+    if (b.x < min_x) b.x = min_x;
+    if (b.x + b.width > screen_w - min_x) b.x = screen_w - min_x - b.width;
+    if (b.x < 0) b.x = 0;
+
+    if (b.y < min_y) b.y = min_y;
+    if (b.y + b.height > work_h - min_y) b.y = work_h - min_y - b.height;
+    if (b.y < 0) b.y = 0;
+}
+
 static Rect get_close_btn_rect(const Window* win) {
     return Rect(
         win->bounds.x + win->bounds.width - WINDOW_BORDER_WIDTH - WINDOW_BTN_SIZE - 4,
@@ -137,7 +172,9 @@ Window* wm_create_window(const char* title, int32_t x, int32_t y, int32_t w, int
     win->title[i] = '\0';
     win->title[WINDOW_MAX_TITLE_LEN - 1] = '\0';
 
-    win->bounds = Rect(x, y, w, h);
+    Rect clamped(x, y, w, h);
+    clamp_bounds_to_work_area(clamped);
+    win->bounds = clamped;
     win->normal_bounds = win->bounds;
     win->flags = flags | WF_RESIZABLE | WF_MAXIMIZABLE; // Enable resizing and maximizing by default
     win->state = WS_NORMAL;
@@ -173,7 +210,8 @@ Window* wm_create_window(const char* title, int32_t x, int32_t y, int32_t w, int
     }
 
     serial_printf("[WM] Created window '%s' (ID %u) at (%d, %d, %d, %d)\n",
-                  win->title, win->id, x, y, w, h);
+                  win->title, win->id, win->bounds.x, win->bounds.y,
+                  win->bounds.width, win->bounds.height);
 
     return win;
 }
@@ -275,7 +313,10 @@ void wm_minimize_window(Window* win) {
 void wm_restore_window(Window* win) {
     if (!win) return;
     if (win->state == WS_MAXIMIZED) {
-        win->bounds = win->normal_bounds;
+        Rect restored = win->normal_bounds;
+        clamp_bounds_to_work_area(restored);
+        win->bounds = restored;
+        win->normal_bounds = restored;
         update_client_bounds(win);
         if (win->app) win->app->on_resize(win->client_bounds.width, win->client_bounds.height);
     }
@@ -293,7 +334,7 @@ void wm_maximize_window(Window* win) {
     win->normal_bounds = win->bounds;
     int32_t screen_w = static_cast<int32_t>(fb_get_width());
     int32_t screen_h = static_cast<int32_t>(fb_get_height());
-    int32_t usable_h = screen_h - 32; // Leave taskbar visible
+    int32_t usable_h = screen_h - WINDOW_TASKBAR_HEIGHT; // Leave taskbar visible
 
     win->bounds = Rect(0, 0, screen_w, usable_h);
     win->state = WS_MAXIMIZED;
@@ -301,6 +342,38 @@ void wm_maximize_window(Window* win) {
     wm_focus_window(win);
     if (win->app) {
         win->app->on_resize(win->client_bounds.width, win->client_bounds.height);
+    }
+}
+
+void wm_on_resolution_changed(void) {
+    int32_t screen_w = static_cast<int32_t>(fb_get_width());
+    int32_t screen_h = static_cast<int32_t>(fb_get_height());
+    int32_t usable_h = screen_h - WINDOW_TASKBAR_HEIGHT;
+    if (usable_h < WINDOW_MIN_HEIGHT) usable_h = screen_h;
+
+    Window* curr = g_wm_head;
+    while (curr) {
+        if (curr->state == WS_MAXIMIZED) {
+            curr->bounds = Rect(0, 0, screen_w, usable_h);
+            update_client_bounds(curr);
+            if (curr->app) {
+                curr->app->on_resize(curr->client_bounds.width, curr->client_bounds.height);
+            }
+        } else {
+            Rect old_b = curr->bounds;
+            Rect b = curr->bounds;
+            clamp_bounds_to_work_area(b);
+            curr->bounds = b;
+            curr->normal_bounds = b;
+            update_client_bounds(curr);
+            bool changed = (old_b.x != b.x || old_b.y != b.y ||
+                            old_b.width != b.width || old_b.height != b.height);
+            if (changed && curr->app) {
+                curr->app->on_resize(curr->client_bounds.width, curr->client_bounds.height);
+            }
+        }
+        curr->is_dirty = true;
+        curr = curr->next;
     }
 }
 
@@ -526,8 +599,15 @@ bool wm_handle_mouse_move(int32_t x, int32_t y) {
         }
 
         // Clamp to screen boundaries
+        if (new_b.x < 0) new_b.x = 0;
+        if (new_b.x + new_b.width > screen_w) new_b.x = screen_w - new_b.width;
+        if (new_b.x < 0) { new_b.width += new_b.x; new_b.x = 0; }
         if (new_b.y < 0) new_b.y = 0;
-        if (new_b.y + new_b.height > screen_h - 32) new_b.height = screen_h - 32 - new_b.y;
+        if (new_b.y + new_b.height > screen_h - WINDOW_TASKBAR_HEIGHT) {
+            new_b.height = screen_h - WINDOW_TASKBAR_HEIGHT - new_b.y;
+        }
+        if (new_b.width < WINDOW_MIN_WIDTH) new_b.width = WINDOW_MIN_WIDTH;
+        if (new_b.height < WINDOW_MIN_HEIGHT) new_b.height = WINDOW_MIN_HEIGHT;
 
         g_resize_window->bounds = new_b;
         g_resize_window->normal_bounds = new_b;
@@ -549,7 +629,9 @@ bool wm_handle_mouse_move(int32_t x, int32_t y) {
         if (new_x < -g_drag_window->bounds.width + 50) new_x = -g_drag_window->bounds.width + 50;
         if (new_x > screen_w - 50) new_x = screen_w - 50;
         if (new_y < 0) new_y = 0;
-        if (new_y > screen_h - 32 - WINDOW_TITLEBAR_HEIGHT) new_y = screen_h - 32 - WINDOW_TITLEBAR_HEIGHT;
+        if (new_y > screen_h - WINDOW_TASKBAR_HEIGHT - WINDOW_TITLEBAR_HEIGHT) {
+            new_y = screen_h - WINDOW_TASKBAR_HEIGHT - WINDOW_TITLEBAR_HEIGHT;
+        }
 
         g_drag_window->bounds.x = new_x;
         g_drag_window->bounds.y = new_y;
@@ -662,10 +744,41 @@ void wm_render(void) {
                                                 theme->titlebar_text_inactive.b, 90));
                 }
 
-                // Window Title
+                // Window Title (truncate so it never overlaps the titlebar buttons)
                 int32_t text_x = b.x + 14;
                 int32_t text_y = b.y + (WINDOW_TITLEBAR_HEIGHT - 16) / 2;
-                font_draw_string(text_x, text_y, curr->title,
+                int32_t buttons_w = 0;
+                if (curr->flags & WF_CLOSABLE) buttons_w += WINDOW_BTN_SIZE + 4;
+                if (curr->flags & WF_MAXIMIZABLE) buttons_w += WINDOW_BTN_SIZE + 4;
+                if (curr->flags & WF_MINIMIZABLE) buttons_w += WINDOW_BTN_SIZE + 4;
+                int32_t title_px = b.width - 14 - buttons_w - 8;
+                int32_t title_chars = title_px / FONT_CHAR_WIDTH;
+                char title_buf[WINDOW_MAX_TITLE_LEN];
+                size_t ti = 0;
+                if (title_chars < 1) title_chars = 1;
+                size_t len = 0;
+                while (curr->title[len]) len++;
+                if (len <= static_cast<size_t>(title_chars)) {
+                    while (curr->title[ti] && ti < sizeof(title_buf) - 1) {
+                        title_buf[ti] = curr->title[ti];
+                        ti++;
+                    }
+                } else if (title_chars <= 2) {
+                    while (ti < static_cast<size_t>(title_chars) && ti < sizeof(title_buf) - 1) {
+                        title_buf[ti] = '.';
+                        ti++;
+                    }
+                } else {
+                    size_t keep = static_cast<size_t>(title_chars - 2);
+                    while (ti < keep && curr->title[ti] && ti < sizeof(title_buf) - 1) {
+                        title_buf[ti] = curr->title[ti];
+                        ti++;
+                    }
+                    title_buf[ti++] = '.';
+                    title_buf[ti++] = '.';
+                }
+                title_buf[ti] = '\0';
+                font_draw_string(text_x, text_y, title_buf,
                                  focused ? theme->titlebar_text_active : theme->titlebar_text_inactive);
 
                 Color glyph_active = theme->titlebar_text_active;

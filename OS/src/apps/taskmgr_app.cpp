@@ -286,11 +286,13 @@ void TaskMgrApp::on_paint(const Rect& client_area) {
     gfx_fill_rounded_rect(client_area.x + 230, client_area.y + 4, 100, 24, 3, t3_bg);
     font_draw_string(client_area.x + 245, client_area.y + 8, "Services", (m_current_tab == 2) ? COLOR_BLACK : COLOR_WHITE);
 
-    // System summary stats (Right aligned in header)
+    // System summary stats (Right aligned in header, hidden on very narrow windows)
     size_t ram_used = pmm_get_used_memory() / (1024 * 1024);
     size_t ram_total = pmm_get_total_memory() / (1024 * 1024);
-    font_printf(client_area.x + client_area.width - 190, client_area.y + 8, Color(150, 163, 188, 255), COLOR_TRANSPARENT,
-                "RAM: %uMB / %uMB", static_cast<unsigned int>(ram_used), static_cast<unsigned int>(ram_total));
+    if (client_area.width >= 560) {
+        font_printf(client_area.x + client_area.width - 190, client_area.y + 8, Color(150, 163, 188, 255), COLOR_TRANSPARENT,
+                    "RAM: %uMB / %uMB", static_cast<unsigned int>(ram_used), static_cast<unsigned int>(ram_total));
+    }
 
     if (m_current_tab == 0) {
         draw_processes_view(client_area);
@@ -305,16 +307,24 @@ void TaskMgrApp::draw_processes_view(const Rect& client_area) {
     const Theme* theme = theme_get_current();
 
     // Table Header Row (y: 36)
+    bool compact = (client_area.width < 520);
+    int32_t c_pid = 12;
+    int32_t c_name = compact ? 45 : 55;
+    int32_t c_state = compact ? (client_area.width * 45) / 100 : 230;
+    int32_t c_prio = compact ? (client_area.width - 170) : 310;
+    int32_t c_cpu = compact ? (client_area.width - 130) : 360;
+    int32_t c_mem = compact ? (client_area.width - 80) : 420;
+
     int32_t th_y = client_area.y + 36;
     gfx_fill_rect(client_area.x + 4, th_y, client_area.width - 8, 22, Color(24, 32, 52, 255));
     gfx_draw_rect(client_area.x + 4, th_y, client_area.width - 8, 22, Color(48, 62, 90, 255));
 
-    font_draw_string(client_area.x + 12, th_y + 3, "PID", Color(240, 163, 94, 255));
-    font_draw_string(client_area.x + 55, th_y + 3, "Process Name", Color(240, 163, 94, 255));
-    font_draw_string(client_area.x + 230, th_y + 3, "State", Color(240, 163, 94, 255));
-    font_draw_string(client_area.x + 310, th_y + 3, "Prio", Color(240, 163, 94, 255));
-    font_draw_string(client_area.x + 360, th_y + 3, "CPU%", Color(240, 163, 94, 255));
-    font_draw_string(client_area.x + 420, th_y + 3, "Memory", Color(240, 163, 94, 255));
+    font_draw_string(client_area.x + c_pid, th_y + 3, "PID", Color(240, 163, 94, 255));
+    font_draw_string(client_area.x + c_name, th_y + 3, compact ? "Process" : "Process Name", Color(240, 163, 94, 255));
+    font_draw_string(client_area.x + c_state, th_y + 3, "State", Color(240, 163, 94, 255));
+    font_draw_string(client_area.x + c_prio, th_y + 3, "Prio", Color(240, 163, 94, 255));
+    font_draw_string(client_area.x + c_cpu, th_y + 3, "CPU%", Color(240, 163, 94, 255));
+    font_draw_string(client_area.x + c_mem, th_y + 3, "Memory", Color(240, 163, 94, 255));
 
     // Process Rows
     int32_t row_y = th_y + 24;
@@ -330,10 +340,13 @@ void TaskMgrApp::draw_processes_view(const Rect& client_area) {
         gfx_fill_rect(client_area.x + 4, row_y, client_area.width - 8, 20, row_bg);
 
         // PID
-        font_printf(client_area.x + 12, row_y + 2, COLOR_WHITE, COLOR_TRANSPARENT, "%2u", info.id);
+        font_printf(client_area.x + c_pid, row_y + 2, COLOR_WHITE, COLOR_TRANSPARENT, "%2u", info.id);
 
         // Name
-        font_draw_string(client_area.x + 55, row_y + 2, info.name, selected ? COLOR_WHITE : Color(242, 245, 250, 255));
+        Rect name_rect(client_area.x + c_name, row_y + 2,
+                       (client_area.x + c_state - 4) - (client_area.x + c_name), FONT_CHAR_HEIGHT);
+        font_draw_string_bounded(name_rect, client_area.x + c_name, row_y + 2, info.name,
+                                 selected ? COLOR_WHITE : Color(242, 245, 250, 255));
 
         // State string
         const char* state_str = "READY";
@@ -348,16 +361,16 @@ void TaskMgrApp::draw_processes_view(const Rect& client_area) {
             state_str = "DEAD";
             state_col = Color(216, 102, 98, 255);
         }
-        font_draw_string(client_area.x + 230, row_y + 2, state_str, state_col);
+        font_draw_string(client_area.x + c_state, row_y + 2, state_str, state_col);
 
         // Prio
-        font_printf(client_area.x + 315, row_y + 2, Color(150, 163, 188, 255), COLOR_TRANSPARENT, "%u", info.priority);
+        font_printf(client_area.x + c_prio, row_y + 2, Color(150, 163, 188, 255), COLOR_TRANSPARENT, "%u", info.priority);
 
         // CPU %
-        font_printf(client_area.x + 365, row_y + 2, Color(242, 245, 250, 255), COLOR_TRANSPARENT, "%u%%", info.cpu_usage_pct);
+        font_printf(client_area.x + c_cpu, row_y + 2, Color(242, 245, 250, 255), COLOR_TRANSPARENT, "%u%%", info.cpu_usage_pct);
 
         // Stack/Memory
-        font_printf(client_area.x + 420, row_y + 2, Color(150, 163, 188, 255), COLOR_TRANSPARENT, "%u KB", static_cast<unsigned int>(info.stack_size / 1024));
+        font_printf(client_area.x + c_mem, row_y + 2, Color(150, 163, 188, 255), COLOR_TRANSPARENT, "%u KB", static_cast<unsigned int>(info.stack_size / 1024));
 
         row_y += 22;
         if (row_y > client_area.y + client_area.height - 40) break;
@@ -474,15 +487,24 @@ void TaskMgrApp::draw_services_view(const Rect& client_area) {
     size_t svc_count = service_get_count();
 
     // Table Header Row (y: 36)
+    bool compact = (client_area.width < 520);
+    int32_t s_name = 12;
+    int32_t s_display = compact ? 90 : 120;
+    int32_t s_status = compact ? (client_area.width - 210) : 290;
+    int32_t s_startup = compact ? (client_area.width - 150) : 360;
+    int32_t s_critical = compact ? (client_area.width - 85) : 435;
+
     int32_t th_y = client_area.y + 36;
     gfx_fill_rect(client_area.x + 4, th_y, client_area.width - 8, 22, Color(24, 32, 52, 255));
     gfx_draw_rect(client_area.x + 4, th_y, client_area.width - 8, 22, Color(48, 62, 90, 255));
 
-    font_draw_string(client_area.x + 12, th_y + 3, "Name", Color(240, 163, 94, 255));
-    font_draw_string(client_area.x + 120, th_y + 3, "Display Name", Color(240, 163, 94, 255));
-    font_draw_string(client_area.x + 290, th_y + 3, "Status", Color(240, 163, 94, 255));
-    font_draw_string(client_area.x + 360, th_y + 3, "Startup", Color(240, 163, 94, 255));
-    font_draw_string(client_area.x + 435, th_y + 3, "Critical", Color(240, 163, 94, 255));
+    font_draw_string(client_area.x + s_name, th_y + 3, "Name", Color(240, 163, 94, 255));
+    font_draw_string(client_area.x + s_display, th_y + 3, compact ? "Display" : "Display Name", Color(240, 163, 94, 255));
+    font_draw_string(client_area.x + s_status, th_y + 3, "Status", Color(240, 163, 94, 255));
+    font_draw_string(client_area.x + s_startup, th_y + 3, "Startup", Color(240, 163, 94, 255));
+    if (!compact) {
+        font_draw_string(client_area.x + s_critical, th_y + 3, "Critical", Color(240, 163, 94, 255));
+    }
 
     // Service Rows
     int32_t row_y = th_y + 24;
@@ -496,26 +518,33 @@ void TaskMgrApp::draw_services_view(const Rect& client_area) {
         gfx_fill_rect(client_area.x + 4, row_y, client_area.width - 8, 20, row_bg);
 
         // Name
-        font_draw_string(client_area.x + 12, row_y + 2, info.name, selected ? COLOR_WHITE : Color(204, 214, 229, 255));
+        font_draw_string(client_area.x + s_name, row_y + 2, info.name, selected ? COLOR_WHITE : Color(204, 214, 229, 255));
 
-        // Display Name
-        font_draw_string(client_area.x + 120, row_y + 2, info.display_name, selected ? COLOR_WHITE : Color(242, 245, 250, 255));
+        // Display Name (clipped to column boundary on compact layouts)
+        Rect disp_rect(client_area.x + s_display, row_y + 2,
+                       (client_area.x + s_status - 4) - (client_area.x + s_display), FONT_CHAR_HEIGHT);
+        font_draw_string_bounded(disp_rect, client_area.x + s_display, row_y + 2,
+                                 info.display_name, selected ? COLOR_WHITE : Color(242, 245, 250, 255));
 
         // Status
         const char* status_str = (info.status == SERVICE_RUNNING) ? "Running" : "Stopped";
         Color status_col = (info.status == SERVICE_RUNNING) ? Color(108, 184, 142, 255) : Color(216, 102, 98, 255);
-        font_draw_string(client_area.x + 290, row_y + 2, status_str, status_col);
+        font_draw_string(client_area.x + s_status, row_y + 2, status_str, status_col);
 
         // Startup
         const char* startup_str = (info.startup_type == SERVICE_STARTUP_AUTOMATIC) ? "Auto" : "Disabled";
         Color startup_col = (info.startup_type == SERVICE_STARTUP_AUTOMATIC) ? Color(240, 163, 94, 255) : Color(150, 163, 188, 255);
-        font_draw_string(client_area.x + 360, row_y + 2, startup_str, startup_col);
+        font_draw_string(client_area.x + s_startup, row_y + 2, startup_str, startup_col);
 
         // Critical
-        if (info.is_critical) {
-            font_draw_string(client_area.x + 435, row_y + 2, "Yes (Core)", Color(232, 178, 88, 255));
-        } else {
-            font_draw_string(client_area.x + 435, row_y + 2, "No", Color(150, 163, 188, 255));
+        if (!compact) {
+            if (info.is_critical) {
+                font_draw_string(client_area.x + s_critical, row_y + 2, "Yes (Core)", Color(232, 178, 88, 255));
+            } else {
+                font_draw_string(client_area.x + s_critical, row_y + 2, "No", Color(150, 163, 188, 255));
+            }
+        } else if (info.is_critical) {
+            font_draw_string(client_area.x + s_critical, row_y + 2, "*", Color(232, 178, 88, 255));
         }
 
         row_y += 22;

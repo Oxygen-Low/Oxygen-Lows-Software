@@ -34,6 +34,25 @@ static const CalcButton g_calc_buttons[20] = {
     {"%",   198, 270, 56, 42, Color(50, 110, 120, 255), COLOR_WHITE},
 };
 
+static Rect calc_button_rect(const Rect& client_area, int32_t idx) {
+    const int32_t pad_x = 12;
+    const int32_t gap_x = 6;
+    const int32_t gap_y = 6;
+    const int32_t grid_top = 70;
+    int32_t btn_w = (client_area.width - pad_x * 2 - gap_x * 3) / 4;
+    if (btn_w < 8) btn_w = 8;
+    int32_t avail_h = client_area.height - grid_top - 10;
+    int32_t btn_h = (avail_h - gap_y * 4) / 5;
+    if (btn_h > 42) btn_h = 42;
+    if (btn_h < 12) btn_h = 12;
+
+    int32_t col = idx % 4;
+    int32_t row = idx / 4;
+    return Rect(client_area.x + pad_x + col * (btn_w + gap_x),
+                client_area.y + grid_top + row * (btn_h + gap_y),
+                btn_w, btn_h);
+}
+
 CalculatorApp::CalculatorApp()
     : m_window(nullptr), m_current_value(0.0), m_stored_value(0.0),
       m_pending_op('\0'), m_new_number_entry(true), m_has_decimal(false),
@@ -295,10 +314,12 @@ void CalculatorApp::handle_button_click(const char* label) {
 
 void CalculatorApp::on_mouse_down(int32_t local_x, int32_t local_y, uint8_t buttons) {
     UNUSED(buttons);
+    if (!m_window) return;
+    const Rect& ca = m_window->client_bounds;
     for (int32_t i = 0; i < 20; ++i) {
         const CalcButton& btn = g_calc_buttons[i];
-        Rect r(btn.x, btn.y, btn.w, btn.h);
-        if (r.contains(local_x, local_y)) {
+        Rect r = calc_button_rect(ca, i);
+        if (r.contains(local_x + ca.x, local_y + ca.y)) {
             m_pressed_button_idx = i;
             handle_button_click(btn.label);
             if (m_window) m_window->is_dirty = true;
@@ -358,20 +379,21 @@ void CalculatorApp::on_paint(const Rect& client_area) {
 
     font_draw_string(text_x, text_y, m_display_str, num_color);
 
-    // 2. 4x5 Button Grid
+    // 2. 4x5 Button Grid (responsive to the client area size)
     for (int32_t i = 0; i < 20; ++i) {
         const CalcButton& btn = g_calc_buttons[i];
-        int32_t bx = client_area.x + btn.x;
-        int32_t by = client_area.y + btn.y;
+        Rect br = calc_button_rect(client_area, i);
+        int32_t bx = br.x;
+        int32_t by = br.y;
 
         Color bg = (m_pressed_button_idx == i) ? Color(50, 110, 120, 255) : btn.bg_color;
-        gfx_fill_rounded_rect(bx, by, btn.w, btn.h, 4, bg);
-        gfx_draw_rounded_rect(bx, by, btn.w, btn.h, 4, Color(48, 62, 90, 255));
+        gfx_fill_rounded_rect(bx, by, br.width, br.height, 4, bg);
+        gfx_draw_rounded_rect(bx, by, br.width, br.height, 4, Color(48, 62, 90, 255));
 
         // Center Label
         int32_t label_w = font_measure_string_width(btn.label);
-        int32_t lx = bx + (btn.w - label_w) / 2;
-        int32_t ly = by + (btn.h - 16) / 2;
+        int32_t lx = bx + (br.width - label_w) / 2;
+        int32_t ly = by + (br.height - 16) / 2;
         font_draw_string(lx, ly, btn.label, btn.fg_color);
     }
 }

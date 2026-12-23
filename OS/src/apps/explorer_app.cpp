@@ -149,6 +149,16 @@ void ExplorerApp::open_selected_item(void) {
 
 void ExplorerApp::on_mouse_down(int32_t local_x, int32_t local_y, uint8_t buttons) {
     UNUSED(buttons);
+    int32_t cw = m_window ? m_window->client_bounds.width : 620;
+    int32_t ch = m_window ? m_window->client_bounds.height : 420;
+    int32_t bar_h = 32;
+    int32_t sidebar_w = (cw < 420) ? 90 : 118;
+    int32_t preview_h = ch / 3;
+    if (preview_h < 72) preview_h = 72;
+    if (preview_h > 130) preview_h = 130;
+    int32_t main_h = ch - bar_h - preview_h;
+    if (main_h < 20) main_h = (ch > bar_h) ? (ch - bar_h) : 1;
+
     // 1. Top Bar: [Up] button (x: 8 to 56, y: 6 to 26)
     if (local_y >= 6 && local_y <= 26) {
         if (local_x >= 8 && local_x <= 56) {
@@ -160,9 +170,9 @@ void ExplorerApp::on_mouse_down(int32_t local_x, int32_t local_y, uint8_t button
         }
     }
 
-    // 2. Sidebar Quick Links (x: 0 to 120, y: 36 to 240)
-    if (local_x >= 6 && local_x <= 114 && local_y >= 36 && local_y <= 240) {
-        int32_t item_idx = (local_y - 40) / 24;
+    // 2. Sidebar Quick Links
+    if (local_x >= 0 && local_x <= sidebar_w && local_y >= bar_h + 4 && local_y <= bar_h + main_h) {
+        int32_t item_idx = (local_y - (bar_h + 8)) / 24;
         if (item_idx == 0) navigate_to("/");
         else if (item_idx == 1) navigate_to("/system");
         else if (item_idx == 2) navigate_to("/docs");
@@ -170,9 +180,9 @@ void ExplorerApp::on_mouse_down(int32_t local_x, int32_t local_y, uint8_t button
         return;
     }
 
-    // 3. File List Items (x: 124 to end, y: 36 to 240)
-    if (local_x >= 124 && local_y >= 36 && local_y <= 240) {
-        int32_t item_idx = (local_y - 38) / 20;
+    // 3. File List Items
+    if (local_x >= sidebar_w + 1 && local_y >= bar_h + 4 && local_y <= bar_h + main_h) {
+        int32_t item_idx = (local_y - (bar_h + 4)) / 20;
         if (item_idx >= 0 && item_idx < static_cast<int32_t>(m_item_count)) {
             if (m_selected_index == item_idx) {
                 // Double click / second click opens directory
@@ -223,8 +233,12 @@ void ExplorerApp::on_paint(const Rect& client_area) {
     font_draw_string(path_box_x + 8, client_area.y + 8, m_current_path, Color(240, 163, 94, 255));
 
     // 2. Left Sidebar (Directory Quick-Links)
-    int32_t sidebar_w = 118;
-    int32_t main_h = client_area.height - bar_h - 130; // Leave 130px for preview
+    int32_t sidebar_w = (client_area.width < 420) ? 90 : 118;
+    int32_t preview_h = client_area.height / 3;
+    if (preview_h < 72) preview_h = 72;
+    if (preview_h > 130) preview_h = 130;
+    int32_t main_h = client_area.height - bar_h - preview_h;
+    if (main_h < 20) main_h = (client_area.height > bar_h) ? (client_area.height - bar_h) : 1;
     gfx_fill_rect(client_area.x, client_area.y + bar_h, sidebar_w, main_h, COLOR_EXP_SIDEBAR);
     gfx_fill_rect(client_area.x + sidebar_w, client_area.y + bar_h, 1, main_h, Color(48, 62, 90, 255));
 
@@ -266,15 +280,16 @@ void ExplorerApp::on_paint(const Rect& client_area) {
 
     // 4. Bottom File Preview Pane
     int32_t preview_y = client_area.y + bar_h + main_h;
-    int32_t preview_h = client_area.height - bar_h - main_h;
-    gfx_fill_rect(client_area.x, preview_y, client_area.width, preview_h, COLOR_EXP_PREVIEW);
+    int32_t preview_area_h = client_area.height - bar_h - main_h;
+    if (preview_area_h < 0) preview_area_h = 0;
+    gfx_fill_rect(client_area.x, preview_y, client_area.width, preview_area_h, COLOR_EXP_PREVIEW);
     gfx_fill_rect(client_area.x, preview_y, client_area.width, 1, Color(50, 110, 120, 255));
 
     font_draw_string(client_area.x + 8, preview_y + 6, "FILE PREVIEW:", Color(50, 110, 120, 255));
 
     if (m_preview_is_valid && m_preview_ptr) {
         font_draw_string_bounded(
-            Rect(client_area.x + 8, preview_y + 24, client_area.width - 16, preview_h - 28),
+            Rect(client_area.x + 8, preview_y + 24, client_area.width - 16, preview_area_h - 28),
             client_area.x + 8, preview_y + 24,
             m_preview_ptr,
             COLOR_WHITE

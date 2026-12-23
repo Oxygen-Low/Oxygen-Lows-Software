@@ -18,6 +18,7 @@
 #define VBE_DISPI_INDEX_VIRT_HEIGHT 0x7
 #define VBE_DISPI_INDEX_X_OFFSET    0x8
 #define VBE_DISPI_INDEX_Y_OFFSET    0x9
+#define VBE_DISPI_INDEX_VIDEO_MEMORY_64K 0x0A
 
 // VBE Dispi Interface Version IDs
 #define VBE_DISPI_ID0 0xB0C0
@@ -55,9 +56,12 @@ uint16_t vbe_read(uint16_t index);
 bool vbe_is_available(void);
 uint16_t vbe_get_version(void);
 void vbe_get_resolution(uint32_t* width, uint32_t* height, uint32_t* bpp);
+uint64_t vbe_get_video_memory_bytes(void);
+bool vbe_get_caps(uint32_t* max_width, uint32_t* max_height, uint32_t* max_bpp);
 
 // Dynamic Video Mode Switching (V03)
 bool vbe_set_resolution(uint32_t width, uint32_t height, uint32_t bpp = 32, bool clear_mem = false);
+bool vbe_apply_best_resolution(void);
 bool vbe_set_bank(uint16_t bank);
 void vbe_set_offset(uint16_t x_offset, uint16_t y_offset);
 

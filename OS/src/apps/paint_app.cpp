@@ -169,10 +169,12 @@ void PaintApp::on_mouse_down(int32_t local_x, int32_t local_y, uint8_t buttons) 
             bx += 52;
         }
 
-        // Brush size selector: 1px, 2px, 4px
-        if (local_x >= 430 && local_x <= 450) { m_brush_size = 1; if (m_window) m_window->is_dirty = true; return; }
-        if (local_x >= 454 && local_x <= 474) { m_brush_size = 2; if (m_window) m_window->is_dirty = true; return; }
-        if (local_x >= 478 && local_x <= 498) { m_brush_size = 4; if (m_window) m_window->is_dirty = true; return; }
+        // Brush size selector: 1px, 2px, 4px (only when visible)
+        if (m_window && m_window->client_bounds.width >= 540) {
+            if (local_x >= 464 && local_x <= 484) { m_brush_size = 1; if (m_window) m_window->is_dirty = true; return; }
+            if (local_x >= 488 && local_x <= 508) { m_brush_size = 2; if (m_window) m_window->is_dirty = true; return; }
+            if (local_x >= 512 && local_x <= 532) { m_brush_size = 4; if (m_window) m_window->is_dirty = true; return; }
+        }
     }
 
     // 2. Color Palette Clicks (y: 34 to 54)
@@ -295,15 +297,19 @@ void PaintApp::on_paint(const Rect& client_area) {
         bx += 52;
     }
 
-    // Brush size indicators: 1, 2, 4
-    font_draw_string(client_area.x + 400, client_area.y + 7, "Size:", Color(96, 102, 116, 255));
-    for (int sz = 1; sz <= 3; ++sz) {
-        int act_sz = (sz == 1) ? 1 : ((sz == 2) ? 2 : 4);
-        int sx = client_area.x + 430 + (sz - 1) * 24;
-        bool is_sz = (m_brush_size == act_sz);
-        gfx_fill_rect(sx, client_area.y + 5, 20, 20, is_sz ? theme->accent : Color(253, 251, 247, 255));
-        gfx_draw_rect(sx, client_area.y + 5, 20, 20, Color(198, 191, 179, 255));
-        font_printf(sx + 6, client_area.y + 6, is_sz ? COLOR_BLACK : COLOR_BLACK, COLOR_TRANSPARENT, "%u", act_sz);
+    // Brush size indicators: 1, 2, 4 (hidden on narrow windows to avoid overlap)
+    bool show_brush_size = (client_area.width >= 540);
+    if (show_brush_size) {
+        int32_t size_label_x = client_area.x + 430;
+        font_draw_string(size_label_x, client_area.y + 7, "Size:", Color(96, 102, 116, 255));
+        for (int sz = 1; sz <= 3; ++sz) {
+            int act_sz = (sz == 1) ? 1 : ((sz == 2) ? 2 : 4);
+            int sx = size_label_x + 34 + (sz - 1) * 24;
+            bool is_sz = (m_brush_size == act_sz);
+            gfx_fill_rect(sx, client_area.y + 5, 20, 20, is_sz ? theme->accent : Color(253, 251, 247, 255));
+            gfx_draw_rect(sx, client_area.y + 5, 20, 20, Color(198, 191, 179, 255));
+            font_printf(sx + 6, client_area.y + 6, is_sz ? COLOR_BLACK : COLOR_BLACK, COLOR_TRANSPARENT, "%u", act_sz);
+        }
     }
 
     // 2. Color Palette Bar
@@ -326,18 +332,25 @@ void PaintApp::on_paint(const Rect& client_area) {
     gfx_fill_rect(px + 60, pal_y + 2, 26, 20, m_current_color);
     gfx_draw_rect(px + 60, pal_y + 2, 26, 20, Color(30, 36, 48, 255));
 
-    // 3. Canvas Viewport Blit
+    // 3. Canvas Viewport Blit (clip to the available client area)
     int32_t canvas_screen_x = client_area.x + 8;
     int32_t canvas_screen_y = client_area.y + 60;
+    int32_t visible_w = client_area.width - 10;
+    if (visible_w > PAINT_CANVAS_W) visible_w = PAINT_CANVAS_W;
+    int32_t visible_h = client_area.height - 60 - 4;
+    if (visible_h > PAINT_CANVAS_H) visible_h = PAINT_CANVAS_H;
+    if (visible_w < 1) visible_w = 1;
+    if (visible_h < 1) visible_h = 1;
 
     // Drop shadow behind canvas
-    gfx_fill_rect(canvas_screen_x + 3, canvas_screen_y + 3, PAINT_CANVAS_W, PAINT_CANVAS_H, Color(0, 0, 0, 60));
+    gfx_fill_rect(canvas_screen_x + 3, canvas_screen_y + 3, visible_w, visible_h, Color(0, 0, 0, 60));
 
     // Border around canvas
-    gfx_draw_rect(canvas_screen_x - 1, canvas_screen_y - 1, PAINT_CANVAS_W + 2, PAINT_CANVAS_H + 2, Color(168, 163, 154, 255));
+    gfx_draw_rect(canvas_screen_x - 1, canvas_screen_y - 1, visible_w + 2, visible_h + 2, Color(168, 163, 154, 255));
 
     // Blit canvas bitmap
     if (m_canvas) {
-        gfx_blit_bitmap(canvas_screen_x, canvas_screen_y, PAINT_CANVAS_W, PAINT_CANVAS_H, m_canvas, PAINT_CANVAS_W);
+        gfx_blit_bitmap(canvas_screen_x, canvas_screen_y, visible_w, visible_h,
+                        m_canvas, PAINT_CANVAS_W * sizeof(uint32_t));
     }
 }

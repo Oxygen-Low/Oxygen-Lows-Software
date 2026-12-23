@@ -304,6 +304,11 @@ extern "C" void kmain(uint64_t multiboot_info_addr, uint64_t magic) {
     bool has_fb = fb_init(multiboot_info_addr);
     if (has_fb) {
         gfx_init(fb_get_config());
+
+        // Negotiate the largest usable VBE DISPI mode supported by the
+        // adapter. This lets VirtualBox/QEMU reach the intended desktop
+        // resolution even when GRUB fell back to a low boot mode.
+        vbe_apply_best_resolution();
         cursor_init();
 
         // Ubuntu/Linux-style autostart service initialization display on Framebuffer
@@ -378,11 +383,16 @@ extern "C" void kmain(uint64_t multiboot_info_addr, uint64_t magic) {
             auto* inst_app = new InstallerApp(init_m);
             int32_t scr_w = static_cast<int32_t>(fb_get_width());
             int32_t scr_h = static_cast<int32_t>(fb_get_height());
+            int32_t work_h = scr_h - DESKTOP_TASKBAR_HEIGHT;
+            if (work_h < WINDOW_MIN_HEIGHT) work_h = scr_h;
             int32_t win_w = (scr_w > 720) ? 680 : (scr_w - 40);
-            int32_t win_h = (scr_h > 520) ? 460 : (scr_h - 60);
+            int32_t win_h = (work_h > 520) ? 460 : (work_h - 40);
+            if (win_w < WINDOW_MIN_WIDTH) win_w = WINDOW_MIN_WIDTH;
+            if (win_h < WINDOW_MIN_HEIGHT) win_h = WINDOW_MIN_HEIGHT;
             int32_t win_x = (scr_w - win_w) / 2;
-            int32_t win_y = (scr_h - win_h - DESKTOP_TASKBAR_HEIGHT) / 2;
-            if (win_y < 10) win_y = 10;
+            int32_t win_y = (work_h - win_h) / 2;
+            if (win_x < 8) win_x = 8;
+            if (win_y < 8) win_y = 8;
 
             wm_create_window("Oxygen Low's Software Setup & Maintenance",
                              win_x, win_y, win_w, win_h,

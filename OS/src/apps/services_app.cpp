@@ -200,20 +200,31 @@ void ServicesApp::on_paint(const Rect& client_area) {
     gfx_draw_rounded_rect(client_area.x + 288, client_area.y + 6, 72, 24, 6, Color(68, 84, 114, 255));
     font_draw_string(client_area.x + 300, client_area.y + 10, "Refresh", COLOR_WHITE);
 
-    // Right-aligned summary
-    font_printf(client_area.x + client_area.width - 160, client_area.y + 10, Color(150, 163, 188, 255), COLOR_TRANSPARENT,
-                "Services: %u Active", static_cast<unsigned int>(svc_count));
+    // Right-aligned summary (hidden on narrow windows to avoid toolbar overlap)
+    if (client_area.width >= 600) {
+        font_printf(client_area.x + client_area.width - 160, client_area.y + 10, Color(150, 163, 188, 255), COLOR_TRANSPARENT,
+                    "Services: %u Active", static_cast<unsigned int>(svc_count));
+    }
 
     // 2. Table Column Header (y: 38)
+    bool compact = (client_area.width < 620);
+    int32_t col_name = 12;
+    int32_t col_display = compact ? 100 : 120;
+    int32_t col_status = compact ? (client_area.width - 200) : 340;
+    int32_t col_startup = compact ? (client_area.width - 140) : 420;
+    int32_t col_critical = compact ? (client_area.width - 75) : 525;
+
     int32_t col_y = client_area.y + 38;
     gfx_fill_rect(client_area.x + 4, col_y, client_area.width - 8, 22, Color(24, 32, 52, 255));
     gfx_draw_rect(client_area.x + 4, col_y, client_area.width - 8, 22, Color(48, 62, 90, 255));
 
-    font_draw_string(client_area.x + 12, col_y + 3, "Name", Color(240, 163, 94, 255));
-    font_draw_string(client_area.x + 120, col_y + 3, "Display Name", Color(240, 163, 94, 255));
-    font_draw_string(client_area.x + 340, col_y + 3, "Status", Color(240, 163, 94, 255));
-    font_draw_string(client_area.x + 420, col_y + 3, "Startup Type", Color(240, 163, 94, 255));
-    font_draw_string(client_area.x + 525, col_y + 3, "Critical", Color(240, 163, 94, 255));
+    font_draw_string(client_area.x + col_name, col_y + 3, "Name", Color(240, 163, 94, 255));
+    font_draw_string(client_area.x + col_display, col_y + 3, compact ? "Display" : "Display Name", Color(240, 163, 94, 255));
+    font_draw_string(client_area.x + col_status, col_y + 3, "Status", Color(240, 163, 94, 255));
+    font_draw_string(client_area.x + col_startup, col_y + 3, compact ? "Startup" : "Startup Type", Color(240, 163, 94, 255));
+    if (!compact) {
+        font_draw_string(client_area.x + col_critical, col_y + 3, "Critical", Color(240, 163, 94, 255));
+    }
 
     // 3. Service Rows (y: 62)
     int32_t row_y = col_y + 24;
@@ -227,10 +238,14 @@ void ServicesApp::on_paint(const Rect& client_area) {
         gfx_fill_rect(client_area.x + 4, row_y, client_area.width - 8, 20, row_bg);
 
         // Name
-        font_draw_string(client_area.x + 12, row_y + 2, info.name, selected ? COLOR_WHITE : Color(204, 214, 229, 255));
+        font_draw_string(client_area.x + col_name, row_y + 2, info.name, selected ? COLOR_WHITE : Color(204, 214, 229, 255));
 
-        // Display Name
-        font_draw_string(client_area.x + 120, row_y + 2, info.display_name, selected ? COLOR_WHITE : Color(242, 245, 250, 255));
+        // Display Name (clipped to the column boundary on compact layouts)
+        Rect disp_rect(client_area.x + col_display, row_y + 2,
+                       (client_area.x + col_status - 4) - (client_area.x + col_display),
+                       FONT_CHAR_HEIGHT);
+        font_draw_string_bounded(disp_rect, client_area.x + col_display, row_y + 2,
+                                 info.display_name, selected ? COLOR_WHITE : Color(242, 245, 250, 255));
 
         // Status
         const char* status_str = "Stopped";
@@ -242,7 +257,7 @@ void ServicesApp::on_paint(const Rect& client_area) {
             status_str = "Starting";
             status_col = Color(232, 178, 88, 255);
         }
-        font_draw_string(client_area.x + 340, row_y + 2, status_str, status_col);
+        font_draw_string(client_area.x + col_status, row_y + 2, status_str, status_col);
 
         // Startup Type
         const char* startup_str = "Disabled";
@@ -254,13 +269,17 @@ void ServicesApp::on_paint(const Rect& client_area) {
             startup_str = "Manual";
             startup_col = Color(232, 178, 88, 255);
         }
-        font_draw_string(client_area.x + 420, row_y + 2, startup_str, startup_col);
+        font_draw_string(client_area.x + col_startup, row_y + 2, compact ? (startup_str[0] == 'A' ? "Auto" : "Off") : startup_str, startup_col);
 
-        // Critical flag
-        if (info.is_critical) {
-            font_draw_string(client_area.x + 525, row_y + 2, "Yes (Core)", Color(232, 178, 88, 255));
-        } else {
-            font_draw_string(client_area.x + 525, row_y + 2, "No", Color(150, 163, 188, 255));
+        // Critical flag (compact mode shows an asterisk marker next to the name)
+        if (!compact) {
+            if (info.is_critical) {
+                font_draw_string(client_area.x + col_critical, row_y + 2, "Yes (Core)", Color(232, 178, 88, 255));
+            } else {
+                font_draw_string(client_area.x + col_critical, row_y + 2, "No", Color(150, 163, 188, 255));
+            }
+        } else if (info.is_critical) {
+            font_draw_string(client_area.x + col_critical, row_y + 2, "*", Color(232, 178, 88, 255));
         }
 
         row_y += 22;

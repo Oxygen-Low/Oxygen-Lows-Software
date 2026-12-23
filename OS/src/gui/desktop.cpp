@@ -389,8 +389,34 @@ static void render_wallpaper(int32_t screen_w, int32_t screen_h) {
 // -----------------------------------------------------------------------------
 // Desktop icons
 // -----------------------------------------------------------------------------
-static void render_desktop_icons(void) {
+static void layout_desktop_icons(int32_t screen_w, int32_t screen_h) {
+    const int32_t top = 14;
+    const int32_t cell_w = 92;
+    const int32_t cell_h = 74;
+    int32_t work_h = screen_h - DESKTOP_TASKBAR_HEIGHT;
+    if (work_h < cell_h) work_h = screen_h;
+
+    int32_t max_rows = (work_h - top - 4) / cell_h;
+    if (max_rows < 1) max_rows = 1;
+    int32_t max_cols = (screen_w - 16) / cell_w;
+    if (max_cols < 1) max_cols = 1;
+
+    for (size_t i = 0; i < DESKTOP_ICON_COUNT; ++i) {
+        int32_t idx = static_cast<int32_t>(i);
+        int32_t col = idx / max_rows;
+        int32_t row = idx % max_rows;
+        if (col >= max_cols) {
+            // Extreme small-screen fallback: wrap back into available columns.
+            col = col % max_cols;
+        }
+        g_desktop_icons[i].x = 16 + col * cell_w;
+        g_desktop_icons[i].y = top + row * cell_h;
+    }
+}
+
+static void render_desktop_icons(int32_t screen_w, int32_t screen_h) {
     const Theme* theme = theme_get_current();
+    layout_desktop_icons(screen_w, screen_h);
 
     for (size_t i = 0; i < DESKTOP_ICON_COUNT; ++i) {
         const DesktopIcon& icon = g_desktop_icons[i];
@@ -514,7 +540,7 @@ static int32_t taskbar_tab_width(int32_t screen_w, size_t win_count) {
     int32_t gaps = static_cast<int32_t>(win_count - 1) * TASKBAR_TAB_GAP;
     int32_t w = (avail - gaps) / static_cast<int32_t>(win_count);
     if (w > TASKBAR_TAB_W) w = TASKBAR_TAB_W;
-    if (w < 64) w = 64;
+    if (w < 48) w = 48;
     return w;
 }
 
@@ -625,6 +651,7 @@ static Rect start_menu_rect(int32_t screen_w, int32_t screen_h) {
     UNUSED(screen_w);
     int32_t sm_x = START_MENU_X;
     int32_t sm_y = screen_h - DESKTOP_TASKBAR_HEIGHT - START_MENU_H - 4;
+    if (sm_y < 4) sm_y = 4;
     return Rect(sm_x, sm_y, START_MENU_W, START_MENU_H);
 }
 
@@ -773,6 +800,8 @@ void desktop_init(void) {
     g_system_time = {12, 0, 0};
     g_last_time_update_ms = 0;
     g_desktop_dirty = true;
+    layout_desktop_icons(static_cast<int32_t>(fb_get_width()),
+                         static_cast<int32_t>(fb_get_height()));
     update_clock();
 
     serial_printf("[DESKTOP] Oxygen Low's Software desktop ready with clickable icons & context menu\n");
@@ -844,44 +873,45 @@ void desktop_launch_app(uint8_t app_id) {
     g_desktop_dirty = true;
 
     const char* title = nullptr;
-    int32_t x = 0, y = 0, width = 0, height = 0;
+    int32_t pref_w = 0, pref_h = 0;
+    int32_t anchor_x_pct = 0, anchor_y_pct = 0;
 
     switch (app_id) {
         case 0: // Terminal
             title = "Terminal - Oxygen Low's Software";
-            x = 40; y = 40; width = 640; height = 400;
+            pref_w = 640; pref_h = 400; anchor_x_pct = 0; anchor_y_pct = 0;
             break;
         case 1: // SysInfo
             title = "System Information - Oxygen Low's Software";
-            x = 460; y = 80; width = 500; height = 380;
+            pref_w = 500; pref_h = 380; anchor_x_pct = 70; anchor_y_pct = 20;
             break;
         case 2: // Calculator
             title = "Calculator - Oxygen Low's Software";
-            x = 700; y = 160; width = 280; height = 360;
+            pref_w = 280; pref_h = 360; anchor_x_pct = 80; anchor_y_pct = 55;
             break;
         case 3: // Notepad
             title = "Notepad - Oxygen Low's Software";
-            x = 100; y = 120; width = 560; height = 420;
+            pref_w = 560; pref_h = 420; anchor_x_pct = 15; anchor_y_pct = 25;
             break;
         case 4: // Explorer
             title = "File Explorer - Oxygen Low's Software";
-            x = 180; y = 200; width = 620; height = 420;
+            pref_w = 620; pref_h = 420; anchor_x_pct = 35; anchor_y_pct = 50;
             break;
         case 5: // Task Manager
             title = "Task Manager - Oxygen Low's Software";
-            x = 300; y = 150; width = 520; height = 360;
+            pref_w = 520; pref_h = 360; anchor_x_pct = 55; anchor_y_pct = 35;
             break;
         case 6: // Paint
             title = "Paint Studio - Oxygen Low's Software";
-            x = 220; y = 170; width = 560; height = 440;
+            pref_w = 560; pref_h = 440; anchor_x_pct = 40; anchor_y_pct = 45;
             break;
         case 7: // Setup / OS
             title = "Oxygen Low's Software Setup & Maintenance";
-            x = 120; y = 80; width = 680; height = 480;
+            pref_w = 680; pref_h = 480; anchor_x_pct = 20; anchor_y_pct = 15;
             break;
         case 8: // Services
             title = "Services - Oxygen Low's Software";
-            x = 180; y = 100; width = 680; height = 440;
+            pref_w = 680; pref_h = 440; anchor_x_pct = 35; anchor_y_pct = 10;
             break;
         default:
             return;
@@ -893,6 +923,36 @@ void desktop_launch_app(uint8_t app_id) {
         wm_restore_window(existing);
         return;
     }
+
+    // Responsive default geometry: cap windows to a fraction of the usable
+    // work area so even on a small VirtualBox fallback mode an app never
+    // opens covering the whole screen.
+    int32_t screen_w = static_cast<int32_t>(fb_get_width());
+    int32_t screen_h = static_cast<int32_t>(fb_get_height());
+    int32_t work_h = screen_h - DESKTOP_TASKBAR_HEIGHT;
+    if (work_h < WINDOW_MIN_HEIGHT) work_h = screen_h;
+    int32_t margin = 16;
+
+    int32_t max_w = (screen_w * 78) / 100;
+    if (max_w > screen_w - margin * 2) max_w = screen_w - margin * 2;
+    if (max_w < 1) max_w = 1;
+    int32_t max_h = (work_h * 78) / 100;
+    if (max_h > work_h - margin * 2) max_h = work_h - margin * 2;
+    if (max_h < 1) max_h = 1;
+
+    int32_t width = pref_w;
+    int32_t height = pref_h;
+    if (width > max_w) width = max_w;
+    if (height > max_h) height = max_h;
+    if (width < WINDOW_MIN_WIDTH) width = (max_w >= WINDOW_MIN_WIDTH) ? WINDOW_MIN_WIDTH : max_w;
+    if (height < WINDOW_MIN_HEIGHT) height = (max_h >= WINDOW_MIN_HEIGHT) ? WINDOW_MIN_HEIGHT : max_h;
+
+    int32_t avail_x = screen_w - width - margin * 2;
+    if (avail_x < 0) avail_x = 0;
+    int32_t avail_y = work_h - height - margin * 2;
+    if (avail_y < 0) avail_y = 0;
+    int32_t x = margin + (avail_x * anchor_x_pct) / 100;
+    int32_t y = margin + (avail_y * anchor_y_pct) / 100;
 
     Application* app = nullptr;
     switch (app_id) {
@@ -936,7 +996,7 @@ void desktop_render(void) {
     render_wallpaper(screen_w, screen_h);
 
     // 2. Clickable Desktop Icons
-    render_desktop_icons();
+    render_desktop_icons(screen_w, screen_h);
 
     // 3. Windows
     wm_render();
@@ -1071,6 +1131,7 @@ bool desktop_handle_mouse(int32_t x, int32_t y, uint8_t buttons) {
 
     // If Window Manager didn't intercept, check Desktop Icons
     if (!wm_handled && (buttons & 1)) {
+        layout_desktop_icons(screen_w, screen_h);
         for (size_t i = 0; i < DESKTOP_ICON_COUNT; ++i) {
             const DesktopIcon& icon = g_desktop_icons[i];
             Rect icon_rect(icon.x, icon.y, icon.w, icon.h);

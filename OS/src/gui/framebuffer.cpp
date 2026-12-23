@@ -3,13 +3,25 @@
 #include "mm/heap.h"
 #include "mm/vmm.h"
 #include "drivers/serial.h"
+#include "drivers/vbe.h"
 
 static FramebufferConfig g_fb_config = {};
 
-// Capacities fixed at initialization: backbuffer size (in 32-bit pixels) and
-// the size in bytes of the mapped framebuffer.
+// Capacities available to the framebuffer. g_fb_vram_bytes reflects the
+// adapter's video memory capacity (or the boot mapping, whichever is larger),
+// so runtime mode switches can grow up to the real hardware limit.
 static uint64_t g_fb_backbuffer_pixels = 0;
 static uint64_t g_fb_vram_bytes = 0;
+
+uint64_t fb_get_vram_capacity(void) {
+    return g_fb_vram_bytes;
+}
+
+void fb_set_vram_capacity(uint64_t bytes) {
+    if (bytes > g_fb_vram_bytes) {
+        g_fb_vram_bytes = bytes;
+    }
+}
 
 bool fb_mode_fits_buffers(uint32_t width, uint32_t height, uint32_t bpp) {
     if (!g_fb_config.is_initialized) return false;
@@ -18,8 +30,66 @@ bool fb_mode_fits_buffers(uint32_t width, uint32_t height, uint32_t bpp) {
     if (width > 0xFFFF || height > 0xFFFF) return false;
 
     uint64_t pixels = static_cast<uint64_t>(width) * height;
+    // Guard against absurd requests that could overflow size calculations or
+    // exceed the software blitter's practical limits.
+    if (pixels > 4096ULL * 2160ULL) return false;
+
     uint64_t bytes = pixels * ((bpp + 7) / 8);
-    return pixels <= g_fb_backbuffer_pixels && bytes <= g_fb_vram_bytes;
+    if (bytes > g_fb_vram_bytes) return false;
+
+    // The renderer always uses a 32-bit backbuffer regardless of the display bpp.
+    uint64_t backbuffer_bytes = pixels * sizeof(uint32_t);
+    if (backbuffer_bytes > heap_get_total_bytes()) return false;
+    return true;
+}
+
+bool fb_apply_mode(uint32_t width, uint32_t height, uint32_t bpp) {
+    if (!g_fb_config.is_initialized) return false;
+    if (!fb_mode_fits_buffers(width, height, bpp)) return false;
+
+    size_t pixels = static_cast<size_t>(width) * height;
+    uint32_t* new_backbuffer = reinterpret_cast<uint32_t*>(kmalloc(pixels * sizeof(uint32_t)));
+    if (!new_backbuffer) {
+        serial_printf("[FB] Failed to allocate backbuffer for %ux%u\n", width, height);
+        return false;
+    }
+
+    uint32_t new_pitch = width * (bpp / 8);
+    size_t fb_total_bytes = static_cast<size_t>(new_pitch) * height;
+
+    // Keep the VRAM window mapped if the framebuffer grows. On low-memory
+    // boots these calls are no-ops because the identity huge pages already
+    // cover the adapter aperture, but this keeps the mapping correct if the
+    // early boot tables are ever split into 4K pages.
+    uint64_t vram_flags = PAGE_PRESENT | PAGE_WRITABLE |
+                          (vmm_has_pat() ? PAGE_WRITE_COMBINING : PAGE_CACHE_DISABLE);
+    for (size_t offset = 0; offset < fb_total_bytes; offset += 4096) {
+        vmm_map_page(g_fb_config.phys_addr + offset,
+                     g_fb_config.phys_addr + offset,
+                     vram_flags);
+    }
+
+    uint32_t* old_backbuffer = g_fb_config.backbuffer;
+    bool old_backbuffer_is_vram = (old_backbuffer == g_fb_config.virt_addr);
+
+    g_fb_config.width = width;
+    g_fb_config.height = height;
+    g_fb_config.bpp = static_cast<uint8_t>(bpp);
+    g_fb_config.pitch = new_pitch;
+    g_fb_config.backbuffer = new_backbuffer;
+    g_fb_backbuffer_pixels = pixels;
+
+    for (size_t i = 0; i < pixels; ++i) {
+        new_backbuffer[i] = 0xFF000000;
+    }
+
+    fb_clear_dirty();
+    fb_mark_dirty_all();
+
+    if (!old_backbuffer_is_vram && old_backbuffer) {
+        kfree(old_backbuffer);
+    }
+    return true;
 }
 
 bool fb_init(uint64_t multiboot_info_addr) {
@@ -131,13 +201,26 @@ bool fb_init(uint64_t multiboot_info_addr) {
         }
     }
 
-    // Record the boot-time capacities; later mode switches must never exceed them.
+    // Record boot-time capacity, then widen it to the adapter's real VRAM
+    // aperture when the Bochs/VirtualBox VBE DISPI reports one. This lets
+    // runtime mode switches grow past the boot resolution without rejecting
+    // valid modes that fit in video memory.
     g_fb_vram_bytes = fb_total_bytes;
+    uint64_t vbe_vram = vbe_get_video_memory_bytes();
+    if (vbe_vram == 0 && vbe_is_available()) {
+        // Standard VBE DISPI implementations provide at least 8 MiB of VRAM.
+        vbe_vram = 8ULL * 1024ULL * 1024ULL;
+    }
+    if (vbe_vram > g_fb_vram_bytes) {
+        g_fb_vram_bytes = vbe_vram;
+    }
     if (g_fb_config.backbuffer == g_fb_config.virt_addr) {
         g_fb_backbuffer_pixels = fb_total_bytes / sizeof(uint32_t);
     } else {
         g_fb_backbuffer_pixels = static_cast<uint64_t>(g_fb_config.width) * g_fb_config.height;
     }
+    serial_printf("[FB] VRAM capacity available for mode switching: %u KB\n",
+                  static_cast<unsigned int>(g_fb_vram_bytes / 1024));
 
     g_fb_config.is_initialized = true;
     serial_printf("[FB] Framebuffer fully initialized\n");

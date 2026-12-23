@@ -42,6 +42,8 @@ enum ResizeDirection : uint8_t {
 #define WINDOW_MIN_WIDTH       140
 #define WINDOW_MIN_HEIGHT       80
 #define WINDOW_MAX_TITLE_LEN   64
+#define WINDOW_TASKBAR_HEIGHT   32
+#define WINDOW_SCREEN_MARGIN     8
 
 class Application;
 
@@ -75,6 +77,7 @@ void            wm_restore_window(Window* win);
 void            wm_maximize_window(Window* win);
 void            wm_toggle_maximize(Window* win);
 void            wm_close_window(Window* win);
+void            wm_on_resolution_changed(void);
 
 // 8-Way Resizing Query
 ResizeDirection wm_get_resize_direction(const Window* win, int32_t x, int32_t y);
