@@ -12,6 +12,13 @@
 #include "drivers/serial.h"
 #include "apps/services_app.h"
 #include "apps/installer_app.h"
+#include "apps/terminal_app.h"
+#include "apps/sysinfo_app.h"
+#include "apps/calculator_app.h"
+#include "apps/notepad_app.h"
+#include "apps/explorer_app.h"
+#include "apps/taskmgr_app.h"
+#include "apps/paint_app.h"
 
 // Desktop Icon Structure
 struct DesktopIcon {
@@ -22,19 +29,18 @@ struct DesktopIcon {
     int32_t     y;
     int32_t     w;
     int32_t     h;
-    char        app_match_char; // Match first letter of window title
 };
 
 #define DESKTOP_ICON_COUNT 8
 static DesktopIcon g_desktop_icons[DESKTOP_ICON_COUNT] = {
-    { "Terminal",  ">_",  Color(15, 23, 42, 255),  24, 24,  64, 68, 'T' },
-    { "SysInfo",   "[i]", Color(10, 77, 104, 255), 24, 102, 64, 68, 'S' },
-    { "Calculator","[=]", Color(20, 80, 50, 255),  24, 180, 64, 68, 'C' },
-    { "Notepad",   "[#]", Color(30, 41, 59, 255),  24, 258, 64, 68, 'N' },
-    { "Explorer",  "[F]", Color(161, 98, 7, 255),  24, 336, 64, 68, 'F' },
-    { "Task Mgr",  "[T]", Color(88, 28, 135, 255), 24, 414, 64, 68, ' ' },
-    { "Paint",     "[P]", Color(190, 24, 93, 255), 24, 492, 64, 68, 'P' },
-    { "Setup / OS","[+]", Color(13, 148, 136, 255),104, 24,  64, 68, 'O' }
+    { "Terminal",  ">_",  Color(15, 23, 42, 255),  24, 24,  64, 68 },
+    { "SysInfo",   "[i]", Color(10, 77, 104, 255), 24, 102, 64, 68 },
+    { "Calculator","[=]", Color(20, 80, 50, 255),  24, 180, 64, 68 },
+    { "Notepad",   "[#]", Color(30, 41, 59, 255),  24, 258, 64, 68 },
+    { "Explorer",  "[F]", Color(161, 98, 7, 255),  24, 336, 64, 68 },
+    { "Task Mgr",  "[T]", Color(88, 28, 135, 255), 24, 414, 64, 68 },
+    { "Paint",     "[P]", Color(190, 24, 93, 255), 24, 492, 64, 68 },
+    { "Setup / OS","[+]", Color(13, 148, 136, 255),104, 24,  64, 68 }
 };
 
 static bool       g_start_menu_open = false;
@@ -149,54 +155,98 @@ SystemTime desktop_get_system_time(void) {
     return g_system_time;
 }
 
-void desktop_launch_app(uint8_t app_id) {
-    g_desktop_dirty = true;
-    char match = ' ';
-    if (app_id < DESKTOP_ICON_COUNT) {
-        match = g_desktop_icons[app_id].app_match_char;
+static bool title_starts_with(const char* title, const char* prefix) {
+    if (!title || !prefix) return false;
+    while (*prefix) {
+        if (*title != *prefix) return false;
+        title++;
+        prefix++;
     }
+    return true;
+}
 
-    if (app_id == 7) { // Setup / OS
-        Window* w = wm_get_bottom_window();
-        while (w) {
-            if (w->title[0] == 'O' && w->title[1] == 'x' && w->title[2] == 'y' && w->title[3] == 'g') {
-                wm_restore_window(w);
-                return;
-            }
-            w = w->next;
-        }
-        wm_create_window("Oxygen Low's Software Setup & Maintenance",
-                         120, 80, 680, 480,
-                         WF_TITLEBAR | WF_CLOSABLE | WF_MINIMIZABLE, new InstallerApp());
-        return;
-    }
-
-    if (app_id == 8) { // Services App from start menu
-        Window* w = wm_get_bottom_window();
-        while (w) {
-            if (w->title[0] == 'S' && w->title[1] == 'e' && w->title[2] == 'r' && w->title[3] == 'v') {
-                wm_restore_window(w);
-                return;
-            }
-            w = w->next;
-        }
-        wm_create_window("Services - Oxygen Low's Software",
-                         180, 100, 680, 440,
-                         WF_TITLEBAR | WF_CLOSABLE | WF_MINIMIZABLE, new ServicesApp());
-        return;
-    }
-
-    // Try finding existing window and restore/focus it
+static Window* find_window_by_title_prefix(const char* prefix) {
     Window* w = wm_get_bottom_window();
     while (w) {
-        if (match != ' ' && w->title[0] == match) {
-            wm_restore_window(w);
-            return;
-        } else if (match == ' ' && w->title[0] == 'T' && w->title[1] == 'a') { // Task Manager
-            wm_restore_window(w);
-            return;
+        if (title_starts_with(w->title, prefix)) {
+            return w;
         }
         w = w->next;
+    }
+    return nullptr;
+}
+
+void desktop_launch_app(uint8_t app_id) {
+    g_desktop_dirty = true;
+
+    const char* title = nullptr;
+    int32_t x = 0, y = 0, width = 0, height = 0;
+
+    switch (app_id) {
+        case 0: // Terminal
+            title = "Terminal - Oxygen Low's Software";
+            x = 40; y = 40; width = 640; height = 400;
+            break;
+        case 1: // SysInfo
+            title = "System Information - Oxygen Low's Software";
+            x = 460; y = 80; width = 500; height = 380;
+            break;
+        case 2: // Calculator
+            title = "Calculator - Oxygen Low's Software";
+            x = 700; y = 160; width = 280; height = 360;
+            break;
+        case 3: // Notepad
+            title = "Notepad - Oxygen Low's Software";
+            x = 100; y = 120; width = 560; height = 420;
+            break;
+        case 4: // Explorer
+            title = "File Explorer - Oxygen Low's Software";
+            x = 180; y = 200; width = 620; height = 420;
+            break;
+        case 5: // Task Manager
+            title = "Task Manager - Oxygen Low's Software";
+            x = 300; y = 150; width = 520; height = 360;
+            break;
+        case 6: // Paint
+            title = "Paint Studio - Oxygen Low's Software";
+            x = 220; y = 170; width = 560; height = 440;
+            break;
+        case 7: // Setup / OS
+            title = "Oxygen Low's Software Setup & Maintenance";
+            x = 120; y = 80; width = 680; height = 480;
+            break;
+        case 8: // Services
+            title = "Services - Oxygen Low's Software";
+            x = 180; y = 100; width = 680; height = 440;
+            break;
+        default:
+            return;
+    }
+
+    // Restore/focus the app if it is already open; otherwise launch a new instance
+    Window* existing = find_window_by_title_prefix(title);
+    if (existing) {
+        wm_restore_window(existing);
+        return;
+    }
+
+    Application* app = nullptr;
+    switch (app_id) {
+        case 0: app = new TerminalApp(); break;
+        case 1: app = new SysInfoApp(); break;
+        case 2: app = new CalculatorApp(); break;
+        case 3: app = new NotepadApp(); break;
+        case 4: app = new ExplorerApp(); break;
+        case 5: app = new TaskMgrApp(); break;
+        case 6: app = new PaintApp(); break;
+        case 7: app = new InstallerApp(); break;
+        case 8: app = new ServicesApp(); break;
+        default: return;
+    }
+
+    if (!wm_create_window(title, x, y, width, height,
+                          WF_TITLEBAR | WF_CLOSABLE | WF_MINIMIZABLE, app)) {
+        delete app;
     }
 }
 
