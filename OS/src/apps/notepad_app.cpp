@@ -6,13 +6,13 @@
 #include "drivers/keyboard.h"
 #include "fs/vfs.h"
 
-static const Color COLOR_NOTEPAD_TOOLBAR = Color(226, 232, 240, 255); // Slate 200
-static const Color COLOR_NOTEPAD_MARGIN  = Color(241, 245, 249, 255); // Slate 100
-static const Color COLOR_NOTEPAD_MARGIN_TEXT = Color(148, 163, 184, 255); // Slate 400
-static const Color COLOR_NOTEPAD_TEXT_BG = Color(255, 255, 255, 255); // Pure White
-static const Color COLOR_NOTEPAD_TEXT    = Color(15, 23, 42, 255);   // Slate 900
-static const Color COLOR_NOTEPAD_CURSOR  = Color(2, 132, 199, 255);  // Sky 600
-static const Color COLOR_NOTEPAD_STATUS  = Color(241, 245, 249, 255);
+static const Color COLOR_NOTEPAD_TOOLBAR = Color(232, 227, 217, 255); // Slate 200
+static const Color COLOR_NOTEPAD_MARGIN  = Color(244, 241, 235, 255); // Slate 100
+static const Color COLOR_NOTEPAD_MARGIN_TEXT = Color(156, 150, 140, 255); // Slate 400
+static const Color COLOR_NOTEPAD_TEXT_BG = Color(253, 251, 247, 255); // Pure White
+static const Color COLOR_NOTEPAD_TEXT    = Color(30, 36, 48, 255);   // Slate 900
+static const Color COLOR_NOTEPAD_CURSOR  = Color(202, 120, 78, 255);  // Sky 600
+static const Color COLOR_NOTEPAD_STATUS  = Color(244, 241, 235, 255);
 
 NotepadApp::NotepadApp()
     : m_window(nullptr), m_buffer_len(0), m_cursor_pos(0),
@@ -350,40 +350,40 @@ void NotepadApp::on_paint(const Rect& client_area) {
     // 1. Toolbar at Top
     int32_t tb_h = 26;
     gfx_fill_rect(client_area.x, client_area.y, client_area.width, tb_h, COLOR_NOTEPAD_TOOLBAR);
-    gfx_fill_rect(client_area.x, client_area.y + tb_h - 1, client_area.width, 1, Color(203, 213, 225, 255));
+    gfx_fill_rect(client_area.x, client_area.y + tb_h - 1, client_area.width, 1, Color(198, 191, 179, 255));
 
     // [New]
-    gfx_fill_rounded_rect(client_area.x + 6, client_area.y + 3, 50, 20, 3, Color(255, 255, 255, 255));
-    gfx_draw_rounded_rect(client_area.x + 6, client_area.y + 3, 50, 20, 3, Color(203, 213, 225, 255));
+    gfx_fill_rounded_rect(client_area.x + 6, client_area.y + 3, 50, 20, 3, Color(253, 251, 247, 255));
+    gfx_draw_rounded_rect(client_area.x + 6, client_area.y + 3, 50, 20, 3, Color(198, 191, 179, 255));
     font_draw_string(client_area.x + 16, client_area.y + 5, "New", COLOR_NOTEPAD_TEXT);
 
     // [Open]
-    gfx_fill_rounded_rect(client_area.x + 62, client_area.y + 3, 54, 20, 3, Color(255, 255, 255, 255));
-    gfx_draw_rounded_rect(client_area.x + 62, client_area.y + 3, 54, 20, 3, Color(203, 213, 225, 255));
+    gfx_fill_rounded_rect(client_area.x + 62, client_area.y + 3, 54, 20, 3, Color(253, 251, 247, 255));
+    gfx_draw_rounded_rect(client_area.x + 62, client_area.y + 3, 54, 20, 3, Color(198, 191, 179, 255));
     font_draw_string(client_area.x + 70, client_area.y + 5, "Open", COLOR_NOTEPAD_TEXT);
 
     // [Save]
-    gfx_fill_rounded_rect(client_area.x + 122, client_area.y + 3, 54, 20, 3, Color(255, 255, 255, 255));
-    gfx_draw_rounded_rect(client_area.x + 122, client_area.y + 3, 54, 20, 3, Color(203, 213, 225, 255));
+    gfx_fill_rounded_rect(client_area.x + 122, client_area.y + 3, 54, 20, 3, Color(253, 251, 247, 255));
+    gfx_draw_rounded_rect(client_area.x + 122, client_area.y + 3, 54, 20, 3, Color(198, 191, 179, 255));
     font_draw_string(client_area.x + 130, client_area.y + 5, "Save", COLOR_NOTEPAD_TEXT);
 
     // [Clear]
-    gfx_fill_rounded_rect(client_area.x + 182, client_area.y + 3, 54, 20, 3, Color(255, 255, 255, 255));
-    gfx_draw_rounded_rect(client_area.x + 182, client_area.y + 3, 54, 20, 3, Color(203, 213, 225, 255));
+    gfx_fill_rounded_rect(client_area.x + 182, client_area.y + 3, 54, 20, 3, Color(253, 251, 247, 255));
+    gfx_draw_rounded_rect(client_area.x + 182, client_area.y + 3, 54, 20, 3, Color(198, 191, 179, 255));
     font_draw_string(client_area.x + 190, client_area.y + 5, "Clear", COLOR_NOTEPAD_TEXT);
 
     // [About]
-    gfx_fill_rounded_rect(client_area.x + 242, client_area.y + 3, 54, 20, 3, Color(255, 255, 255, 255));
-    gfx_draw_rounded_rect(client_area.x + 242, client_area.y + 3, 54, 20, 3, Color(203, 213, 225, 255));
+    gfx_fill_rounded_rect(client_area.x + 242, client_area.y + 3, 54, 20, 3, Color(253, 251, 247, 255));
+    gfx_draw_rounded_rect(client_area.x + 242, client_area.y + 3, 54, 20, 3, Color(198, 191, 179, 255));
     font_draw_string(client_area.x + 248, client_area.y + 5, "About", COLOR_NOTEPAD_TEXT);
 
     // 2. Status Bar at Bottom
     int32_t status_h = 22;
     int32_t status_y = client_area.y + client_area.height - status_h;
     gfx_fill_rect(client_area.x, status_y, client_area.width, status_h, COLOR_NOTEPAD_STATUS);
-    gfx_fill_rect(client_area.x, status_y, client_area.width, 1, Color(203, 213, 225, 255));
+    gfx_fill_rect(client_area.x, status_y, client_area.width, 1, Color(198, 191, 179, 255));
 
-    font_printf(client_area.x + 8, status_y + 4, Color(100, 116, 139, 255), COLOR_TRANSPARENT,
+    font_printf(client_area.x + 8, status_y + 4, Color(126, 132, 146, 255), COLOR_TRANSPARENT,
                 "Ln %d, Col %d | Length: %u | Oxygen Low's Software%s%s",
                 m_cursor_line, m_cursor_col, static_cast<unsigned int>(m_buffer_len),
                 m_current_filepath[0] ? " | " : "", m_current_filepath);
@@ -393,7 +393,7 @@ void NotepadApp::on_paint(const Rect& client_area) {
     int32_t editor_y = client_area.y + tb_h;
     int32_t editor_h = client_area.height - tb_h - status_h;
     gfx_fill_rect(client_area.x, editor_y, margin_w, editor_h, COLOR_NOTEPAD_MARGIN);
-    gfx_fill_rect(client_area.x + margin_w - 1, editor_y, 1, editor_h, Color(203, 213, 225, 255));
+    gfx_fill_rect(client_area.x + margin_w - 1, editor_y, 1, editor_h, Color(198, 191, 179, 255));
 
     // 4. Editor Text Area (White Background)
     int32_t text_area_x = client_area.x + margin_w;

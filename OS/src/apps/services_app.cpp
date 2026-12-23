@@ -65,9 +65,9 @@ void ServicesApp::on_mouse_down(int32_t local_x, int32_t local_y, uint8_t button
                 if (service_get_info(static_cast<size_t>(m_selected_index), &info)) {
                     char err[SERVICE_ERR_MAX];
                     if (service_start(info.name, err, sizeof(err))) {
-                        set_status("Service started successfully.", Color(34, 197, 94, 255));
+                        set_status("Service started successfully.", Color(108, 184, 142, 255));
                     } else {
-                        set_status(err[0] ? err : "Failed to start service.", Color(239, 68, 68, 255));
+                        set_status(err[0] ? err : "Failed to start service.", Color(216, 102, 98, 255));
                     }
                 }
             }
@@ -81,9 +81,9 @@ void ServicesApp::on_mouse_down(int32_t local_x, int32_t local_y, uint8_t button
                 if (service_get_info(static_cast<size_t>(m_selected_index), &info)) {
                     char err[SERVICE_ERR_MAX];
                     if (service_stop(info.name, err, sizeof(err))) {
-                        set_status("Service stopped successfully.", Color(34, 197, 94, 255));
+                        set_status("Service stopped successfully.", Color(108, 184, 142, 255));
                     } else {
-                        set_status(err[0] ? err : "Cannot stop service.", Color(239, 68, 68, 255));
+                        set_status(err[0] ? err : "Cannot stop service.", Color(216, 102, 98, 255));
                     }
                 }
             }
@@ -101,12 +101,12 @@ void ServicesApp::on_mouse_down(int32_t local_x, int32_t local_y, uint8_t button
                     char err[SERVICE_ERR_MAX];
                     if (service_set_startup(info.name, new_type, err, sizeof(err))) {
                         if (new_type == SERVICE_STARTUP_AUTOMATIC) {
-                            set_status("Startup set to Automatic (starts on boot).", Color(34, 197, 94, 255));
+                            set_status("Startup set to Automatic (starts on boot).", Color(108, 184, 142, 255));
                         } else {
-                            set_status("Startup set to Disabled (prevented from starting).", Color(234, 179, 8, 255));
+                            set_status("Startup set to Disabled (prevented from starting).", Color(232, 178, 88, 255));
                         }
                     } else {
-                        set_status(err[0] ? err : "Cannot change startup setting.", Color(239, 68, 68, 255));
+                        set_status(err[0] ? err : "Cannot change startup setting.", Color(216, 102, 98, 255));
                     }
                 }
             }
@@ -115,7 +115,7 @@ void ServicesApp::on_mouse_down(int32_t local_x, int32_t local_y, uint8_t button
 
         // [Refresh] (x: 288 to 360)
         if (local_x >= 288 && local_x <= 360) {
-            set_status("Service table refreshed.", Color(0, 229, 255, 255));
+            set_status("Service table refreshed.", Color(240, 163, 94, 255));
             return;
         }
     }
@@ -129,7 +129,7 @@ void ServicesApp::on_mouse_down(int32_t local_x, int32_t local_y, uint8_t button
             ServiceInfo info;
             if (service_get_info(static_cast<size_t>(m_selected_index), &info)) {
                 if (info.is_critical) {
-                    set_status("System-critical service: Manages core system. Cannot be cancelled.", Color(234, 179, 8, 255));
+                    set_status("System-critical service: Manages core system. Cannot be cancelled.", Color(232, 178, 88, 255));
                 } else {
                     set_status("Service selected. Use toolbar buttons to control.", COLOR_WHITE);
                 }
@@ -165,12 +165,13 @@ void ServicesApp::on_paint(const Rect& client_area) {
 
     // 1. Toolbar Header (y: 0 to 36)
     int32_t tb_h = 36;
-    gfx_fill_rect(client_area.x, client_area.y, client_area.width, tb_h, Color(20, 28, 45, 255));
+    gfx_fill_rect(client_area.x, client_area.y, client_area.width, tb_h, Color(18, 25, 41, 255));
     gfx_fill_rect(client_area.x, client_area.y + tb_h - 1, client_area.width, 1, theme->window_border_active);
 
     // Toolbar Buttons
     // [Start]
-    gfx_fill_rounded_rect(client_area.x + 8, client_area.y + 6, 72, 24, 3, Color(22, 101, 52, 255));
+    gfx_fill_rounded_rect(client_area.x + 8, client_area.y + 6, 72, 24, 6, Color(48, 108, 82, 255));
+    gfx_draw_rounded_rect(client_area.x + 8, client_area.y + 6, 72, 24, 6, Color(108, 184, 142, 255));
     font_draw_string(client_area.x + 24, client_area.y + 10, "Start", COLOR_WHITE);
 
     // [Stop]
@@ -181,33 +182,38 @@ void ServicesApp::on_paint(const Rect& client_area) {
             selected_critical = sel_info.is_critical;
         }
     }
-    Color stop_bg = selected_critical ? Color(60, 60, 75, 255) : Color(153, 27, 27, 255);
-    gfx_fill_rounded_rect(client_area.x + 88, client_area.y + 6, 72, 24, 3, stop_bg);
+    Color stop_bg = selected_critical ? Color(42, 52, 74, 255) : Color(136, 64, 62, 255);
+    Color stop_bdr = selected_critical ? Color(68, 84, 114, 255) : Color(216, 102, 98, 255);
+    gfx_fill_rounded_rect(client_area.x + 88, client_area.y + 6, 72, 24, 6, stop_bg);
+    gfx_draw_rounded_rect(client_area.x + 88, client_area.y + 6, 72, 24, 6, stop_bdr);
     font_draw_string(client_area.x + 106, client_area.y + 10, "Stop", COLOR_WHITE);
 
     // [Toggle Startup]
-    Color startup_btn_bg = selected_critical ? Color(50, 55, 70, 255) : Color(14, 116, 144, 255);
-    gfx_fill_rounded_rect(client_area.x + 168, client_area.y + 6, 112, 24, 3, startup_btn_bg);
+    Color startup_btn_bg = selected_critical ? Color(40, 49, 68, 255) : Color(192, 116, 78, 255);
+    Color startup_bdr = selected_critical ? Color(68, 84, 114, 255) : Color(240, 163, 94, 255);
+    gfx_fill_rounded_rect(client_area.x + 168, client_area.y + 6, 112, 24, 6, startup_btn_bg);
+    gfx_draw_rounded_rect(client_area.x + 168, client_area.y + 6, 112, 24, 6, startup_bdr);
     font_draw_string(client_area.x + 178, client_area.y + 10, "Toggle Startup", COLOR_WHITE);
 
     // [Refresh]
-    gfx_fill_rounded_rect(client_area.x + 288, client_area.y + 6, 72, 24, 3, Color(30, 41, 59, 255));
+    gfx_fill_rounded_rect(client_area.x + 288, client_area.y + 6, 72, 24, 6, Color(24, 32, 52, 255));
+    gfx_draw_rounded_rect(client_area.x + 288, client_area.y + 6, 72, 24, 6, Color(68, 84, 114, 255));
     font_draw_string(client_area.x + 300, client_area.y + 10, "Refresh", COLOR_WHITE);
 
     // Right-aligned summary
-    font_printf(client_area.x + client_area.width - 160, client_area.y + 10, Color(148, 163, 184, 255), COLOR_TRANSPARENT,
+    font_printf(client_area.x + client_area.width - 160, client_area.y + 10, Color(150, 163, 188, 255), COLOR_TRANSPARENT,
                 "Services: %u Active", static_cast<unsigned int>(svc_count));
 
     // 2. Table Column Header (y: 38)
     int32_t col_y = client_area.y + 38;
-    gfx_fill_rect(client_area.x + 4, col_y, client_area.width - 8, 22, Color(30, 41, 59, 255));
-    gfx_draw_rect(client_area.x + 4, col_y, client_area.width - 8, 22, Color(51, 65, 85, 255));
+    gfx_fill_rect(client_area.x + 4, col_y, client_area.width - 8, 22, Color(24, 32, 52, 255));
+    gfx_draw_rect(client_area.x + 4, col_y, client_area.width - 8, 22, Color(48, 62, 90, 255));
 
-    font_draw_string(client_area.x + 12, col_y + 3, "Name", Color(0, 229, 255, 255));
-    font_draw_string(client_area.x + 120, col_y + 3, "Display Name", Color(0, 229, 255, 255));
-    font_draw_string(client_area.x + 340, col_y + 3, "Status", Color(0, 229, 255, 255));
-    font_draw_string(client_area.x + 420, col_y + 3, "Startup Type", Color(0, 229, 255, 255));
-    font_draw_string(client_area.x + 525, col_y + 3, "Critical", Color(0, 229, 255, 255));
+    font_draw_string(client_area.x + 12, col_y + 3, "Name", Color(240, 163, 94, 255));
+    font_draw_string(client_area.x + 120, col_y + 3, "Display Name", Color(240, 163, 94, 255));
+    font_draw_string(client_area.x + 340, col_y + 3, "Status", Color(240, 163, 94, 255));
+    font_draw_string(client_area.x + 420, col_y + 3, "Startup Type", Color(240, 163, 94, 255));
+    font_draw_string(client_area.x + 525, col_y + 3, "Critical", Color(240, 163, 94, 255));
 
     // 3. Service Rows (y: 62)
     int32_t row_y = col_y + 24;
@@ -216,45 +222,45 @@ void ServicesApp::on_paint(const Rect& client_area) {
         if (!service_get_info(i, &info)) continue;
 
         bool selected = (static_cast<int32_t>(i) == m_selected_index);
-        Color row_bg = selected ? Color(8, 131, 149, 180) : ((i % 2 == 0) ? Color(18, 26, 43, 200) : Color(13, 20, 36, 200));
+        Color row_bg = selected ? Color(50, 110, 120, 180) : ((i % 2 == 0) ? Color(20, 28, 46, 200) : Color(15, 22, 37, 200));
 
         gfx_fill_rect(client_area.x + 4, row_y, client_area.width - 8, 20, row_bg);
 
         // Name
-        font_draw_string(client_area.x + 12, row_y + 2, info.name, selected ? COLOR_WHITE : Color(203, 213, 225, 255));
+        font_draw_string(client_area.x + 12, row_y + 2, info.name, selected ? COLOR_WHITE : Color(204, 214, 229, 255));
 
         // Display Name
-        font_draw_string(client_area.x + 120, row_y + 2, info.display_name, selected ? COLOR_WHITE : Color(241, 245, 249, 255));
+        font_draw_string(client_area.x + 120, row_y + 2, info.display_name, selected ? COLOR_WHITE : Color(242, 245, 250, 255));
 
         // Status
         const char* status_str = "Stopped";
-        Color status_col = Color(239, 68, 68, 255);
+        Color status_col = Color(216, 102, 98, 255);
         if (info.status == SERVICE_RUNNING) {
             status_str = "Running";
-            status_col = Color(34, 197, 94, 255);
+            status_col = Color(108, 184, 142, 255);
         } else if (info.status == SERVICE_STARTING) {
             status_str = "Starting";
-            status_col = Color(234, 179, 8, 255);
+            status_col = Color(232, 178, 88, 255);
         }
         font_draw_string(client_area.x + 340, row_y + 2, status_str, status_col);
 
         // Startup Type
         const char* startup_str = "Disabled";
-        Color startup_col = Color(148, 163, 184, 255);
+        Color startup_col = Color(150, 163, 188, 255);
         if (info.startup_type == SERVICE_STARTUP_AUTOMATIC) {
             startup_str = "Automatic";
-            startup_col = Color(0, 229, 255, 255);
+            startup_col = Color(240, 163, 94, 255);
         } else if (info.startup_type == SERVICE_STARTUP_MANUAL) {
             startup_str = "Manual";
-            startup_col = Color(234, 179, 8, 255);
+            startup_col = Color(232, 178, 88, 255);
         }
         font_draw_string(client_area.x + 420, row_y + 2, startup_str, startup_col);
 
         // Critical flag
         if (info.is_critical) {
-            font_draw_string(client_area.x + 525, row_y + 2, "Yes (Core)", Color(234, 179, 8, 255));
+            font_draw_string(client_area.x + 525, row_y + 2, "Yes (Core)", Color(232, 178, 88, 255));
         } else {
-            font_draw_string(client_area.x + 525, row_y + 2, "No", Color(148, 163, 184, 255));
+            font_draw_string(client_area.x + 525, row_y + 2, "No", Color(150, 163, 188, 255));
         }
 
         row_y += 22;
@@ -263,26 +269,26 @@ void ServicesApp::on_paint(const Rect& client_area) {
 
     // 4. Details & Status Footer Panel
     int32_t panel_y = client_area.y + client_area.height - 100;
-    gfx_fill_rect(client_area.x + 4, panel_y, client_area.width - 8, 96, Color(15, 23, 42, 240));
-    gfx_draw_rect(client_area.x + 4, panel_y, client_area.width - 8, 96, Color(51, 65, 85, 255));
+    gfx_fill_rect(client_area.x + 4, panel_y, client_area.width - 8, 96, Color(18, 25, 42, 240));
+    gfx_draw_rect(client_area.x + 4, panel_y, client_area.width - 8, 96, Color(48, 62, 90, 255));
 
     if (m_selected_index >= 0 && static_cast<size_t>(m_selected_index) < svc_count) {
         ServiceInfo info;
         if (service_get_info(static_cast<size_t>(m_selected_index), &info)) {
-            font_printf(client_area.x + 12, panel_y + 6, Color(0, 229, 255, 255), COLOR_TRANSPARENT,
+            font_printf(client_area.x + 12, panel_y + 6, Color(240, 163, 94, 255), COLOR_TRANSPARENT,
                         "Service: %s (%s)", info.display_name, info.name);
 
             if (info.is_critical) {
                 font_draw_string(client_area.x + 12, panel_y + 24,
-                                 "[SYSTEM CRITICAL SERVICE: Process is the entire system. Cannot be cancelled or disabled.]",
-                                 Color(234, 179, 8, 255));
+                                 "[SYSTEM CRITICAL: Managed by core system; cannot be cancelled or disabled.]",
+                                 Color(232, 178, 88, 255));
             } else {
-                font_printf(client_area.x + 12, panel_y + 24, Color(148, 163, 184, 255), COLOR_TRANSPARENT,
+                font_printf(client_area.x + 12, panel_y + 24, Color(150, 163, 188, 255), COLOR_TRANSPARENT,
                             "Background Task PID: %u | Autostart: %s",
                             info.task_id, (info.startup_type == SERVICE_STARTUP_AUTOMATIC) ? "Enabled" : "Disabled");
             }
 
-            font_printf(client_area.x + 12, panel_y + 44, Color(226, 232, 240, 255), COLOR_TRANSPARENT,
+            font_printf(client_area.x + 12, panel_y + 44, Color(226, 232, 242, 255), COLOR_TRANSPARENT,
                         "Description: %s", info.description);
         }
     }

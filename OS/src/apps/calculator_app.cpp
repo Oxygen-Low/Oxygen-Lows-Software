@@ -4,34 +4,34 @@
 
 static const CalcButton g_calc_buttons[20] = {
     // Row 0
-    {"C",   12, 70,  56, 42, Color(230, 57, 70, 255),  COLOR_WHITE},
-    {"CE",  74, 70,  56, 42, Color(69, 123, 157, 255), COLOR_WHITE},
-    {"+/-", 136, 70, 56, 42, Color(51, 65, 85, 255),  COLOR_WHITE},
-    {"/",   198, 70, 56, 42, Color(8, 131, 149, 255),  COLOR_WHITE},
+    {"C",   12, 70,  56, 42, Color(214, 96, 86, 255),  COLOR_WHITE},
+    {"CE",  74, 70,  56, 42, Color(82, 108, 140, 255), COLOR_WHITE},
+    {"+/-", 136, 70, 56, 42, Color(48, 62, 90, 255),  COLOR_WHITE},
+    {"/",   198, 70, 56, 42, Color(50, 110, 120, 255),  COLOR_WHITE},
 
     // Row 1
-    {"7",   12, 120, 56, 42, Color(30, 41, 59, 255),  COLOR_WHITE},
-    {"8",   74, 120, 56, 42, Color(30, 41, 59, 255),  COLOR_WHITE},
-    {"9",   136, 120, 56, 42, Color(30, 41, 59, 255), COLOR_WHITE},
-    {"*",   198, 120, 56, 42, Color(8, 131, 149, 255), COLOR_WHITE},
+    {"7",   12, 120, 56, 42, Color(24, 32, 52, 255),  COLOR_WHITE},
+    {"8",   74, 120, 56, 42, Color(24, 32, 52, 255),  COLOR_WHITE},
+    {"9",   136, 120, 56, 42, Color(24, 32, 52, 255), COLOR_WHITE},
+    {"*",   198, 120, 56, 42, Color(50, 110, 120, 255), COLOR_WHITE},
 
     // Row 2
-    {"4",   12, 170, 56, 42, Color(30, 41, 59, 255),  COLOR_WHITE},
-    {"5",   74, 170, 56, 42, Color(30, 41, 59, 255),  COLOR_WHITE},
-    {"6",   136, 170, 56, 42, Color(30, 41, 59, 255), COLOR_WHITE},
-    {"-",   198, 170, 56, 42, Color(8, 131, 149, 255), COLOR_WHITE},
+    {"4",   12, 170, 56, 42, Color(24, 32, 52, 255),  COLOR_WHITE},
+    {"5",   74, 170, 56, 42, Color(24, 32, 52, 255),  COLOR_WHITE},
+    {"6",   136, 170, 56, 42, Color(24, 32, 52, 255), COLOR_WHITE},
+    {"-",   198, 170, 56, 42, Color(50, 110, 120, 255), COLOR_WHITE},
 
     // Row 3
-    {"1",   12, 220, 56, 42, Color(30, 41, 59, 255),  COLOR_WHITE},
-    {"2",   74, 220, 56, 42, Color(30, 41, 59, 255),  COLOR_WHITE},
-    {"3",   136, 220, 56, 42, Color(30, 41, 59, 255), COLOR_WHITE},
-    {"+",   198, 220, 56, 42, Color(8, 131, 149, 255), COLOR_WHITE},
+    {"1",   12, 220, 56, 42, Color(24, 32, 52, 255),  COLOR_WHITE},
+    {"2",   74, 220, 56, 42, Color(24, 32, 52, 255),  COLOR_WHITE},
+    {"3",   136, 220, 56, 42, Color(24, 32, 52, 255), COLOR_WHITE},
+    {"+",   198, 220, 56, 42, Color(50, 110, 120, 255), COLOR_WHITE},
 
     // Row 4
-    {"0",   12, 270, 56, 42, Color(30, 41, 59, 255),  COLOR_WHITE},
-    {".",   74, 270, 56, 42, Color(30, 41, 59, 255),  COLOR_WHITE},
-    {"=",   136, 270, 56, 42, Color(0, 180, 216, 255), Color(15, 23, 42, 255)},
-    {"%",   198, 270, 56, 42, Color(8, 131, 149, 255), COLOR_WHITE},
+    {"0",   12, 270, 56, 42, Color(24, 32, 52, 255),  COLOR_WHITE},
+    {".",   74, 270, 56, 42, Color(24, 32, 52, 255),  COLOR_WHITE},
+    {"=",   136, 270, 56, 42, Color(214, 122, 83, 255), Color(16, 22, 36, 255)},
+    {"%",   198, 270, 56, 42, Color(50, 110, 120, 255), COLOR_WHITE},
 };
 
 CalculatorApp::CalculatorApp()
@@ -333,7 +333,7 @@ void CalculatorApp::on_key_down(uint8_t scancode, char ascii) {
 
 void CalculatorApp::on_paint(const Rect& client_area) {
     // Background
-    gfx_fill_rect(client_area.x, client_area.y, client_area.width, client_area.height, Color(15, 23, 42, 255));
+    gfx_fill_rect(client_area.x, client_area.y, client_area.width, client_area.height, Color(16, 22, 36, 255));
 
     // 1. Digital LCD Screen Display
     int32_t lcd_x = client_area.x + 12;
@@ -341,20 +341,20 @@ void CalculatorApp::on_paint(const Rect& client_area) {
     int32_t lcd_w = client_area.width - 24;
     int32_t lcd_h = 46;
 
-    gfx_fill_rounded_rect(lcd_x, lcd_y, lcd_w, lcd_h, 4, Color(2, 6, 23, 255));
-    gfx_draw_rounded_rect(lcd_x, lcd_y, lcd_w, lcd_h, 4, Color(8, 131, 149, 255));
+    gfx_fill_rounded_rect(lcd_x, lcd_y, lcd_w, lcd_h, 4, Color(11, 15, 26, 255));
+    gfx_draw_rounded_rect(lcd_x, lcd_y, lcd_w, lcd_h, 4, Color(50, 110, 120, 255));
 
     // Operation indicator in top-left of LCD
     if (m_pending_op != '\0') {
         char op_str[2] = {m_pending_op, '\0'};
-        font_draw_string(lcd_x + 8, lcd_y + 6, op_str, Color(148, 163, 184, 255));
+        font_draw_string(lcd_x + 8, lcd_y + 6, op_str, Color(150, 163, 188, 255));
     }
 
     // Right-aligned LCD Number Text
     int32_t text_w = font_measure_string_width(m_display_str);
     int32_t text_x = lcd_x + lcd_w - text_w - 12;
     int32_t text_y = lcd_y + (lcd_h - 16) / 2;
-    Color num_color = m_has_error ? COLOR_CLOSE_RED : Color(0, 240, 255, 255);
+    Color num_color = m_has_error ? COLOR_CLOSE_RED : Color(240, 163, 94, 255);
 
     font_draw_string(text_x, text_y, m_display_str, num_color);
 
@@ -364,9 +364,9 @@ void CalculatorApp::on_paint(const Rect& client_area) {
         int32_t bx = client_area.x + btn.x;
         int32_t by = client_area.y + btn.y;
 
-        Color bg = (m_pressed_button_idx == i) ? Color(8, 131, 149, 255) : btn.bg_color;
+        Color bg = (m_pressed_button_idx == i) ? Color(50, 110, 120, 255) : btn.bg_color;
         gfx_fill_rounded_rect(bx, by, btn.w, btn.h, 4, bg);
-        gfx_draw_rounded_rect(bx, by, btn.w, btn.h, 4, Color(51, 65, 85, 255));
+        gfx_draw_rounded_rect(bx, by, btn.w, btn.h, 4, Color(48, 62, 90, 255));
 
         // Center Label
         int32_t label_w = font_measure_string_width(btn.label);

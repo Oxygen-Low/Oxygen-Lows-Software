@@ -6,7 +6,7 @@
 
 static const Color g_palette[PAINT_PALETTE_SIZE] = {
     Color(0, 0, 0, 255),          // Black
-    Color(255, 255, 255, 255),    // White
+    Color(253, 251, 247, 255),    // White
     Color(239, 68, 68, 255),      // Red
     Color(34, 197, 94, 255),      // Green
     Color(59, 130, 246, 255),     // Blue
@@ -16,7 +16,7 @@ static const Color g_palette[PAINT_PALETTE_SIZE] = {
     Color(249, 115, 22, 255),     // Orange
     Color(168, 85, 247, 255),     // Purple
     Color(100, 116, 139, 255),    // Gray
-    Color(15, 23, 42, 255),       // Dark Navy
+    Color(30, 36, 48, 255),       // Dark Navy
     Color(20, 184, 166, 255),     // Teal
     Color(244, 63, 94, 255),      // Rose
     Color(132, 204, 22, 255),     // Lime
@@ -275,46 +275,46 @@ void PaintApp::on_paint(const Rect& client_area) {
     const Theme* theme = theme_get_current();
 
     // Background
-    gfx_fill_rect(client_area.x, client_area.y, client_area.width, client_area.height, Color(241, 245, 249, 255));
+    gfx_fill_rect(client_area.x, client_area.y, client_area.width, client_area.height, Color(244, 241, 235, 255));
 
     // 1. Top Tool Buttons Bar
     int32_t bar_h = 30;
-    gfx_fill_rect(client_area.x, client_area.y, client_area.width, bar_h, Color(226, 232, 240, 255));
-    gfx_fill_rect(client_area.x, client_area.y + bar_h - 1, client_area.width, 1, Color(203, 213, 225, 255));
+    gfx_fill_rect(client_area.x, client_area.y, client_area.width, bar_h, Color(232, 227, 217, 255));
+    gfx_fill_rect(client_area.x, client_area.y + bar_h - 1, client_area.width, 1, Color(198, 191, 179, 255));
 
     const char* tool_labels[] = { "Pen", "Brush", "Line", "Rect", "FRect", "Circle", "Eraser", "Clear" };
     int32_t bx = client_area.x + 8;
     for (int i = 0; i < 8; ++i) {
         bool active = (i < 7 && m_tool == static_cast<PaintTool>(i));
-        Color btn_bg = active ? theme->accent : Color(255, 255, 255, 255);
-        Color btn_text = active ? COLOR_BLACK : Color(15, 23, 42, 255);
+        Color btn_bg = active ? theme->accent : Color(253, 251, 247, 255);
+        Color btn_text = active ? COLOR_BLACK : Color(30, 36, 48, 255);
 
         gfx_fill_rounded_rect(bx, client_area.y + 4, 48, 22, 3, btn_bg);
-        gfx_draw_rounded_rect(bx, client_area.y + 4, 48, 22, 3, Color(203, 213, 225, 255));
+        gfx_draw_rounded_rect(bx, client_area.y + 4, 48, 22, 3, Color(198, 191, 179, 255));
         font_draw_string(bx + 6, client_area.y + 6, tool_labels[i], btn_text);
         bx += 52;
     }
 
     // Brush size indicators: 1, 2, 4
-    font_draw_string(client_area.x + 400, client_area.y + 7, "Size:", Color(71, 85, 105, 255));
+    font_draw_string(client_area.x + 400, client_area.y + 7, "Size:", Color(96, 102, 116, 255));
     for (int sz = 1; sz <= 3; ++sz) {
         int act_sz = (sz == 1) ? 1 : ((sz == 2) ? 2 : 4);
         int sx = client_area.x + 430 + (sz - 1) * 24;
         bool is_sz = (m_brush_size == act_sz);
-        gfx_fill_rect(sx, client_area.y + 5, 20, 20, is_sz ? theme->accent : Color(255, 255, 255, 255));
-        gfx_draw_rect(sx, client_area.y + 5, 20, 20, Color(203, 213, 225, 255));
+        gfx_fill_rect(sx, client_area.y + 5, 20, 20, is_sz ? theme->accent : Color(253, 251, 247, 255));
+        gfx_draw_rect(sx, client_area.y + 5, 20, 20, Color(198, 191, 179, 255));
         font_printf(sx + 6, client_area.y + 6, is_sz ? COLOR_BLACK : COLOR_BLACK, COLOR_TRANSPARENT, "%u", act_sz);
     }
 
     // 2. Color Palette Bar
     int32_t pal_y = client_area.y + 32;
-    gfx_fill_rect(client_area.x, pal_y, client_area.width, 24, Color(248, 250, 252, 255));
-    gfx_fill_rect(client_area.x, pal_y + 23, client_area.width, 1, Color(203, 213, 225, 255));
+    gfx_fill_rect(client_area.x, pal_y, client_area.width, 24, Color(250, 248, 243, 255));
+    gfx_fill_rect(client_area.x, pal_y + 23, client_area.width, 1, Color(198, 191, 179, 255));
 
     int32_t px = client_area.x + 8;
     for (size_t i = 0; i < PAINT_PALETTE_SIZE; ++i) {
         gfx_fill_rect(px, pal_y + 2, 20, 20, g_palette[i]);
-        gfx_draw_rect(px, pal_y + 2, 20, 20, Color(148, 163, 184, 255));
+        gfx_draw_rect(px, pal_y + 2, 20, 20, Color(168, 163, 154, 255));
         if (g_palette[i].to_u32() == m_current_color.to_u32()) {
             gfx_draw_rect(px - 1, pal_y + 1, 22, 22, Color(0, 0, 0, 255));
         }
@@ -322,9 +322,9 @@ void PaintApp::on_paint(const Rect& client_area) {
     }
 
     // Active Color Preview Swatch
-    font_draw_string(px + 10, pal_y + 4, "Active:", Color(71, 85, 105, 255));
+    font_draw_string(px + 10, pal_y + 4, "Active:", Color(96, 102, 116, 255));
     gfx_fill_rect(px + 60, pal_y + 2, 26, 20, m_current_color);
-    gfx_draw_rect(px + 60, pal_y + 2, 26, 20, Color(15, 23, 42, 255));
+    gfx_draw_rect(px + 60, pal_y + 2, 26, 20, Color(30, 36, 48, 255));
 
     // 3. Canvas Viewport Blit
     int32_t canvas_screen_x = client_area.x + 8;
@@ -334,7 +334,7 @@ void PaintApp::on_paint(const Rect& client_area) {
     gfx_fill_rect(canvas_screen_x + 3, canvas_screen_y + 3, PAINT_CANVAS_W, PAINT_CANVAS_H, Color(0, 0, 0, 60));
 
     // Border around canvas
-    gfx_draw_rect(canvas_screen_x - 1, canvas_screen_y - 1, PAINT_CANVAS_W + 2, PAINT_CANVAS_H + 2, Color(148, 163, 184, 255));
+    gfx_draw_rect(canvas_screen_x - 1, canvas_screen_y - 1, PAINT_CANVAS_W + 2, PAINT_CANVAS_H + 2, Color(168, 163, 154, 255));
 
     // Blit canvas bitmap
     if (m_canvas) {

@@ -76,7 +76,7 @@ void vga_text_init(void) {
     g_cmd_len = 0;
     g_output_count = 0;
 
-    append_output("Oxygen Low's Software — Interactive Shell");
+    append_output("Oxygen Low's Software - Interactive Shell");
     append_output("Kernel initialized. Type 'help' for commands.");
 
     vga_text_render_desktop();

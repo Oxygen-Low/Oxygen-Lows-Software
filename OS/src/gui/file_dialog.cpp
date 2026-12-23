@@ -84,7 +84,7 @@ void file_dialog_render(const FileDialog* dlg, const Rect& bounds) {
     gfx_fill_rect(bounds.x + 6, bounds.y + 6, bounds.width, bounds.height, Color(0, 0, 0, 140));
 
     // Dialog Window Frame
-    gfx_fill_rounded_rect(bounds.x, bounds.y, bounds.width, bounds.height, 4, Color(15, 23, 42, 250));
+    gfx_fill_rounded_rect(bounds.x, bounds.y, bounds.width, bounds.height, 4, Color(18, 25, 42, 250));
     gfx_draw_rounded_rect(bounds.x, bounds.y, bounds.width, bounds.height, 4, theme->accent);
 
     // Titlebar
@@ -104,17 +104,17 @@ void file_dialog_render(const FileDialog* dlg, const Rect& bounds) {
 
     // Current Path Bar & [.. Up] button
     int32_t path_y = bounds.y + tb_h + 6;
-    font_draw_string(bounds.x + 10, path_y + 4, "Folder:", Color(148, 163, 184, 255));
+    font_draw_string(bounds.x + 10, path_y + 4, "Folder:", Color(150, 163, 188, 255));
 
     int32_t path_box_x = bounds.x + 65;
     int32_t path_box_w = bounds.width - 135;
-    gfx_fill_rect(path_box_x, path_y, path_box_w, 20, Color(30, 41, 59, 255));
-    gfx_draw_rect(path_box_x, path_y, path_box_w, 20, Color(51, 65, 85, 255));
+    gfx_fill_rect(path_box_x, path_y, path_box_w, 20, Color(24, 32, 52, 255));
+    gfx_draw_rect(path_box_x, path_y, path_box_w, 20, Color(48, 62, 90, 255));
     font_draw_string(path_box_x + 6, path_y + 2, dlg->current_path, COLOR_WHITE);
 
     // [Up ..] Button
     int32_t up_btn_x = bounds.x + bounds.width - 62;
-    gfx_fill_rounded_rect(up_btn_x, path_y, 52, 20, 3, Color(10, 77, 104, 255));
+    gfx_fill_rounded_rect(up_btn_x, path_y, 52, 20, 3, Color(40, 92, 102, 255));
     gfx_draw_rounded_rect(up_btn_x, path_y, 52, 20, 3, theme->accent);
     font_draw_string(up_btn_x + 6, path_y + 2, "[^ Up]", COLOR_WHITE);
 
@@ -122,15 +122,15 @@ void file_dialog_render(const FileDialog* dlg, const Rect& bounds) {
     int32_t list_y = path_y + 26;
     int32_t list_h = bounds.height - 110;
     int32_t list_w = bounds.width - 20;
-    gfx_fill_rect(bounds.x + 10, list_y, list_w, list_h, Color(11, 19, 43, 255));
-    gfx_draw_rect(bounds.x + 10, list_y, list_w, list_h, Color(51, 65, 85, 255));
+    gfx_fill_rect(bounds.x + 10, list_y, list_w, list_h, Color(13, 18, 31, 255));
+    gfx_draw_rect(bounds.x + 10, list_y, list_w, list_h, Color(48, 62, 90, 255));
 
     int32_t item_y = list_y + 4;
     for (size_t i = 0; i < dlg->entry_count; ++i) {
         if (item_y + 18 > list_y + list_h) break;
 
         bool is_sel = (static_cast<int32_t>(i) == dlg->selected_index);
-        Color row_bg = is_sel ? Color(8, 131, 149, 180) : Color(0, 0, 0, 0);
+        Color row_bg = is_sel ? Color(50, 110, 120, 180) : Color(0, 0, 0, 0);
 
         if (is_sel) {
             gfx_fill_rect(bounds.x + 12, item_y - 1, list_w - 4, 18, row_bg);
@@ -138,13 +138,13 @@ void file_dialog_render(const FileDialog* dlg, const Rect& bounds) {
 
         bool is_dir = (dlg->entries[i].type == VFS_TYPE_DIRECTORY);
         const char* prefix = is_dir ? "[DIR]" : "[TXT]";
-        Color prefix_col = is_dir ? Color(234, 179, 8, 255) : theme->accent;
+        Color prefix_col = is_dir ? Color(232, 178, 88, 255) : theme->accent;
 
         font_draw_string(bounds.x + 16, item_y, prefix, prefix_col);
         font_draw_string(bounds.x + 60, item_y, dlg->entries[i].name, COLOR_WHITE);
 
         if (!is_dir) {
-            font_printf(bounds.x + list_w - 70, item_y, Color(148, 163, 184, 255), COLOR_TRANSPARENT,
+            font_printf(bounds.x + list_w - 70, item_y, Color(150, 163, 188, 255), COLOR_TRANSPARENT,
                         "%u B", static_cast<unsigned int>(dlg->entries[i].size));
         }
 
@@ -153,13 +153,13 @@ void file_dialog_render(const FileDialog* dlg, const Rect& bounds) {
 
     // Filename Input Box & Action Buttons at Bottom
     int32_t bot_y = bounds.y + bounds.height - 38;
-    font_draw_string(bounds.x + 10, bot_y + 4, "File:", Color(148, 163, 184, 255));
+    font_draw_string(bounds.x + 10, bot_y + 4, "File:", Color(150, 163, 188, 255));
 
     int32_t input_x = bounds.x + 50;
     int32_t input_w = bounds.width - 210;
     gfx_fill_rect(input_x, bot_y, input_w, 22, Color(255, 255, 255, 255));
-    gfx_draw_rect(input_x, bot_y, input_w, 22, Color(51, 65, 85, 255));
-    font_draw_string(input_x + 6, bot_y + 3, dlg->selected_file, Color(15, 23, 42, 255));
+    gfx_draw_rect(input_x, bot_y, input_w, 22, Color(48, 62, 90, 255));
+    font_draw_string(input_x + 6, bot_y + 3, dlg->selected_file, Color(16, 22, 36, 255));
 
     // [Action] Button (Open or Save)
     int32_t act_btn_x = bounds.x + bounds.width - 150;
@@ -169,7 +169,7 @@ void file_dialog_render(const FileDialog* dlg, const Rect& bounds) {
 
     // [Cancel] Button
     int32_t cancel_btn_x = bounds.x + bounds.width - 75;
-    gfx_fill_rounded_rect(cancel_btn_x, bot_y, 65, 22, 3, Color(71, 85, 105, 255));
+    gfx_fill_rounded_rect(cancel_btn_x, bot_y, 65, 22, 3, Color(68, 84, 114, 255));
     font_draw_string(cancel_btn_x + 8, bot_y + 3, "Cancel", COLOR_WHITE);
 }
 

@@ -47,17 +47,17 @@ struct Color {
 #define COLOR_BLACK           Color(0, 0, 0, 255)
 #define COLOR_WHITE           Color(255, 255, 255, 255)
 #define COLOR_TRANSPARENT     Color(0, 0, 0, 0)
-#define COLOR_DARK_BG         Color(11, 19, 43, 255)       // 0xFF0B132B
-#define COLOR_NAVY_BG         Color(28, 37, 65, 255)       // 0xFF1C2541
-#define COLOR_OXYGEN_CYAN     Color(0, 229, 255, 255)      // 0xFF00E5FF
-#define COLOR_OXYGEN_BLUE     Color(8, 131, 149, 255)      // 0xFF088395
-#define COLOR_OXYGEN_DEEP     Color(10, 77, 104, 255)      // 0xFF0A4D68
-#define COLOR_LIGHT_SLATE     Color(241, 245, 249, 255)    // 0xFFF1F5F9
-#define COLOR_GRAY            Color(148, 163, 184, 255)    // 0xFF94A3B8
-#define COLOR_DARK_GRAY       Color(51, 65, 85, 255)       // 0xFF334155
-#define COLOR_PANEL_BG        Color(15, 23, 42, 255)       // 0xFF0F172A
-#define COLOR_CLOSE_RED       Color(230, 57, 70, 255)      // 0xFFE63946
-#define COLOR_MIN_BLUE        Color(69, 123, 157, 255)     // 0xFF457B9D
+#define COLOR_DARK_BG         Color(13, 18, 31, 255)       // Ink 900
+#define COLOR_NAVY_BG         Color(24, 32, 52, 255)       // Ink 800
+#define COLOR_OXYGEN_CYAN     Color(240, 163, 94, 255)     // Signature Amber accent
+#define COLOR_OXYGEN_BLUE     Color(182, 106, 68, 255)     // Terracotta primary
+#define COLOR_OXYGEN_DEEP     Color(42, 94, 104, 255)      // Muted Teal
+#define COLOR_LIGHT_SLATE     Color(242, 245, 250, 255)    // Paper
+#define COLOR_GRAY            Color(150, 163, 188, 255)    // Muted text
+#define COLOR_DARK_GRAY       Color(48, 62, 90, 255)       // Border
+#define COLOR_PANEL_BG        Color(16, 22, 36, 255)       // Ink 900
+#define COLOR_CLOSE_RED       Color(214, 96, 86, 255)      // Soft coral
+#define COLOR_MIN_BLUE        Color(82, 108, 140, 255)     // Slate blue
 
 // 2D Integer Rectangle for Layout and Clipping
 struct Rect {
@@ -117,8 +117,10 @@ void gfx_draw_rect(int32_t x, int32_t y, int32_t w, int32_t h, Color color);
 void gfx_draw_line(int32_t x0, int32_t y0, int32_t x1, int32_t y1, Color color);
 void gfx_draw_circle(int32_t xc, int32_t yc, int32_t r, Color color);
 void gfx_fill_circle(int32_t xc, int32_t yc, int32_t r, Color color);
+void gfx_fill_circle_gradient_v(int32_t xc, int32_t yc, int32_t r, Color top, Color bottom);
 void gfx_draw_rounded_rect(int32_t x, int32_t y, int32_t w, int32_t h, int32_t r, Color color);
 void gfx_fill_rounded_rect(int32_t x, int32_t y, int32_t w, int32_t h, int32_t r, Color color);
+void gfx_fill_rounded_gradient_v(int32_t x, int32_t y, int32_t w, int32_t h, int32_t r, Color top, Color bottom);
 void gfx_draw_gradient_v(int32_t x, int32_t y, int32_t w, int32_t h, Color top, Color bottom);
 void gfx_draw_gradient_h(int32_t x, int32_t y, int32_t w, int32_t h, Color left, Color right);
 

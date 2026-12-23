@@ -3,13 +3,13 @@
 #include "gui/window.h"
 #include "drivers/keyboard.h"
 
-static const Color COLOR_EXP_BG       = Color(15, 23, 42, 255);
-static const Color COLOR_EXP_BAR      = Color(28, 37, 65, 255);
-static const Color COLOR_EXP_SIDEBAR  = Color(20, 29, 52, 255);
-static const Color COLOR_EXP_PREVIEW  = Color(11, 19, 43, 255);
-static const Color COLOR_EXP_DIR      = Color(255, 204, 0, 255); // Yellow
-static const Color COLOR_EXP_FILE     = Color(0, 229, 255, 255); // Cyan
-static const Color COLOR_EXP_SELECTED = Color(8, 131, 149, 255);
+static const Color COLOR_EXP_BG       = Color(16, 22, 36, 255);
+static const Color COLOR_EXP_BAR      = Color(24, 32, 52, 255);
+static const Color COLOR_EXP_SIDEBAR  = Color(21, 28, 45, 255);
+static const Color COLOR_EXP_PREVIEW  = Color(13, 18, 31, 255);
+static const Color COLOR_EXP_DIR      = Color(238, 190, 106, 255); // Yellow
+static const Color COLOR_EXP_FILE     = Color(240, 163, 94, 255); // Cyan
+static const Color COLOR_EXP_SELECTED = Color(50, 110, 120, 255);
 
 ExplorerApp::ExplorerApp()
     : m_window(nullptr), m_item_count(0), m_selected_index(-1),
@@ -203,32 +203,32 @@ void ExplorerApp::on_paint(const Rect& client_area) {
     // 1. Top Navigation & Address Bar
     int32_t bar_h = 32;
     gfx_fill_rect(client_area.x, client_area.y, client_area.width, bar_h, COLOR_EXP_BAR);
-    gfx_fill_rect(client_area.x, client_area.y + bar_h - 1, client_area.width, 1, Color(51, 65, 85, 255));
+    gfx_fill_rect(client_area.x, client_area.y + bar_h - 1, client_area.width, 1, Color(48, 62, 90, 255));
 
     // [Up] Button
-    gfx_fill_rounded_rect(client_area.x + 8, client_area.y + 6, 48, 20, 3, Color(10, 77, 104, 255));
-    gfx_draw_rounded_rect(client_area.x + 8, client_area.y + 6, 48, 20, 3, Color(8, 131, 149, 255));
+    gfx_fill_rounded_rect(client_area.x + 8, client_area.y + 6, 48, 20, 3, Color(40, 92, 102, 255));
+    gfx_draw_rounded_rect(client_area.x + 8, client_area.y + 6, 48, 20, 3, Color(50, 110, 120, 255));
     font_draw_string(client_area.x + 18, client_area.y + 8, "Up", COLOR_WHITE);
 
     // [Refresh] Button
-    gfx_fill_rounded_rect(client_area.x + 62, client_area.y + 6, 68, 20, 3, Color(10, 77, 104, 255));
-    gfx_draw_rounded_rect(client_area.x + 62, client_area.y + 6, 68, 20, 3, Color(8, 131, 149, 255));
+    gfx_fill_rounded_rect(client_area.x + 62, client_area.y + 6, 68, 20, 3, Color(40, 92, 102, 255));
+    gfx_draw_rounded_rect(client_area.x + 62, client_area.y + 6, 68, 20, 3, Color(50, 110, 120, 255));
     font_draw_string(client_area.x + 70, client_area.y + 8, "Reload", COLOR_WHITE);
 
     // Path Box
     int32_t path_box_x = client_area.x + 138;
     int32_t path_box_w = client_area.width - 146;
-    gfx_fill_rounded_rect(path_box_x, client_area.y + 6, path_box_w, 20, 3, Color(15, 23, 42, 255));
-    gfx_draw_rounded_rect(path_box_x, client_area.y + 6, path_box_w, 20, 3, Color(51, 65, 85, 255));
-    font_draw_string(path_box_x + 8, client_area.y + 8, m_current_path, Color(0, 229, 255, 255));
+    gfx_fill_rounded_rect(path_box_x, client_area.y + 6, path_box_w, 20, 3, Color(16, 22, 36, 255));
+    gfx_draw_rounded_rect(path_box_x, client_area.y + 6, path_box_w, 20, 3, Color(48, 62, 90, 255));
+    font_draw_string(path_box_x + 8, client_area.y + 8, m_current_path, Color(240, 163, 94, 255));
 
     // 2. Left Sidebar (Directory Quick-Links)
     int32_t sidebar_w = 118;
     int32_t main_h = client_area.height - bar_h - 130; // Leave 130px for preview
     gfx_fill_rect(client_area.x, client_area.y + bar_h, sidebar_w, main_h, COLOR_EXP_SIDEBAR);
-    gfx_fill_rect(client_area.x + sidebar_w, client_area.y + bar_h, 1, main_h, Color(51, 65, 85, 255));
+    gfx_fill_rect(client_area.x + sidebar_w, client_area.y + bar_h, 1, main_h, Color(48, 62, 90, 255));
 
-    font_draw_string(client_area.x + 8, client_area.y + bar_h + 8, "LOCATIONS", Color(148, 163, 184, 255));
+    font_draw_string(client_area.x + 8, client_area.y + bar_h + 8, "LOCATIONS", Color(150, 163, 188, 255));
     font_draw_string(client_area.x + 12, client_area.y + bar_h + 28, "/ (Root)", COLOR_WHITE);
     font_draw_string(client_area.x + 12, client_area.y + bar_h + 52, "/system", COLOR_WHITE);
     font_draw_string(client_area.x + 12, client_area.y + bar_h + 76, "/docs", COLOR_WHITE);
@@ -259,7 +259,7 @@ void ExplorerApp::on_paint(const Rect& client_area) {
 
         // Size
         if (m_items[i].type == VFS_TYPE_FILE) {
-            font_printf(list_x + list_w - 80, item_y + 1, Color(148, 163, 184, 255), COLOR_TRANSPARENT,
+            font_printf(list_x + list_w - 80, item_y + 1, Color(150, 163, 188, 255), COLOR_TRANSPARENT,
                         "%u B", static_cast<unsigned int>(m_items[i].size));
         }
     }
@@ -268,9 +268,9 @@ void ExplorerApp::on_paint(const Rect& client_area) {
     int32_t preview_y = client_area.y + bar_h + main_h;
     int32_t preview_h = client_area.height - bar_h - main_h;
     gfx_fill_rect(client_area.x, preview_y, client_area.width, preview_h, COLOR_EXP_PREVIEW);
-    gfx_fill_rect(client_area.x, preview_y, client_area.width, 1, Color(8, 131, 149, 255));
+    gfx_fill_rect(client_area.x, preview_y, client_area.width, 1, Color(50, 110, 120, 255));
 
-    font_draw_string(client_area.x + 8, preview_y + 6, "FILE PREVIEW:", Color(8, 131, 149, 255));
+    font_draw_string(client_area.x + 8, preview_y + 6, "FILE PREVIEW:", Color(50, 110, 120, 255));
 
     if (m_preview_is_valid && m_preview_ptr) {
         font_draw_string_bounded(
@@ -280,8 +280,8 @@ void ExplorerApp::on_paint(const Rect& client_area) {
             COLOR_WHITE
         );
     } else if (m_selected_index >= 0 && m_items[m_selected_index].type == VFS_TYPE_DIRECTORY) {
-        font_draw_string(client_area.x + 8, preview_y + 24, "[Directory selected - Double-click to browse contents]", Color(148, 163, 184, 255));
+        font_draw_string(client_area.x + 8, preview_y + 24, "[Directory selected - Double-click to browse contents]", Color(150, 163, 188, 255));
     } else {
-        font_draw_string(client_area.x + 8, preview_y + 24, "[No file selected or file is empty]", Color(148, 163, 184, 255));
+        font_draw_string(client_area.x + 8, preview_y + 24, "[No file selected or file is empty]", Color(150, 163, 188, 255));
     }
 }

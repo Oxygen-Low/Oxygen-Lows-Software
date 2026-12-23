@@ -2,31 +2,31 @@
 #include "gui/framebuffer.h"
 #include "drivers/serial.h"
 
-// 12x18 Arrow Cursor (0 = Transparent, 1 = Black Outline, 2 = White Body, 3 = Cyan Accent)
+// 12x18 Arrow Cursor (0 = Transparent, 1 = Ink Outline, 2 = Paper Body, 3 = Amber Accent)
 const uint8_t g_mouse_cursor_bitmap[CURSOR_HEIGHT][CURSOR_WIDTH] = {
     {1,0,0,0,0,0,0,0,0,0,0,0},
     {1,1,0,0,0,0,0,0,0,0,0,0},
     {1,2,1,0,0,0,0,0,0,0,0,0},
     {1,2,2,1,0,0,0,0,0,0,0,0},
-    {1,2,3,2,1,0,0,0,0,0,0,0},
-    {1,2,3,3,2,1,0,0,0,0,0,0},
-    {1,2,3,3,3,2,1,0,0,0,0,0},
-    {1,2,3,3,3,3,2,1,0,0,0,0},
-    {1,2,3,3,3,3,3,2,1,0,0,0},
-    {1,2,3,3,3,3,3,3,2,1,0,0},
-    {1,2,3,3,3,2,1,1,1,1,0,0},
-    {1,2,3,1,2,2,1,0,0,0,0,0},
-    {1,2,1,0,1,2,2,1,0,0,0,0},
-    {1,1,0,0,1,2,2,1,0,0,0,0},
-    {1,0,0,0,0,1,2,2,1,0,0,0},
-    {0,0,0,0,0,1,2,2,1,0,0,0},
-    {0,0,0,0,0,0,1,1,0,0,0,0},
+    {1,2,2,2,1,0,0,0,0,0,0,0},
+    {1,2,2,2,2,1,0,0,0,0,0,0},
+    {1,2,2,2,2,2,1,0,0,0,0,0},
+    {1,2,2,2,2,2,2,1,0,0,0,0},
+    {1,2,2,2,2,2,2,2,1,0,0,0},
+    {1,2,2,2,2,2,2,2,2,1,0,0},
+    {1,2,2,2,2,2,2,1,1,1,0,0},
+    {1,2,2,2,2,1,2,2,1,0,0,0},
+    {1,2,2,2,1,0,1,2,2,1,0,0},
+    {1,2,2,1,0,0,0,1,2,2,1,0},
+    {1,2,1,0,0,0,0,0,1,2,1,0},
+    {1,1,0,0,0,0,0,0,0,1,1,0},
+    {1,0,0,0,0,0,0,0,0,0,0,0},
     {0,0,0,0,0,0,0,0,0,0,0,0}
 };
 
-static const Color COLOR_CURSOR_OUTLINE = Color(0, 0, 0, 255);
-static const Color COLOR_CURSOR_BODY    = Color(255, 255, 255, 255);
-static const Color COLOR_CURSOR_ACCENT  = Color(0, 180, 216, 255); // 0xFF00B4D8 Oxygen Cyan
+static const Color COLOR_CURSOR_OUTLINE = Color(10, 13, 21, 255);
+static const Color COLOR_CURSOR_BODY    = Color(248, 250, 252, 255);
+static const Color COLOR_CURSOR_ACCENT  = Color(240, 163, 94, 255); // Signature Amber
 
 static uint32_t g_cursor_save_buffer[CURSOR_HEIGHT][CURSOR_WIDTH];
 static int32_t  g_saved_x = -1;

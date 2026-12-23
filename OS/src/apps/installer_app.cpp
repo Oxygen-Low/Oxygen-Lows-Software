@@ -91,23 +91,25 @@ void InstallerApp::set_progress(const char* step, int pct) {
 
 void InstallerApp::on_paint(const Rect& client_area) {
     // Background fill
-    gfx_fill_rect(client_area.x, client_area.y, client_area.width, client_area.height, Color(15, 23, 42, 255));
+    gfx_fill_rect(client_area.x, client_area.y, client_area.width, client_area.height, Color(16, 22, 36, 255));
 
     // Top Header Banner
     int32_t header_h = 56;
     gfx_draw_gradient_v(client_area.x, client_area.y, client_area.width, header_h,
-                        Color(28, 37, 65, 255), Color(15, 23, 42, 255));
-    gfx_draw_line(client_area.x, client_area.y + header_h,
-                  client_area.x + client_area.width, client_area.y + header_h,
-                  COLOR_OXYGEN_CYAN);
+                        Color(32, 43, 67, 255), Color(20, 27, 44, 255));
+    gfx_fill_rounded_rect(client_area.x + 7, client_area.y + 12, 2, 32, 1, COLOR_OXYGEN_CYAN);
+    gfx_fill_rect(client_area.x, client_area.y + header_h,
+                  client_area.width, 1, COLOR_OXYGEN_CYAN);
+    gfx_fill_rect(client_area.x, client_area.y + header_h + 1,
+                  client_area.width, 1, Color(0, 0, 0, 60));
 
     font_draw_string(client_area.x + 16, client_area.y + 12,
-                     "Oxygen Low's Software — Setup & Maintenance Wizard",
-                     COLOR_OXYGEN_CYAN, COLOR_TRANSPARENT);
+                     "Oxygen Low's Software - Setup & Maintenance Wizard",
+                     Color(240, 244, 251, 255), COLOR_TRANSPARENT);
 
     const char* subheader = "Version 1.4.0 (x86_64 Production Release)";
     font_draw_string(client_area.x + 16, client_area.y + 32,
-                     subheader, Color(148, 163, 184, 255), COLOR_TRANSPARENT);
+                     subheader, Color(150, 163, 188, 255), COLOR_TRANSPARENT);
 
     int32_t content_y = client_area.y + header_h + 16;
     int32_t content_w = client_area.width - 32;
@@ -120,48 +122,53 @@ void InstallerApp::on_paint(const Rect& client_area) {
 
             // Option 1: Clean Install
             bool sel_inst = (m_mode == INSTALL_MODE_INSTALL);
-            Color bg1 = sel_inst ? Color(30, 58, 102, 255) : Color(30, 41, 59, 255);
-            Color bdr1 = sel_inst ? COLOR_OXYGEN_CYAN : Color(71, 85, 105, 255);
-            gfx_fill_rounded_rect(client_area.x + 16, content_y + 28, content_w, 48, 6, bg1);
-            gfx_draw_rounded_rect(client_area.x + 16, content_y + 28, content_w, 48, 6, bdr1);
+            Color bg1 = sel_inst ? Color(56, 44, 39, 255) : Color(24, 32, 52, 255);
+            Color bdr1 = sel_inst ? COLOR_OXYGEN_CYAN : Color(68, 84, 114, 255);
+            gfx_fill_rounded_rect(client_area.x + 16, content_y + 28, content_w, 48, 8, bg1);
+            gfx_draw_rounded_rect(client_area.x + 16, content_y + 28, content_w, 48, 8, bdr1);
+            if (sel_inst) gfx_fill_rounded_rect(client_area.x + 23, content_y + 39, 2, 26, 1, COLOR_OXYGEN_CYAN);
             font_draw_string(client_area.x + 32, content_y + 36,
                              "[1] Clean Install Operating System",
                              sel_inst ? COLOR_OXYGEN_CYAN : COLOR_WHITE, COLOR_TRANSPARENT);
             font_draw_string(client_area.x + 32, content_y + 54,
                              "Format target storage and deploy fresh Oxygen Low's Software OS installation.",
-                             Color(148, 163, 184, 255), COLOR_TRANSPARENT);
+                             Color(150, 163, 188, 255), COLOR_TRANSPARENT);
 
             // Option 2: Update Existing
             bool sel_upd = (m_mode == INSTALL_MODE_UPDATE);
-            Color bg2 = sel_upd ? Color(30, 58, 102, 255) : Color(30, 41, 59, 255);
-            Color bdr2 = sel_upd ? COLOR_OXYGEN_CYAN : Color(71, 85, 105, 255);
-            gfx_fill_rounded_rect(client_area.x + 16, content_y + 84, content_w, 48, 6, bg2);
-            gfx_draw_rounded_rect(client_area.x + 16, content_y + 84, content_w, 48, 6, bdr2);
+            Color bg2 = sel_upd ? Color(56, 44, 39, 255) : Color(24, 32, 52, 255);
+            Color bdr2 = sel_upd ? COLOR_OXYGEN_CYAN : Color(68, 84, 114, 255);
+            gfx_fill_rounded_rect(client_area.x + 16, content_y + 84, content_w, 48, 8, bg2);
+            gfx_draw_rounded_rect(client_area.x + 16, content_y + 84, content_w, 48, 8, bdr2);
+            if (sel_upd) gfx_fill_rounded_rect(client_area.x + 23, content_y + 95, 2, 26, 1, COLOR_OXYGEN_CYAN);
             font_draw_string(client_area.x + 32, content_y + 92,
                              "[2] Update Existing Installation",
                              sel_upd ? COLOR_OXYGEN_CYAN : COLOR_WHITE, COLOR_TRANSPARENT);
             font_draw_string(client_area.x + 32, content_y + 110,
                              "Upgrade kernel & system components while preserving user files and data.",
-                             Color(148, 163, 184, 255), COLOR_TRANSPARENT);
+                             Color(150, 163, 188, 255), COLOR_TRANSPARENT);
 
             // Option 3: Repair
             bool sel_rep = (m_mode == INSTALL_MODE_REPAIR);
-            Color bg3 = sel_rep ? Color(30, 58, 102, 255) : Color(30, 41, 59, 255);
-            Color bdr3 = sel_rep ? COLOR_OXYGEN_CYAN : Color(71, 85, 105, 255);
-            gfx_fill_rounded_rect(client_area.x + 16, content_y + 140, content_w, 48, 6, bg3);
-            gfx_draw_rounded_rect(client_area.x + 16, content_y + 140, content_w, 48, 6, bdr3);
+            Color bg3 = sel_rep ? Color(56, 44, 39, 255) : Color(24, 32, 52, 255);
+            Color bdr3 = sel_rep ? COLOR_OXYGEN_CYAN : Color(68, 84, 114, 255);
+            gfx_fill_rounded_rect(client_area.x + 16, content_y + 140, content_w, 48, 8, bg3);
+            gfx_draw_rounded_rect(client_area.x + 16, content_y + 140, content_w, 48, 8, bdr3);
+            if (sel_rep) gfx_fill_rounded_rect(client_area.x + 23, content_y + 151, 2, 26, 1, COLOR_OXYGEN_CYAN);
             font_draw_string(client_area.x + 32, content_y + 148,
                              "[3] Repair & Verify Installation",
                              sel_rep ? COLOR_OXYGEN_CYAN : COLOR_WHITE, COLOR_TRANSPARENT);
             font_draw_string(client_area.x + 32, content_y + 166,
                              "Diagnose and restore boot sectors, MBR, and corrupted system files.",
-                             Color(148, 163, 184, 255), COLOR_TRANSPARENT);
+                             Color(150, 163, 188, 255), COLOR_TRANSPARENT);
 
             // Next Button
             int32_t btn_y = client_area.y + client_area.height - 48;
-            gfx_fill_rounded_rect(client_area.x + client_area.width - 140, btn_y, 120, 34, 4, COLOR_OXYGEN_BLUE);
-            gfx_draw_rounded_rect(client_area.x + client_area.width - 140, btn_y, 120, 34, 4, COLOR_OXYGEN_CYAN);
-            font_draw_string(client_area.x + client_area.width - 110, btn_y + 9, "Next ->", COLOR_WHITE);
+            int32_t nb_x = client_area.x + client_area.width - 140;
+            gfx_fill_rounded_rect(nb_x, btn_y, 120, 34, 7, COLOR_OXYGEN_BLUE);
+            gfx_draw_rounded_rect(nb_x, btn_y, 120, 34, 7, COLOR_OXYGEN_CYAN);
+            gfx_fill_rect(nb_x + 6, btn_y + 1, 108, 1, Color(255, 255, 255, 36));
+            font_draw_string(client_area.x + client_area.width - 108, btn_y + 9, "Next ->", COLOR_WHITE);
             break;
         }
 
@@ -176,16 +183,17 @@ void InstallerApp::on_paint(const Rect& client_area) {
                 const ATADriveInfo* d = ata_get_drive_info(i);
                 if (d && d->present && !d->is_atapi) {
                     bool sel = (m_selected_drive == static_cast<int32_t>(i));
-                    Color bg = sel ? Color(30, 58, 102, 255) : Color(30, 41, 59, 255);
-                    Color bdr = sel ? COLOR_OXYGEN_CYAN : Color(71, 85, 105, 255);
+                    Color bg = sel ? Color(58, 47, 42, 255) : Color(24, 32, 52, 255);
+                    Color bdr = sel ? COLOR_OXYGEN_CYAN : Color(68, 84, 114, 255);
 
-                    gfx_fill_rounded_rect(client_area.x + 16, list_y, content_w, 42, 4, bg);
-                    gfx_draw_rounded_rect(client_area.x + 16, list_y, content_w, 42, 4, bdr);
+                    gfx_fill_rounded_rect(client_area.x + 16, list_y, content_w, 42, 8, bg);
+                    gfx_draw_rounded_rect(client_area.x + 16, list_y, content_w, 42, 8, bdr);
+                    if (sel) gfx_fill_rounded_rect(client_area.x + 23, list_y + 9, 2, 24, 1, COLOR_OXYGEN_CYAN);
 
                     const char* bus_name = (i == 0) ? "Primary Master" : (i == 1) ? "Primary Slave" : (i == 2) ? "Secondary Master" : "Secondary Slave";
-                    font_printf(client_area.x + 28, list_y + 8, sel ? COLOR_OXYGEN_CYAN : COLOR_WHITE, COLOR_TRANSPARENT,
-                                "Drive %u (%s) — %s", i, bus_name, d->model[0] ? d->model : "Generic Hard Disk");
-                    font_printf(client_area.x + 28, list_y + 24, Color(148, 163, 184, 255), COLOR_TRANSPARENT,
+                    font_printf(client_area.x + 30, list_y + 8, sel ? COLOR_OXYGEN_CYAN : COLOR_WHITE, COLOR_TRANSPARENT,
+                                "Drive %u (%s) - %s", i, bus_name, d->model[0] ? d->model : "Generic Hard Disk");
+                    font_printf(client_area.x + 30, list_y + 24, Color(150, 163, 188, 255), COLOR_TRANSPARENT,
                                 "Capacity: %u MB  |  Sectors: %u  |  Interface: ATA/IDE PIO", d->size_in_mb, d->total_sectors);
 
                     list_y += 48;
@@ -201,13 +209,16 @@ void InstallerApp::on_paint(const Rect& client_area) {
 
             // Back & Next Buttons
             int32_t btn_y = client_area.y + client_area.height - 48;
-            gfx_fill_rounded_rect(client_area.x + 16, btn_y, 100, 34, 4, Color(51, 65, 85, 255));
-            font_draw_string(client_area.x + 36, btn_y + 9, "<- Back", COLOR_WHITE);
+            gfx_fill_rounded_rect(client_area.x + 16, btn_y, 100, 34, 7, Color(48, 62, 90, 255));
+            gfx_draw_rounded_rect(client_area.x + 16, btn_y, 100, 34, 7, Color(68, 84, 114, 255));
+            font_draw_string(client_area.x + 38, btn_y + 9, "<- Back", COLOR_WHITE);
 
             if (found_count > 0) {
-                gfx_fill_rounded_rect(client_area.x + client_area.width - 140, btn_y, 120, 34, 4, COLOR_OXYGEN_BLUE);
-                gfx_draw_rounded_rect(client_area.x + client_area.width - 140, btn_y, 120, 34, 4, COLOR_OXYGEN_CYAN);
-                font_draw_string(client_area.x + client_area.width - 110, btn_y + 9, "Next ->", COLOR_WHITE);
+                int32_t nb_x = client_area.x + client_area.width - 140;
+                gfx_fill_rounded_rect(nb_x, btn_y, 120, 34, 7, COLOR_OXYGEN_BLUE);
+                gfx_draw_rounded_rect(nb_x, btn_y, 120, 34, 7, COLOR_OXYGEN_CYAN);
+                gfx_fill_rect(nb_x + 6, btn_y + 1, 108, 1, Color(255, 255, 255, 36));
+                font_draw_string(client_area.x + client_area.width - 108, btn_y + 9, "Next ->", COLOR_WHITE);
             }
             break;
         }
@@ -217,8 +228,9 @@ void InstallerApp::on_paint(const Rect& client_area) {
                              "Confirm Operation & Destination:",
                              COLOR_WHITE, COLOR_TRANSPARENT);
 
-            gfx_fill_rounded_rect(client_area.x + 16, content_y + 24, content_w, 140, 6, Color(30, 41, 59, 255));
-            gfx_draw_rounded_rect(client_area.x + 16, content_y + 24, content_w, 140, 6, Color(71, 85, 105, 255));
+            gfx_fill_rounded_rect(client_area.x + 16, content_y + 24, content_w, 140, 8, Color(24, 32, 52, 255));
+            gfx_draw_rounded_rect(client_area.x + 16, content_y + 24, content_w, 140, 8, Color(68, 84, 114, 255));
+            gfx_fill_rounded_rect(client_area.x + 23, content_y + 40, 2, 108, 1, COLOR_OXYGEN_CYAN);
 
             const char* op_name = (m_mode == INSTALL_MODE_INSTALL) ? "Clean Install Oxygen Low's Software" :
                                   (m_mode == INSTALL_MODE_UPDATE)  ? "Update Existing Installation" :
@@ -237,30 +249,33 @@ void InstallerApp::on_paint(const Rect& client_area) {
                                  COLOR_CLOSE_RED, COLOR_TRANSPARENT);
                 font_draw_string(client_area.x + 32, content_y + 98,
                                  "All existing data on this drive will be erased.",
-                                 Color(254, 202, 202, 255), COLOR_TRANSPARENT);
+                                 Color(244, 196, 188, 255), COLOR_TRANSPARENT);
             } else if (m_mode == INSTALL_MODE_UPDATE) {
                 font_draw_string(client_area.x + 32, content_y + 80,
                                  "Notice: System files will be upgraded to Oxygen Low's Software v1.4.0.",
                                  COLOR_OXYGEN_CYAN, COLOR_TRANSPARENT);
                 font_draw_string(client_area.x + 32, content_y + 98,
                                  "Existing user files and settings will be preserved.",
-                                 Color(148, 163, 184, 255), COLOR_TRANSPARENT);
+                                 Color(150, 163, 188, 255), COLOR_TRANSPARENT);
             } else {
                 font_draw_string(client_area.x + 32, content_y + 80,
                                  "Notice: MBR, FAT32 partition structures, and core files will be verified.",
                                  COLOR_OXYGEN_CYAN, COLOR_TRANSPARENT);
                 font_draw_string(client_area.x + 32, content_y + 98,
                                  "Corrupted or missing OS components will be restored.",
-                                 Color(148, 163, 184, 255), COLOR_TRANSPARENT);
+                                 Color(150, 163, 188, 255), COLOR_TRANSPARENT);
             }
 
             // Back & Start Buttons
             int32_t btn_y = client_area.y + client_area.height - 48;
-            gfx_fill_rounded_rect(client_area.x + 16, btn_y, 100, 34, 4, Color(51, 65, 85, 255));
-            font_draw_string(client_area.x + 36, btn_y + 9, "<- Back", COLOR_WHITE);
+            gfx_fill_rounded_rect(client_area.x + 16, btn_y, 100, 34, 7, Color(48, 62, 90, 255));
+            gfx_draw_rounded_rect(client_area.x + 16, btn_y, 100, 34, 7, Color(68, 84, 114, 255));
+            font_draw_string(client_area.x + 38, btn_y + 9, "<- Back", COLOR_WHITE);
 
-            gfx_fill_rounded_rect(client_area.x + client_area.width - 160, btn_y, 140, 34, 4, Color(22, 101, 52, 255));
-            gfx_draw_rounded_rect(client_area.x + client_area.width - 160, btn_y, 140, 34, 4, Color(34, 197, 94, 255));
+            int32_t sb_x = client_area.x + client_area.width - 160;
+            gfx_fill_rounded_rect(sb_x, btn_y, 140, 34, 7, Color(48, 108, 82, 255));
+            gfx_draw_rounded_rect(sb_x, btn_y, 140, 34, 7, Color(108, 184, 142, 255));
+            gfx_fill_rect(sb_x + 6, btn_y + 1, 128, 1, Color(255, 255, 255, 36));
             font_draw_string(client_area.x + client_area.width - 142, btn_y + 9, "Start Process", COLOR_WHITE);
             break;
         }
@@ -274,40 +289,40 @@ void InstallerApp::on_paint(const Rect& client_area) {
             int32_t pb_y = content_y + 24;
             int32_t pb_w = content_w;
             int32_t pb_h = 24;
-            gfx_fill_rounded_rect(client_area.x + 16, pb_y, pb_w, pb_h, 4, Color(30, 41, 59, 255));
-            gfx_draw_rounded_rect(client_area.x + 16, pb_y, pb_w, pb_h, 4, Color(71, 85, 105, 255));
+            gfx_fill_rounded_rect(client_area.x + 16, pb_y, pb_w, pb_h, 6, Color(24, 32, 52, 255));
+            gfx_draw_rounded_rect(client_area.x + 16, pb_y, pb_w, pb_h, 6, Color(68, 84, 114, 255));
 
             // Fill percentage
             int32_t fill_w = (pb_w - 4) * m_progress_pct / 100;
             if (fill_w > 0) {
-                gfx_fill_rounded_rect(client_area.x + 18, pb_y + 2, fill_w, pb_h - 4, 3, COLOR_OXYGEN_CYAN);
+                gfx_fill_rounded_rect(client_area.x + 18, pb_y + 2, fill_w, pb_h - 4, 4, COLOR_OXYGEN_CYAN);
             }
 
             font_printf(client_area.x + 16, pb_y + 32, COLOR_OXYGEN_CYAN, COLOR_TRANSPARENT,
-                        "Progress: %d%% — %s", m_progress_pct, m_status_text);
+                        "Progress: %d%% - %s", m_progress_pct, m_status_text);
 
             // Log Console Box
             int32_t log_box_y = pb_y + 56;
             int32_t log_box_h = client_area.height - (log_box_y - client_area.y) - 20;
-            gfx_fill_rounded_rect(client_area.x + 16, log_box_y, content_w, log_box_h, 4, Color(11, 19, 43, 255));
-            gfx_draw_rounded_rect(client_area.x + 16, log_box_y, content_w, log_box_h, 4, Color(51, 65, 85, 255));
+            gfx_fill_rounded_rect(client_area.x + 16, log_box_y, content_w, log_box_h, 8, Color(13, 18, 31, 255));
+            gfx_draw_rounded_rect(client_area.x + 16, log_box_y, content_w, log_box_h, 8, Color(48, 62, 90, 255));
 
             int32_t cur_log_y = log_box_y + 8;
             for (int i = 0; i < m_log_count && i < 8; ++i) {
-                font_draw_string(client_area.x + 24, cur_log_y, m_logs[i], Color(148, 163, 184, 255), COLOR_TRANSPARENT);
+                font_draw_string(client_area.x + 24, cur_log_y, m_logs[i], Color(150, 163, 188, 255), COLOR_TRANSPARENT);
                 cur_log_y += 18;
             }
             break;
         }
 
         case PAGE_FINISH: {
-            Color res_col = m_operation_success ? Color(34, 197, 94, 255) : COLOR_CLOSE_RED;
+            Color res_col = m_operation_success ? Color(108, 184, 142, 255) : COLOR_CLOSE_RED;
             font_draw_string(client_area.x + 16, content_y,
                              m_operation_success ? "Operation completed successfully!" : "Operation encountered an error.",
                              res_col, COLOR_TRANSPARENT);
 
-            gfx_fill_rounded_rect(client_area.x + 16, content_y + 28, content_w, 110, 6, Color(30, 41, 59, 255));
-            gfx_draw_rounded_rect(client_area.x + 16, content_y + 28, content_w, 110, 6, res_col);
+            gfx_fill_rounded_rect(client_area.x + 16, content_y + 28, content_w, 110, 8, Color(24, 32, 52, 255));
+            gfx_draw_rounded_rect(client_area.x + 16, content_y + 28, content_w, 110, 8, res_col);
 
             const char* op_label = (m_mode == INSTALL_MODE_INSTALL) ? "Oxygen Low's Software is installed and ready to boot." :
                                    (m_mode == INSTALL_MODE_UPDATE)  ? "Oxygen Low's Software has been updated to v1.4.0." :
@@ -319,21 +334,23 @@ void InstallerApp::on_paint(const Rect& client_area) {
                             "Automatic restart in %d seconds...", m_countdown_seconds);
                 font_draw_string(client_area.x + 32, content_y + 90,
                                  "Click 'Stay in Live Desktop' below to cancel automatic restart.",
-                                 Color(148, 163, 184, 255), COLOR_TRANSPARENT);
+                                 Color(150, 163, 188, 255), COLOR_TRANSPARENT);
             } else {
                 font_draw_string(client_area.x + 32, content_y + 68,
                                  "Automatic restart cancelled. You are in the Live Desktop environment.",
-                                 Color(148, 163, 184, 255), COLOR_TRANSPARENT);
+                                 Color(150, 163, 188, 255), COLOR_TRANSPARENT);
             }
 
             // Buttons: Cancel Countdown / Stay in Live Desktop & Reboot Now
             int32_t btn_y = client_area.y + client_area.height - 48;
-            gfx_fill_rounded_rect(client_area.x + 16, btn_y, 190, 34, 4, Color(51, 65, 85, 255));
-            font_draw_string(client_area.x + 28, btn_y + 9, "Stay in Live Desktop", COLOR_WHITE);
+            gfx_fill_rounded_rect(client_area.x + 16, btn_y, 190, 34, 7, Color(48, 62, 90, 255));
+            gfx_draw_rounded_rect(client_area.x + 16, btn_y, 190, 34, 7, Color(68, 84, 114, 255));
+            font_draw_string(client_area.x + 31, btn_y + 9, "Stay in Live Desktop", COLOR_WHITE);
 
-            gfx_fill_rounded_rect(client_area.x + client_area.width - 150, btn_y, 130, 34, 4, Color(22, 101, 52, 255));
-            gfx_draw_rounded_rect(client_area.x + client_area.width - 150, btn_y, 130, 34, 4, Color(34, 197, 94, 255));
-            font_draw_string(client_area.x + client_area.width - 132, btn_y + 9, "Reboot Now", COLOR_WHITE);
+            int32_t rb_x = client_area.x + client_area.width - 150;
+            gfx_fill_rounded_rect(rb_x, btn_y, 130, 34, 7, Color(48, 108, 82, 255));
+            gfx_draw_rounded_rect(rb_x, btn_y, 130, 34, 7, Color(108, 184, 142, 255));
+            font_draw_string(client_area.x + client_area.width - 125, btn_y + 9, "Reboot Now", COLOR_WHITE);
             break;
         }
     }

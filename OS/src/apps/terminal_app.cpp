@@ -21,12 +21,12 @@
 #include "apps/services_app.h"
 #include "gui/theme.h"
 
-static const Color COLOR_TERM_BG     = Color(0, 0, 0, 255);
-static const Color COLOR_TERM_PROMPT = Color(0, 229, 255, 255); // Cyan
+static const Color COLOR_TERM_BG     = Color(10, 13, 21, 255);
+static const Color COLOR_TERM_PROMPT = Color(240, 163, 94, 255); // Cyan
 static const Color COLOR_TERM_TEXT   = Color(237, 237, 237, 255); // Off-white
-static const Color COLOR_TERM_GREEN  = Color(0, 255, 102, 255); // Terminal Green
-static const Color COLOR_TERM_YELLOW = Color(255, 204, 0, 255);
-static const Color COLOR_TERM_RED    = Color(255, 77, 77, 255);
+static const Color COLOR_TERM_GREEN  = Color(126, 214, 158, 255); // Terminal Green
+static const Color COLOR_TERM_YELLOW = Color(238, 190, 106, 255);
+static const Color COLOR_TERM_RED    = Color(226, 112, 104, 255);
 
 TerminalApp::TerminalApp()
     : m_window(nullptr), m_cursor_row(0), m_cursor_col(0), m_view_offset_row(0),
@@ -41,7 +41,7 @@ void TerminalApp::on_init(Window* window) {
     m_window = window;
     clear_screen();
     print_line("==================================================");
-    print_line("      Oxygen Low's Software — Terminal v1.0       ");
+    print_line("      Oxygen Low's Software - Terminal v1.0       ");
     print_line("==================================================");
     print_line("Type 'help' for available commands.");
     new_line();
@@ -184,7 +184,7 @@ void TerminalApp::execute_command(const char* cmd) {
     m_history_index = m_history_count;
 
     if (str_equals(cmd, "help")) {
-        print_line("Oxygen Low's Software — Interactive Shell");
+        print_line("Oxygen Low's Software - Interactive Shell");
         print_line("Available Commands:");
         print_line("  help      - Display this help manual");
         print_line("  clear     - Clear terminal buffer");
@@ -208,7 +208,7 @@ void TerminalApp::execute_command(const char* cmd) {
         print_line("  theme <t> - Switch theme (cyan, dark, matrix, purple, light)");
         print_line("  lspci     - Enumerate PCI bus hardware devices");
         print_line("  vbox      - Show VirtualBox Guest Integration status");
-        print_line("  res <w h> - Change display resolution (e.g. res 1024 768)");
+        print_line("  res <w h> - Change display resolution (e.g. res 1920 1080)");
         print_line("  service   - Manage background services (list, start, stop, startup)");
         print_line("  services  - Open the Services desktop application");
         print_line("  poweroff  - Clean ACPI guest shutdown");
@@ -225,7 +225,7 @@ void TerminalApp::execute_command(const char* cmd) {
         print_line("OS Name:       Oxygen Low's Software");
         print_line("Kernel:        v1.0.0 (Freestanding C++)");
         print_line("Architecture:  x86_64 Long Mode");
-        print_line("Display:       1024x768 @ 32bpp Direct RGB");
+        print_line("Display:       VBE Linear Framebuffer (32bpp RGB)");
         
         size_t total_mb = pmm_get_total_memory() / (1024 * 1024);
         size_t used_mb  = pmm_get_used_memory() / (1024 * 1024);
@@ -553,7 +553,7 @@ void TerminalApp::execute_command(const char* cmd) {
         const char* p = cmd + 3;
         while (*p == ' ') p++;
         if (*p == '\0') {
-            print_line("Usage: res <width> <height> (e.g. res 1024 768 or res 1280 720)");
+            print_line("Usage: res <width> <height> (e.g. res 1920 1080 or res 1280 720)");
         } else {
             uint32_t w = 0, h = 0;
             while (*p >= '0' && *p <= '9') { w = w * 10 + (*p++ - '0'); }

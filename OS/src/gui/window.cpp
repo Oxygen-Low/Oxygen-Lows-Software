@@ -619,22 +619,29 @@ void wm_render(void) {
         }
 
         const Rect& b = curr->bounds;
-        
+        bool focused = curr->is_focused;
+
         if (!(curr->flags & WF_BORDERLESS)) {
-            // Drop shadow (only for normal window state)
+            // Layered soft drop shadow (normal windows only)
             if (curr->state != WS_MAXIMIZED) {
-                gfx_fill_rect(b.x + 4, b.y + 4, b.width, b.height, theme->shadow_color);
+                gfx_fill_rect(b.x + 7, b.y + 9, b.width, b.height, Color(0, 0, 0, 14));
+                gfx_fill_rect(b.x + 5, b.y + 6, b.width, b.height, Color(0, 0, 0, 18));
+                gfx_fill_rect(b.x + 3, b.y + 3, b.width, b.height, Color(0, 0, 0, 26));
+                gfx_fill_rect(b.x + 1, b.y + 1, b.width, b.height, Color(0, 0, 0, 34));
             }
 
-            // Outer frame border
-            Color border_outer = curr->is_focused ? theme->window_border_active : theme->window_border_inactive;
+            // Frame fill (inner edge colour visible around the client area)
+            gfx_fill_rect(b.x + 1, b.y + 1, b.width - 2, b.height - 2, theme->window_border_inner);
+
+            // 1px outer frame
+            Color border_outer = focused ? theme->window_border_active : theme->window_border_inactive;
             gfx_draw_rect(b.x, b.y, b.width, b.height, border_outer);
 
             // Titlebar
             if (curr->flags & WF_TITLEBAR) {
                 Rect titlebar_rect(b.x + 1, b.y + 1, b.width - 2, WINDOW_TITLEBAR_HEIGHT - 1);
-                
-                if (curr->is_focused) {
+
+                if (focused) {
                     gfx_draw_gradient_v(titlebar_rect.x, titlebar_rect.y, titlebar_rect.width, titlebar_rect.height,
                                         theme->titlebar_active_top, theme->titlebar_active_bottom);
                 } else {
@@ -642,18 +649,38 @@ void wm_render(void) {
                                         theme->titlebar_inactive_top, theme->titlebar_inactive_bottom);
                 }
 
-                // Window Title (with 1px subtle drop shadow)
-                int32_t text_x = b.x + 8;
-                int32_t text_y = b.y + (WINDOW_TITLEBAR_HEIGHT - 16) / 2;
-                font_draw_string(text_x + 1, text_y + 1, curr->title, Color(5, 10, 20, 200));
-                font_draw_string(text_x, text_y, curr->title,
-                                 curr->is_focused ? theme->titlebar_text_active : theme->titlebar_text_inactive);
+                // Hairline under the titlebar
+                gfx_fill_rect(titlebar_rect.x, titlebar_rect.y + titlebar_rect.height - 1,
+                              titlebar_rect.width, 1, theme->window_border_inner);
 
-                // Titlebar Buttons: Close, Maximize/Restore, Minimize
+                // Accent indicator at the left edge of the titlebar
+                if (focused) {
+                    gfx_fill_rounded_rect(b.x + 6, b.y + 6, 2, 11, 1, theme->accent);
+                } else {
+                    gfx_fill_rounded_rect(b.x + 6, b.y + 6, 2, 11, 1,
+                                          Color(theme->titlebar_text_inactive.r, theme->titlebar_text_inactive.g,
+                                                theme->titlebar_text_inactive.b, 90));
+                }
+
+                // Window Title
+                int32_t text_x = b.x + 14;
+                int32_t text_y = b.y + (WINDOW_TITLEBAR_HEIGHT - 16) / 2;
+                font_draw_string(text_x, text_y, curr->title,
+                                 focused ? theme->titlebar_text_active : theme->titlebar_text_inactive);
+
+                Color glyph_active = theme->titlebar_text_active;
+                Color glyph_inactive = theme->titlebar_text_inactive;
+                Color neutral_bg = focused ? theme->tab_active : theme->panel_raised;
+
+                // Titlebar buttons: Close, Maximize/Restore, Minimize
                 if (curr->flags & WF_CLOSABLE) {
                     Rect close_btn = get_close_btn_rect(curr);
-                    gfx_fill_rounded_rect(close_btn.x, close_btn.y, close_btn.width, close_btn.height, 2, theme->close_btn);
-                    // Draw 'X'
+                    Color close_bg = focused ? theme->close_btn
+                                             : Color(theme->close_btn.r, theme->close_btn.g,
+                                                     theme->close_btn.b, 140);
+                    gfx_fill_rounded_rect(close_btn.x, close_btn.y, close_btn.width, close_btn.height, 4, close_bg);
+                    gfx_fill_rect(close_btn.x + 1, close_btn.y + 1, close_btn.width - 2, 1,
+                                  Color(255, 255, 255, 28));
                     int32_t bx = close_btn.x + 4;
                     int32_t by = close_btn.y + 4;
                     gfx_draw_line(bx, by, bx + 7, by + 7, COLOR_WHITE);
@@ -662,31 +689,30 @@ void wm_render(void) {
 
                 if (curr->flags & WF_MAXIMIZABLE) {
                     Rect max_btn = get_max_btn_rect(curr);
-                    gfx_fill_rounded_rect(max_btn.x, max_btn.y, max_btn.width, max_btn.height, 2, theme->max_btn);
-                    // Draw square outline or restore icon
+                    gfx_fill_rounded_rect(max_btn.x, max_btn.y, max_btn.width, max_btn.height, 4, neutral_bg);
+                    gfx_draw_rounded_rect(max_btn.x, max_btn.y, max_btn.width, max_btn.height, 4,
+                                          theme->tab_border);
+                    Color glyph = focused ? glyph_active : glyph_inactive;
                     if (curr->state == WS_MAXIMIZED) {
-                        // Two overlapping small squares for restore
-                        gfx_draw_rect(max_btn.x + 3, max_btn.y + 3, 7, 7, COLOR_WHITE);
-                        gfx_draw_rect(max_btn.x + 6, max_btn.y + 6, 7, 7, COLOR_WHITE);
+                        gfx_draw_rect(max_btn.x + 4, max_btn.y + 3, 6, 6, glyph);
+                        gfx_draw_rect(max_btn.x + 6, max_btn.y + 6, 6, 6, glyph);
                     } else {
-                        // Single square for maximize
-                        gfx_draw_rect(max_btn.x + 4, max_btn.y + 4, 8, 8, COLOR_WHITE);
-                        gfx_draw_line(max_btn.x + 4, max_btn.y + 5, max_btn.x + 11, max_btn.y + 5, COLOR_WHITE);
+                        gfx_draw_rect(max_btn.x + 4, max_btn.y + 4, 8, 8, glyph);
+                        gfx_fill_rect(max_btn.x + 4, max_btn.y + 4, 8, 1, glyph);
                     }
                 }
 
                 if (curr->flags & WF_MINIMIZABLE) {
                     Rect min_btn = get_min_btn_rect(curr);
-                    gfx_fill_rounded_rect(min_btn.x, min_btn.y, min_btn.width, min_btn.height, 2, theme->min_btn);
-                    // Draw '-'
-                    int32_t bx = min_btn.x + 3;
+                    gfx_fill_rounded_rect(min_btn.x, min_btn.y, min_btn.width, min_btn.height, 4, neutral_bg);
+                    gfx_draw_rounded_rect(min_btn.x, min_btn.y, min_btn.width, min_btn.height, 4,
+                                          theme->tab_border);
+                    Color glyph = focused ? glyph_active : glyph_inactive;
+                    int32_t bx = min_btn.x + 4;
                     int32_t by = min_btn.y + min_btn.height / 2;
-                    gfx_draw_line(bx, by, bx + 9, by, COLOR_WHITE);
+                    gfx_draw_line(bx, by, bx + 7, by, glyph);
                 }
             }
-
-            // Window border inner lines
-            gfx_draw_rect(b.x + 1, b.y + 1, b.width - 2, b.height - 2, theme->window_border_inner);
         }
 
         // Fill Client Area Background and paint application (if not occluded)

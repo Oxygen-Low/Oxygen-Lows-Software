@@ -186,6 +186,53 @@ void gfx_fill_circle(int32_t xc, int32_t yc, int32_t r, Color color) {
     }
 }
 
+static int32_t gfx_isqrt_u32(uint32_t n) {
+    if (n == 0) return 0;
+    uint32_t x = n;
+    uint32_t y = (x + 1) >> 1;
+    while (y < x) {
+        x = y;
+        y = (x + n / x) >> 1;
+    }
+    return static_cast<int32_t>(x);
+}
+
+// Returns the horizontal inset of a row inside a rounded-rectangle corner band.
+// row is 0..r-1 measured inward from the edge; r is the corner radius.
+static int32_t gfx_corner_inset(int32_t row, int32_t r) {
+    if (r <= 0) return 0;
+    int32_t dy2 = 2 * (r - row) - 1;
+    int32_t rem = 4 * r * r - dy2 * dy2;
+    if (rem < 0) rem = 0;
+    int32_t dx2 = gfx_isqrt_u32(static_cast<uint32_t>(rem));
+    int32_t inset = (2 * r - dx2) / 2;
+    if (inset < 0) inset = 0;
+    if (inset > r) inset = r;
+    return inset;
+}
+
+static inline Color gfx_lerp_color(Color a, Color b, int32_t factor) {
+    if (factor <= 0) return a;
+    if (factor >= 255) return b;
+    int32_t inv = 255 - factor;
+    uint8_t r = static_cast<uint8_t>((a.r * inv + b.r * factor) / 255);
+    uint8_t g = static_cast<uint8_t>((a.g * inv + b.g * factor) / 255);
+    uint8_t bl = static_cast<uint8_t>((a.b * inv + b.b * factor) / 255);
+    uint8_t al = static_cast<uint8_t>((a.a * inv + b.a * factor) / 255);
+    return Color(r, g, bl, al);
+}
+
+void gfx_fill_circle_gradient_v(int32_t xc, int32_t yc, int32_t r, Color top, Color bottom) {
+    if (r < 0) return;
+    int32_t diameter = 2 * r + 1;
+    for (int32_t row = 0; row < diameter; ++row) {
+        int32_t dy = row - r;
+        int32_t dx = gfx_isqrt_u32(static_cast<uint32_t>(r * r - dy * dy));
+        int32_t factor = (row * 255) / (diameter > 1 ? (diameter - 1) : 1);
+        gfx_fill_rect(xc - dx, yc - r + row, 2 * dx + 1, 1, gfx_lerp_color(top, bottom, factor));
+    }
+}
+
 void gfx_draw_rounded_rect(int32_t x, int32_t y, int32_t w, int32_t h, int32_t r, Color color) {
     if (w <= 0 || h <= 0) return;
     if (r <= 0) {
@@ -194,32 +241,25 @@ void gfx_draw_rounded_rect(int32_t x, int32_t y, int32_t w, int32_t h, int32_t r
     }
     if (2 * r > w) r = w / 2;
     if (2 * r > h) r = h / 2;
+    if (r <= 0) {
+        gfx_draw_rect(x, y, w, h, color);
+        return;
+    }
 
-    gfx_fill_rect(x + r, y, w - 2 * r, 1, color);
-    gfx_fill_rect(x + r, y + h - 1, w - 2 * r, 1, color);
-    gfx_fill_rect(x, y + r, 1, h - 2 * r, color);
-    gfx_fill_rect(x + w - 1, y + r, 1, h - 2 * r, color);
-
-    int32_t cx = 0;
-    int32_t cy = r;
-    int32_t d = 3 - 2 * r;
-    while (cy >= cx) {
-        gfx_put_pixel(x + r - cx, y + r - cy, color);
-        gfx_put_pixel(x + r - cy, y + r - cx, color);
-        gfx_put_pixel(x + w - 1 - r + cx, y + r - cy, color);
-        gfx_put_pixel(x + w - 1 - r + cy, y + r - cx, color);
-        gfx_put_pixel(x + r - cx, y + h - 1 - r + cy, color);
-        gfx_put_pixel(x + r - cy, y + h - 1 - r + cx, color);
-        gfx_put_pixel(x + w - 1 - r + cx, y + h - 1 - r + cy, color);
-        gfx_put_pixel(x + w - 1 - r + cy, y + h - 1 - r + cx, color);
-
-        if (d < 0) {
-            d = d + 4 * cx + 6;
-        } else {
-            d = d + 4 * (cx - cy) + 10;
-            cy--;
+    for (int32_t row = 0; row < h; ++row) {
+        int32_t inset = 0;
+        if (row < r) {
+            inset = gfx_corner_inset(row, r);
+        } else if (row >= h - r) {
+            inset = gfx_corner_inset(h - 1 - row, r);
         }
-        cx++;
+        int32_t left = x + inset;
+        if (row == 0 || row == h - 1) {
+            gfx_fill_rect(left, y + row, w - 2 * inset, 1, color);
+        } else {
+            gfx_fill_rect(left, y + row, 1, 1, color);
+            gfx_fill_rect(x + w - 1 - inset, y + row, 1, 1, color);
+        }
     }
 }
 
@@ -231,32 +271,42 @@ void gfx_fill_rounded_rect(int32_t x, int32_t y, int32_t w, int32_t h, int32_t r
     }
     if (2 * r > w) r = w / 2;
     if (2 * r > h) r = h / 2;
+    if (r <= 0) {
+        gfx_fill_rect(x, y, w, h, color);
+        return;
+    }
 
-    gfx_fill_rect(x + r, y, w - 2 * r, h, color);
-    gfx_fill_rect(x, y + r, r, h - 2 * r, color);
-    gfx_fill_rect(x + w - r, y + r, r, h - 2 * r, color);
-
-    int32_t cx = 0;
-    int32_t cy = r;
-    int32_t d = 3 - 2 * r;
-    while (cy >= cx) {
-        gfx_fill_rect(x + r - cy, y + r - cx, cy, 1, color);
-        gfx_fill_rect(x + r - cx, y + r - cy, cx, 1, color);
-        gfx_fill_rect(x + w - r, y + r - cx, cy, 1, color);
-        gfx_fill_rect(x + w - r, y + r - cy, cx, 1, color);
-
-        gfx_fill_rect(x + r - cy, y + h - 1 - r + cx, cy, 1, color);
-        gfx_fill_rect(x + r - cx, y + h - 1 - r + cy, cx, 1, color);
-        gfx_fill_rect(x + w - r, y + h - 1 - r + cx, cy, 1, color);
-        gfx_fill_rect(x + w - r, y + h - 1 - r + cy, cx, 1, color);
-
-        if (d < 0) {
-            d = d + 4 * cx + 6;
-        } else {
-            d = d + 4 * (cx - cy) + 10;
-            cy--;
+    for (int32_t row = 0; row < h; ++row) {
+        int32_t inset = 0;
+        if (row < r) {
+            inset = gfx_corner_inset(row, r);
+        } else if (row >= h - r) {
+            inset = gfx_corner_inset(h - 1 - row, r);
         }
-        cx++;
+        int32_t span_w = w - 2 * inset;
+        if (span_w > 0) {
+            gfx_fill_rect(x + inset, y + row, span_w, 1, color);
+        }
+    }
+}
+
+void gfx_fill_rounded_gradient_v(int32_t x, int32_t y, int32_t w, int32_t h, int32_t r, Color top, Color bottom) {
+    if (w <= 0 || h <= 0) return;
+    if (r < 0) r = 0;
+    if (2 * r > w) r = w / 2;
+    if (2 * r > h) r = h / 2;
+
+    for (int32_t row = 0; row < h; ++row) {
+        int32_t inset = 0;
+        if (row < r) {
+            inset = gfx_corner_inset(row, r);
+        } else if (row >= h - r) {
+            inset = gfx_corner_inset(h - 1 - row, r);
+        }
+        int32_t span_w = w - 2 * inset;
+        if (span_w <= 0) continue;
+        int32_t factor = (row * 255) / (h > 1 ? (h - 1) : 1);
+        gfx_fill_rect(x + inset, y + row, span_w, 1, gfx_lerp_color(top, bottom, factor));
     }
 }
 

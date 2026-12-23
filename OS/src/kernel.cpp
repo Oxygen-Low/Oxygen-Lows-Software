@@ -275,7 +275,7 @@ extern "C" void kmain(uint64_t multiboot_info_addr, uint64_t magic) {
 
     // 5. Input Device Drivers
     keyboard_init();
-    mouse_init(1024, 768);
+    mouse_init(fb_get_width(), fb_get_height());
     serial_printf("[DRV] PS/2 keyboard and mouse initialized\n");
 
     // 6. In-Memory Virtual File System (RamFS)
@@ -307,11 +307,11 @@ extern "C" void kmain(uint64_t multiboot_info_addr, uint64_t magic) {
         cursor_init();
 
         // Ubuntu/Linux-style autostart service initialization display on Framebuffer
-        gfx_clear(Color(10, 15, 26, 255));
+        gfx_clear(Color(10, 14, 24, 255));
         int32_t boot_y = 40;
-        font_draw_string(40, boot_y, "Oxygen Low's Software OS (x86_64 Long Mode)", Color(0, 229, 255, 255));
+        font_draw_string(40, boot_y, "Oxygen Low's Software OS (x86_64 Long Mode)", Color(240, 163, 94, 255));
         boot_y += 24;
-        font_draw_string(40, boot_y, "System Core Monolithic Kernel v1.4.0", Color(148, 163, 184, 255));
+        font_draw_string(40, boot_y, "System Core Monolithic Kernel v1.4.0", Color(150, 163, 188, 255));
         boot_y += 36;
 
         auto print_boot_line = [&](const char* tag, Color tag_col, const char* msg) {
@@ -324,10 +324,10 @@ extern "C" void kmain(uint64_t multiboot_info_addr, uint64_t magic) {
             fb_present_dirty();
         };
 
-        print_boot_line("  OK  ", Color(34, 197, 94, 255), "Reached target System Memory & 4-Level Paging.");
-        print_boot_line("  OK  ", Color(34, 197, 94, 255), "Reached target Virtual File System (RamFS).");
-        print_boot_line("  OK  ", Color(34, 197, 94, 255), "Reached target Storage Subsystem & Audio Drivers.");
-        print_boot_line("  OK  ", Color(34, 197, 94, 255), "Started Preemptive Multitasking Scheduler.");
+        print_boot_line("  OK  ", Color(108, 184, 142, 255), "Reached target System Memory & 4-Level Paging.");
+        print_boot_line("  OK  ", Color(108, 184, 142, 255), "Reached target Virtual File System (RamFS).");
+        print_boot_line("  OK  ", Color(108, 184, 142, 255), "Reached target Storage Subsystem & Audio Drivers.");
+        print_boot_line("  OK  ", Color(108, 184, 142, 255), "Started Preemptive Multitasking Scheduler.");
 
         // Start autostart services functionally and report at machine speed (pure real-time)
         service_boot_start_autostart_services([](const char* display_name, bool success) {
@@ -349,13 +349,13 @@ extern "C" void kmain(uint64_t multiboot_info_addr, uint64_t magic) {
                 s_msg[p_len++] = '.';
                 s_msg[p_len] = '\0';
 
-                Color s_col = (s_info.status == SERVICE_RUNNING) ? Color(34, 197, 94, 255) : Color(239, 68, 68, 255);
+                Color s_col = (s_info.status == SERVICE_RUNNING) ? Color(108, 184, 142, 255) : Color(216, 102, 98, 255);
                 print_boot_line((s_info.status == SERVICE_RUNNING) ? "  OK  " : "FAILED", s_col, s_msg);
             }
         }
 
-        print_boot_line("  OK  ", Color(34, 197, 94, 255), "Reached target System Services.");
-        print_boot_line("  OK  ", Color(34, 197, 94, 255), "Starting Graphical Desktop Interface...");
+        print_boot_line("  OK  ", Color(108, 184, 142, 255), "Reached target System Services.");
+        print_boot_line("  OK  ", Color(108, 184, 142, 255), "Starting Graphical Desktop Interface...");
 
         // Window Manager & Desktop Shell
         wm_init();
@@ -389,46 +389,11 @@ extern "C" void kmain(uint64_t multiboot_info_addr, uint64_t magic) {
                              WF_TITLEBAR | WF_CLOSABLE | WF_MINIMIZABLE, inst_app);
             serial_printf("[APPS] Setup & Maintenance wizard loaded in foreground (mode=%d)\n", static_cast<int>(init_m));
         } else {
-            // Live Desktop: Launch 8 Desktop Applications
-            auto* term_app = new TerminalApp();
-            wm_create_window("Terminal - Oxygen Low's Software",
-                              40, 40, 640, 400,
-                              WF_TITLEBAR | WF_CLOSABLE | WF_MINIMIZABLE, term_app);
-
-            auto* sysinfo_app = new SysInfoApp();
-            wm_create_window("System Information - Oxygen Low's Software",
-                              460, 80, 500, 380,
-                              WF_TITLEBAR | WF_CLOSABLE | WF_MINIMIZABLE, sysinfo_app);
-
-            auto* notepad_app = new NotepadApp();
-            wm_create_window("Notepad - Oxygen Low's Software",
-                              100, 120, 560, 420,
-                              WF_TITLEBAR | WF_CLOSABLE | WF_MINIMIZABLE, notepad_app);
-
-            auto* calc_app = new CalculatorApp();
-            wm_create_window("Calculator - Oxygen Low's Software",
-                              700, 160, 280, 360,
-                              WF_TITLEBAR | WF_CLOSABLE | WF_MINIMIZABLE, calc_app);
-
-            auto* explorer_app = new ExplorerApp();
-            wm_create_window("File Explorer - Oxygen Low's Software",
-                              180, 200, 620, 420,
-                              WF_TITLEBAR | WF_CLOSABLE | WF_MINIMIZABLE, explorer_app);
-
-            auto* taskmgr_app = new TaskMgrApp();
-            wm_create_window("Task Manager - Oxygen Low's Software",
-                              300, 150, 520, 360,
-                              WF_TITLEBAR | WF_CLOSABLE | WF_MINIMIZABLE, taskmgr_app);
-
-            auto* paint_app = new PaintApp();
-            wm_create_window("Paint Studio - Oxygen Low's Software",
-                              220, 170, 560, 440,
-                              WF_TITLEBAR | WF_CLOSABLE | WF_MINIMIZABLE, paint_app);
-
-            auto* services_app = new ServicesApp();
-            wm_create_window("Services - Oxygen Low's Software",
-                              260, 130, 680, 440,
-                              WF_TITLEBAR | WF_CLOSABLE | WF_MINIMIZABLE, services_app);
+            // Live Desktop: Launch 8 Desktop Applications (same responsive layout as desktop icons)
+            static const uint8_t live_apps[] = { 0, 1, 3, 2, 4, 5, 6, 8 };
+            for (size_t i = 0; i < sizeof(live_apps) / sizeof(live_apps[0]); ++i) {
+                desktop_launch_app(live_apps[i]);
+            }
 
             serial_printf("[APPS] 8 desktop applications loaded in Live Mode\n");
         }

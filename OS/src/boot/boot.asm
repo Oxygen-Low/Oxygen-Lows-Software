@@ -27,14 +27,14 @@ tag_info_req_start:
     dd 4                                    ; Request Tag 4 (Basic Memory Info)
 tag_info_req_end:
 
-    ; Tag 5: Linear Framebuffer Request Tag (1024x768x32)
+    ; Tag 5: Linear Framebuffer Request Tag (1920x1080x32)
 align 8
 tag_fb_start:
     dw 5                                    ; Type = 5 (framebuffer)
     dw 1                                    ; Flags = 1 (optional fallback)
     dd 20                                   ; Size = 20 bytes
-    dd 1024                                 ; Preferred width
-    dd 768                                  ; Preferred height
+    dd 1920                                 ; Preferred width
+    dd 1080                                 ; Preferred height
     dd 32                                   ; Preferred depth (32 bits per pixel)
 tag_fb_end:
 

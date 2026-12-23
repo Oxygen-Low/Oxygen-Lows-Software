@@ -55,6 +55,24 @@ struct Theme {
     Color close_btn;
     Color min_btn;
     Color max_btn;
+
+    // Extended UI Surfaces
+    Color panel_raised;
+    Color panel_border;
+    Color text_muted;
+    Color menu_bg;
+    Color menu_border;
+    Color desktop_text;
+    Color desktop_text_shadow;
+
+    // Procedural Wallpaper Scene
+    Color wallpaper_sun_top;
+    Color wallpaper_sun_bottom;
+    Color wallpaper_glow;
+    Color wallpaper_ridge_far;
+    Color wallpaper_ridge_mid;
+    Color wallpaper_ridge_near;
+    Color wallpaper_star;
 };
 
 #ifdef __cplusplus
