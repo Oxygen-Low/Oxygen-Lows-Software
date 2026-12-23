@@ -9,8 +9,12 @@ CXX = g++
 LD = ld
 
 ASFLAGS = -f elf64
+# Target baseline x86-64 (SSE2 only). Without an explicit -march, toolchains built
+# for newer distro baselines (e.g. Ubuntu amd64v3) emit AVX/VEX instructions that
+# fault before the kernel enables OSXSAVE/XCR0, bricking early boot.
 CXXFLAGS = -ffreestanding -fno-builtin -fno-exceptions -fno-rtti -nostdlib \
-           -m64 -fno-pic -fno-pie -mno-red-zone -mcmodel=small -O2 -Wall -Wextra -std=c++17 \
+           -m64 -march=x86-64 -mtune=generic -mno-avx -mno-avx2 \
+           -fno-pic -fno-pie -mno-red-zone -mcmodel=small -O2 -Wall -Wextra -std=c++17 \
            -I include -I src/gui
 
 LDFLAGS = -n -T linker.ld -nostdlib -z max-page-size=0x1000 -m elf_x86_64
