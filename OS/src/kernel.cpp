@@ -74,6 +74,25 @@ static const char* parse_multiboot_cmdline(uint64_t mbi_addr) {
     return "";
 }
 
+// The pointer driver is initialized before the framebuffer/mode negotiation,
+// so always sync its coordinate bounds to the active framebuffer afterwards.
+// Do not rely on vbe_set_resolution() alone: it is skipped when the boot mode
+// is already the preferred mode.
+static void sync_mouse_bounds_to_framebuffer(void) {
+    uint32_t fb_w = fb_get_width();
+    uint32_t fb_h = fb_get_height();
+    mouse_set_bounds(fb_w, fb_h);
+
+    int32_t mouse_w = 0;
+    int32_t mouse_h = 0;
+    mouse_get_bounds(&mouse_w, &mouse_h);
+    serial_printf("[DRV] Mouse bounds synchronized: %dx%d (framebuffer %ux%u)\n",
+                  mouse_w, mouse_h, fb_w, fb_h);
+    if (mouse_w != static_cast<int32_t>(fb_w) || mouse_h != static_cast<int32_t>(fb_h)) {
+        serial_printf("[DRV] WARNING: Mouse bounds mismatch after synchronization\n");
+    }
+}
+
 // In-Kernel Diagnostic Self-Test Suite
 static bool run_selftests(void) {
     serial_printf("[SELFTEST] Running in-kernel diagnostic self-test suite...\n");
@@ -241,7 +260,37 @@ static bool run_selftests(void) {
     serial_printf("[SELFTEST] 15. Service Manager & Critical System Service (%u services, system-core RUNNING/PROTECTED): OK\n",
                   (uint32_t)svc_count);
 
-    serial_printf("[SELFTEST] All 15 kernel, storage, audio, GUI & service sanity checks PASSED\n");
+    // 16. Mouse Coordinate Bounds Synchronization with Active Framebuffer
+    if (fb_get_config() && fb_get_config()->is_initialized) {
+        uint32_t fb_w = fb_get_width();
+        uint32_t fb_h = fb_get_height();
+        int32_t mouse_w = 0;
+        int32_t mouse_h = 0;
+        mouse_get_bounds(&mouse_w, &mouse_h);
+        if (mouse_w != static_cast<int32_t>(fb_w) || mouse_h != static_cast<int32_t>(fb_h)) {
+            serial_printf("[SELFTEST] FAILED: Mouse bounds are %dx%d, framebuffer is %ux%u\n",
+                          mouse_w, mouse_h, fb_w, fb_h);
+            return false;
+        }
+
+        MouseState saved = mouse_get_state();
+        mouse_set_position(static_cast<int32_t>(fb_w) - 1, static_cast<int32_t>(fb_h) - 1);
+        MouseState corner = mouse_get_state();
+        if (corner.x != static_cast<int32_t>(fb_w) - 1 ||
+            corner.y != static_cast<int32_t>(fb_h) - 1) {
+            serial_printf("[SELFTEST] FAILED: Pointer clamped to (%d,%d), expected (%u,%u)\n",
+                          corner.x, corner.y, fb_w - 1, fb_h - 1);
+            mouse_set_position(saved.x, saved.y);
+            return false;
+        }
+        mouse_set_position(saved.x, saved.y);
+        serial_printf("[SELFTEST] 16. Pointer bounds sync (%ux%u, reaches bottom-right): OK\n",
+                      fb_w, fb_h);
+    } else {
+        serial_printf("[SELFTEST] 16. Pointer bounds sync skipped (no linear framebuffer): OK\n");
+    }
+
+    serial_printf("[SELFTEST] All 16 kernel, storage, audio, GUI & service sanity checks PASSED\n");
     return true;
 }
 
@@ -309,6 +358,10 @@ extern "C" void kmain(uint64_t multiboot_info_addr, uint64_t magic) {
         // adapter. This lets VirtualBox/QEMU reach the intended desktop
         // resolution even when GRUB fell back to a low boot mode.
         vbe_apply_best_resolution();
+        // Mode negotiation may keep the existing boot mode without calling
+        // vbe_set_resolution(), so always align pointer bounds with the final
+        // framebuffer dimensions.
+        sync_mouse_bounds_to_framebuffer();
         cursor_init();
 
         // Ubuntu/Linux-style autostart service initialization display on Framebuffer

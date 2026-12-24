@@ -219,6 +219,13 @@ def create_default_test_suite() -> List[TestCase]:
             tier="Tier 3: Shell",
             description="Verifies branded desktop wallpaper, acrylic taskbar, start menu, and live clock."
         ),
+        TestCase(
+            test_id="T3.5_POINTER_BOUNDS",
+            name="Pointer Bounds Synchronized to Framebuffer",
+            pattern=r"\[(?:DRV|MOUSE)\].*Mouse bounds synchronized: \d+x\d+ \(framebuffer \d+x\d+\)",
+            tier="Tier 3: Input",
+            description="Verifies pointer coordinate bounds match the active framebuffer after mode negotiation."
+        ),
 
         # ----------------------------------------------------------------------
         # Tier 4: Interactive Applications & Subsystem Diagnostics
@@ -623,6 +630,7 @@ def run_self_test() -> int:
         "[HEAP] Kernel heap allocator initialized (kmalloc dynamic boundary tag)",
         "[CXX] Freestanding C++ runtime initialized with static constructors",
         "[DRV] PS/2 keyboard and mouse initialized",
+        "[DRV] Mouse bounds synchronized: 1024x768 (framebuffer 1024x768)",
         "[FB] Framebuffer initialized: 1024x768x32 direct RGB",
         "[GFX] Double-buffered software blitter initialized",
         "[WM] Window manager initialized with z-order stack",

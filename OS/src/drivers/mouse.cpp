@@ -258,8 +258,25 @@ MouseState mouse_get_state(void) {
 }
 
 void mouse_set_bounds(uint32_t screen_w, uint32_t screen_h) {
-    if (screen_w > 0) g_screen_width = screen_w;
-    if (screen_h > 0) g_screen_height = screen_h;
+    uint64_t rflags;
+    __asm__ volatile ("pushfq; pop %0; cli" : "=r"(rflags) :: "memory");
+    if (screen_w > 0) g_screen_width = static_cast<int32_t>(screen_w);
+    if (screen_h > 0) g_screen_height = static_cast<int32_t>(screen_h);
+    if (g_screen_width < 1) g_screen_width = 1;
+    if (g_screen_height < 1) g_screen_height = 1;
+    // Keep the current pointer inside the updated screen bounds (important
+    // when a runtime resolution switch shrinks the framebuffer).
+    g_mouse_state.x = CLAMP(g_mouse_state.x, 0, g_screen_width - 1);
+    g_mouse_state.y = CLAMP(g_mouse_state.y, 0, g_screen_height - 1);
+    __asm__ volatile ("push %0; popfq" :: "r"(rflags) : "memory");
+}
+
+void mouse_get_bounds(int32_t* screen_w, int32_t* screen_h) {
+    uint64_t rflags;
+    __asm__ volatile ("pushfq; pop %0; cli" : "=r"(rflags) :: "memory");
+    if (screen_w) *screen_w = g_screen_width;
+    if (screen_h) *screen_h = g_screen_height;
+    __asm__ volatile ("push %0; popfq" :: "r"(rflags) : "memory");
 }
 
 void mouse_set_position(int32_t x, int32_t y) {
