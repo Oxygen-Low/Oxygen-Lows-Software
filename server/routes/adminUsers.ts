@@ -1,18 +1,31 @@
 import { Hono } from "hono";
 import { resolveUserFromToken } from "../lib/auth.ts";
 import { getAllUserIds, getUserById } from "../lib/dataStore.ts";
-import { getUserActivity } from "../lib/userActivity.ts";
 import {
+  dateKeysForRange,
+  getActivityTrackingSince,
+  getDailyActivity,
+  getRecentActivityInRange,
+  getUserActivity,
+  startOfUtcDayMs,
+  summarizeActivity,
+} from "../lib/userActivity.ts";
+import {
+  adminUserActivityFilters,
   adminUserProviderFilters,
+  adminUserRanges,
   adminUserSearchLimit,
   adminUserSorts,
   adminUserStatusFilters,
   type AdminUser,
+  type AdminUserDailyPoint,
   type AdminUserProvider,
   type AdminUsersResponse,
 } from "../../shared/adminUsers.ts";
 
 export const adminUsersRouter = new Hono();
+
+const dayMs = 24 * 60 * 60 * 1000;
 
 function providerSummary(
   info:
@@ -33,6 +46,10 @@ function filterValue<T extends string>(
   options: readonly T[],
 ): T {
   return options.find((option) => option === value) ?? options[0];
+}
+
+function filterRange(value: string | undefined): string {
+  return adminUserRanges.find((option) => option === value) ?? "30";
 }
 
 function positiveInteger(value: string | undefined, fallback: number): number {
@@ -56,9 +73,13 @@ function compareDates(
   return ascending ? first - second : second - first;
 }
 
+function bearerToken(c: { req: { header: (name: string) => string | undefined } }) {
+  return c.req.header("Authorization")?.match(/^Bearer\s+(\S+)$/i)?.[1];
+}
+
 adminUsersRouter.get("/", async (c) => {
   c.header("Cache-Control", "private, no-store");
-  const token = c.req.header("Authorization")?.match(/^Bearer\s+(\S+)$/i)?.[1];
+  const token = bearerToken(c);
   const admin = token ? await resolveUserFromToken(token) : null;
   if (!admin) return c.json({ error: "Unauthorized" }, 401);
   if (admin.role !== "admin")
@@ -73,17 +94,41 @@ adminUsersRouter.get("/", async (c) => {
     adminUserProviderFilters,
   );
   const status = filterValue(c.req.query("status"), adminUserStatusFilters);
+  const activityFilter = filterValue(
+    c.req.query("activity"),
+    adminUserActivityFilters,
+  );
+  const rangeDays = Number(filterRange(c.req.query("range")));
   const sort = filterValue(c.req.query("sort"), adminUserSorts);
   const pageSize = Math.min(positiveInteger(c.req.query("pageSize"), 25), 100);
   const requestedPage = positiveInteger(c.req.query("page"), 1);
 
   try {
-    const cutoff = Date.now() - 7 * 24 * 60 * 60 * 1000;
+    const now = Date.now();
+    const cutoff7 = now - 7 * dayMs;
+    const cutoff30 = now - 30 * dayMs;
+    const todayCutoff = startOfUtcDayMs(now);
+    const dailyMap = new Map<string, AdminUserDailyPoint>();
+    for (const date of dateKeysForRange(rangeDays, now)) {
+      dailyMap.set(date, {
+        date,
+        activeUsers: 0,
+        pageViews: 0,
+        visits: 0,
+        signIns: 0,
+      });
+    }
+
     const stats: AdminUsersResponse["stats"] = {
       totalUsers: 0,
       newLast7Days: 0,
+      activeToday: 0,
       activeLast7Days: 0,
-      noRecordedSignIn: 0,
+      activeLast30Days: 0,
+      neverActive: 0,
+      pageViewsInRange: 0,
+      visitsInRange: 0,
+      signInsInRange: 0,
       githubConnected: 0,
       googleConnected: 0,
       bothConnected: 0,
@@ -94,8 +139,10 @@ adminUsersRouter.get("/", async (c) => {
       const user = getUserById(id);
       if (!user) continue;
       const activity = getUserActivity(id);
+      const summary = summarizeActivity(activity, rangeDays, now);
       const github = providerSummary(user.oauth?.github);
       const google = providerSummary(user.oauth?.google);
+      const lastSeenMs = timestamp(activity.last_seen_at);
       const row: AdminUser = {
         id,
         username: user.username || "",
@@ -108,18 +155,46 @@ adminUsersRouter.get("/", async (c) => {
         created_at: user.created_at ?? null,
         last_login_at: activity.last_login_at,
         last_login_method: activity.last_login_method,
-        last_active_at: activity.last_active_at ?? activity.last_login_at,
+        last_seen_at: activity.last_seen_at,
+        last_page_view_at: activity.last_page_view_at,
+        last_api_activity_at: activity.last_api_activity_at,
+        last_page: activity.last_page,
+        visit_count: summary.visits,
+        page_view_count: summary.pageViews,
+        active_days: summary.activeDays,
+        top_page: summary.topPage,
         login_count: activity.login_count,
         oauth: { github, google },
       };
 
       stats.totalUsers++;
-      if (timestamp(row.created_at) >= cutoff) stats.newLast7Days++;
-      if (timestamp(row.last_active_at) >= cutoff) stats.activeLast7Days++;
-      if (!row.last_login_at) stats.noRecordedSignIn++;
+      if (timestamp(row.created_at) >= cutoff7) stats.newLast7Days++;
+      if (lastSeenMs >= todayCutoff) stats.activeToday++;
+      if (lastSeenMs >= cutoff7) stats.activeLast7Days++;
+      if (lastSeenMs >= cutoff30) stats.activeLast30Days++;
+      if (!lastSeenMs) stats.neverActive++;
+      stats.pageViewsInRange += summary.pageViews;
+      stats.visitsInRange += summary.visits;
+      stats.signInsInRange += summary.signIns;
       if (github.linked) stats.githubConnected++;
       if (google.linked) stats.googleConnected++;
       if (github.linked && google.linked) stats.bothConnected++;
+
+      for (const [date, entry] of Object.entries(activity.daily)) {
+        const point = dailyMap.get(date);
+        if (!point) continue;
+        point.pageViews += entry.pageViews;
+        point.visits += entry.visits;
+        point.signIns += entry.signIns;
+        if (
+          entry.pageViews > 0 ||
+          entry.visits > 0 ||
+          entry.signIns > 0 ||
+          entry.apiActive
+        ) {
+          point.activeUsers++;
+        }
+      }
 
       if (status !== "all" && row.status !== status) continue;
       if (provider === "both" && !(github.linked && google.linked)) continue;
@@ -136,6 +211,18 @@ adminUsersRouter.get("/", async (c) => {
         !row.email?.toLowerCase().includes(query)
       )
         continue;
+      if (activityFilter !== "all") {
+        if (activityFilter === "activeToday" && lastSeenMs < todayCutoff)
+          continue;
+        if (activityFilter === "active7d" && lastSeenMs < cutoff7) continue;
+        if (activityFilter === "active30d" && lastSeenMs < cutoff30) continue;
+        if (
+          activityFilter === "inactive30d" &&
+          !(lastSeenMs > 0 && lastSeenMs < cutoff30)
+        )
+          continue;
+        if (activityFilter === "never" && lastSeenMs) continue;
+      }
       users.push(row);
     }
 
@@ -148,8 +235,17 @@ adminUsersRouter.get("/", async (c) => {
         case "username_desc":
           order = b.username.localeCompare(a.username);
           break;
-        case "last_active_desc":
-          order = compareDates(a.last_active_at, b.last_active_at, false);
+        case "last_seen_desc":
+          order = compareDates(a.last_seen_at, b.last_seen_at, false);
+          break;
+        case "last_seen_asc":
+          order = compareDates(a.last_seen_at, b.last_seen_at, true);
+          break;
+        case "visits_desc":
+          order = b.visit_count - a.visit_count;
+          break;
+        case "page_views_desc":
+          order = b.page_view_count - a.page_view_count;
           break;
         case "last_login_asc":
         case "last_login_desc":
@@ -185,10 +281,58 @@ adminUsersRouter.get("/", async (c) => {
       total,
       page,
       pageSize,
+      rangeDays,
+      tracking_since: getActivityTrackingSince(),
+      daily: [...dailyMap.values()],
       stats,
     } satisfies AdminUsersResponse);
   } catch (error) {
     console.error("Failed to load admin user directory:", error);
     return c.json({ error: "Failed to load users" }, 500);
+  }
+});
+
+adminUsersRouter.get("/:id/activity", async (c) => {
+  c.header("Cache-Control", "private, no-store");
+  const token = bearerToken(c);
+  const admin = token ? await resolveUserFromToken(token) : null;
+  if (!admin) return c.json({ error: "Unauthorized" }, 401);
+  if (admin.role !== "admin")
+    return c.json({ error: "Forbidden: Admin access required" }, 403);
+
+  const id = c.req.param("id");
+  if (!id || !/^\d+$/.test(id)) {
+    return c.json({ error: "User not found" }, 404);
+  }
+  const user = getUserById(id);
+  if (!user) return c.json({ error: "User not found" }, 404);
+
+  const rangeDays = Number(filterRange(c.req.query("range")));
+  const now = Date.now();
+  try {
+    const activity = getUserActivity(id);
+    const summary = summarizeActivity(activity, rangeDays, now);
+    return c.json({
+      tracking_since: getActivityTrackingSince(),
+      rangeDays,
+      daily: getDailyActivity(activity, rangeDays, now),
+      recent: getRecentActivityInRange(activity, rangeDays, now),
+      summary: {
+        last_seen_at: activity.last_seen_at,
+        last_login_at: activity.last_login_at,
+        last_page_view_at: activity.last_page_view_at,
+        last_api_activity_at: activity.last_api_activity_at,
+        last_page: activity.last_page,
+        login_count: activity.login_count,
+        sign_ins: summary.signIns,
+        page_views: summary.pageViews,
+        visits: summary.visits,
+        active_days: summary.activeDays,
+        top_page: summary.topPage,
+      },
+    });
+  } catch (error) {
+    console.error("Failed to load user activity:", error);
+    return c.json({ error: "Failed to load activity" }, 500);
   }
 });

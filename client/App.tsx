@@ -9,6 +9,7 @@ import { MusicProvider } from "@/contexts/MusicContext";
 import { LanguageProvider } from "@/contexts/LanguageContext";
 import { Suspense, lazy, ComponentType } from "react";
 import { ErrorBoundary } from "./components/ErrorBoundary";
+import { UserActivityTracker } from "./components/UserActivityTracker";
 
 if (typeof window !== "undefined") {
   window.addEventListener("vite:preloadError", () => {
@@ -132,6 +133,7 @@ const App = () => (
         <ThemeProvider>
           <BrowserRouter>
             <LlamaUpdateWatcher />
+            <UserActivityTracker />
             <MusicProvider>
               <Suspense fallback={null}>
                 <Toaster />

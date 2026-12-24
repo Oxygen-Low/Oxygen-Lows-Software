@@ -168,7 +168,10 @@ export function verifyOAuthState(state: string): Record<string, any> | null {
   }
 }
 
-export async function resolveUserFromToken(token: string) {
+export async function resolveUserFromToken(
+  token: string,
+  options: { trackActivity?: boolean } = {},
+) {
   if (!token) return null;
 
   // Try resolving as local token
@@ -184,7 +187,9 @@ export async function resolveUserFromToken(token: string) {
         String(user.id) === "1" || String(localPayload.userId) === "1"
           ? "admin"
           : user.role || "user";
-      touchUserActivity(localPayload.userId);
+      if (options.trackActivity !== false) {
+        touchUserActivity(localPayload.userId);
+      }
       return {
         id: user.id,
         email: user.email,

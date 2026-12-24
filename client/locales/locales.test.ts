@@ -49,6 +49,13 @@ describe("All Locales Verification", () => {
       for (const field of ["start", "end", "total"]) {
         expect(dict.adminUsers.showing).toContain(`{${field}}`);
       }
+      for (const [key, field] of [
+        ["trackingSince", "date"],
+        ["lastUpdated", "time"],
+        ["detailTitle", "username"],
+      ] as const) {
+        expect(dict.adminUsers[key]).toContain(`{${field}}`);
+      }
     }
   });
 
