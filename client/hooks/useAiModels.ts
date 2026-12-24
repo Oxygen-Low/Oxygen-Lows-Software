@@ -13,6 +13,10 @@ import {
   getActiveMasterKey,
   isEncrypted,
 } from "@/lib/crypto";
+import {
+  resolveReasoningCapability,
+  type ReasoningCapability,
+} from "@shared/reasoning";
 
 export interface Model {
   id?: string;
@@ -26,6 +30,7 @@ export interface Model {
   isLocal?: boolean;
   isShared?: boolean;
   isVision?: boolean;
+  reasoningCapability?: ReasoningCapability;
 }
 
 export interface FreeModelUsageItem {
@@ -589,12 +594,21 @@ export function useAiModels() {
         name: entry.name,
         rate: entry.rateDisplay,
         category: "free",
+        reasoningCapability: resolveReasoningCapability(
+          "pollinations",
+          entry.id,
+        ),
       }),
     );
     const combined = [...serverFreeModels];
     for (const cm of customModels) {
       if (!combined.some((m) => m.model_id === cm.model_id)) {
-        combined.push(cm);
+        combined.push({
+          ...cm,
+          reasoningCapability:
+            cm.reasoningCapability ||
+            resolveReasoningCapability(cm.provider, cm.model_id),
+        });
       }
     }
     return combined;

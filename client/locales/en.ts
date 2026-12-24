@@ -450,6 +450,8 @@ export const en = {
     chatbotMetricLore: "Lore",
     chatbotReasoning: "Reasoning Process",
     chatbotReasoningDesc: "Toggle AI thought process",
+    chatbotReasoningNativeDesc: "Uses the model's built-in reasoning",
+    chatbotReasoningAlwaysOnDesc: "This model always reasons when selected",
     chatbotReasoningProcess: "Reasoning Process",
     chatbotCopyReasoning: "Copy Reasoning",
     chatbotReasoningCopied: "Reasoning copied to clipboard",

@@ -37,6 +37,19 @@ import {
 } from "../lib/freeAiLimits.ts";
 import { validateAiUrl } from "../lib/safeAiUrl.ts";
 import { FREE_FALLBACK_MODEL } from "../../shared/modelMigration.ts";
+import {
+  parseReasoningIntent,
+  resolveReasoningCapability,
+  type ReasoningIntent,
+} from "../../shared/reasoning.ts";
+import {
+  extractContentFromCompletion,
+  extractReasoningFromCompletion,
+} from "../../shared/reasoningStream.ts";
+import {
+  applyReasoningToRequestBody,
+  buildOpenAIResponsesRequest,
+} from "../lib/reasoningAdapters.ts";
 
 export const aiRouter = new Hono();
 
@@ -517,15 +530,18 @@ async function resolvePollinationsCustomModelId(
   return null;
 }
 
+function estimateCompletionTokens(data: any): number {
+  const chars =
+    extractContentFromCompletion(data).length +
+    extractReasoningFromCompletion(data).length;
+  return Math.max(1, Math.ceil(chars / 4));
+}
+
 function createSseStreamFromCompletionJson(
   data: any,
 ): ReadableStream<Uint8Array> {
-  const content =
-    data?.choices?.[0]?.message?.content ??
-    data?.choices?.[0]?.delta?.content ??
-    data?.choices?.[0]?.text ??
-    data?.content?.[0]?.text ??
-    (typeof data === "string" ? data : "");
+  const content = extractContentFromCompletion(data);
+  const reasoning = extractReasoningFromCompletion(data);
   const sseChunk = {
     id: data?.id || "chatcmpl-custom",
     object: "chat.completion.chunk",
@@ -534,7 +550,11 @@ function createSseStreamFromCompletionJson(
     choices: [
       {
         index: 0,
-        delta: { role: "assistant", content: String(content || "") },
+        delta: {
+          role: "assistant",
+          content: String(content || ""),
+          ...(reasoning ? { reasoning_content: reasoning } : {}),
+        },
         finish_reason: "stop",
       },
     ],
@@ -561,6 +581,7 @@ aiRouter.post("/proxy", apiLimiter, async (c) => {
     tools,
     category,
     skipWebsiteKnowledge,
+    reasoning: rawReasoning,
   } = await c.req.json();
   const authHeader = c.req.header("authorization");
   // A02: RFC 6750 scheme is case-insensitive; use slice to avoid partial-replace bugs
@@ -608,6 +629,24 @@ aiRouter.post("/proxy", apiLimiter, async (c) => {
 
   const effectiveProvider =
     provider || (isHordeFreeModel ? "horde" : (isFreeModelRequest ? "pollinations" : "pollinations"));
+  const reasoningIntent: ReasoningIntent = parseReasoningIntent(rawReasoning);
+  const reasoningCapability = resolveReasoningCapability(
+    effectiveProvider,
+    model,
+  );
+  if (
+    reasoningCapability.supported &&
+    !reasoningCapability.canDisable &&
+    rawReasoning === "off"
+  ) {
+    return c.json(
+      {
+        error: "This model cannot disable reasoning.",
+        code: "REASONING_ALWAYS_ON",
+      },
+      400,
+    );
+  }
   let effectiveApiKey = isInvalidOrMaskedApiKey(apiKey) ? "" : apiKey.trim();
   if (!effectiveApiKey && user?.id && effectiveProvider) {
     effectiveApiKey = (await getUserApiKey(user.id, effectiveProvider)) || "";
@@ -1108,9 +1147,58 @@ aiRouter.post("/proxy", apiLimiter, async (c) => {
       return c.json({ error: "Unsupported provider" }, 400);
     }
 
+    let usedOpenAIResponses = false;
+    if (
+      provider === "openai" &&
+      reasoningIntent === "on" &&
+      stream &&
+      !hasTools &&
+      reasoningCapability.supported &&
+      reasoningCapability.protocol === "openai"
+    ) {
+      // Chat Completions can enable reasoning effort but does not return
+      // reasoning summaries. Use the stateless Responses API for display.
+      targetUrl = "https://api.openai.com/v1/responses";
+      requestBody = buildOpenAIResponsesRequest(model, finalMessages);
+      usedOpenAIResponses = true;
+    } else {
+      requestBody = applyReasoningToRequestBody(
+        requestBody,
+        effectiveProvider,
+        model,
+        reasoningIntent,
+      ).body;
+    }
+
     fetchOptions.body = JSON.stringify(requestBody);
 
     let upstreamResponse = await fetch(targetUrl, fetchOptions);
+
+    // Capability drift: if a provider rejects the native reasoning fields on
+    // an explicit "on" request, retry the same model with reasoning disabled.
+    // An explicit "off" request is never retried with reasoning allowed.
+    if (
+      !upstreamResponse.ok &&
+      reasoningIntent === "on" &&
+      reasoningCapability.supported &&
+      !usedOpenAIResponses &&
+      (upstreamResponse.status === 400 || upstreamResponse.status === 422)
+    ) {
+      const degradedBody = applyReasoningToRequestBody(
+        requestBody,
+        effectiveProvider,
+        model,
+        "off",
+      ).body;
+      const degradedResponse = await fetch(targetUrl, {
+        ...fetchOptions,
+        body: JSON.stringify(degradedBody),
+      });
+      if (degradedResponse.ok) {
+        upstreamResponse = degradedResponse;
+        requestBody = degradedBody;
+      }
+    }
 
     if (
       !upstreamResponse.ok &&
@@ -1199,12 +1287,7 @@ aiRouter.post("/proxy", apiLimiter, async (c) => {
           const promptTokens = data?.usage?.prompt_tokens ?? estimatedPromptTokens;
           const completionTokens =
             data?.usage?.completion_tokens ??
-            Math.max(
-              1,
-              Math.ceil(
-                (data?.choices?.[0]?.message?.content?.length || 0) / 4,
-              ),
-            );
+            estimateCompletionTokens(data);
           recordFreeModelUsage(user.id, model, clientIp, promptTokens, completionTokens);
         }
         c.header("Content-Type", "text/event-stream");
@@ -1233,12 +1316,7 @@ aiRouter.post("/proxy", apiLimiter, async (c) => {
         const promptTokens = data?.usage?.prompt_tokens ?? estimatedPromptTokens;
         const completionTokens =
           data?.usage?.completion_tokens ??
-          Math.max(
-            1,
-            Math.ceil(
-              (data?.choices?.[0]?.message?.content?.length || 0) / 4,
-            ),
-          );
+          estimateCompletionTokens(data);
         recordFreeModelUsage(user.id, model, clientIp, promptTokens, completionTokens);
       }
       return c.json(data);

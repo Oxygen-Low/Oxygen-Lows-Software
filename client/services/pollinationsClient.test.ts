@@ -125,6 +125,64 @@ describe("pollinationsClient", () => {
       );
     });
 
+    it("requests native reasoning and streams it separately from content", async () => {
+      const sseData = [
+        'data: {"choices":[{"delta":{"reasoning_content":"Native reasoning"}}]}\n\n',
+        'data: {"choices":[{"delta":{"content":"Final answer"}}]}\n\n',
+        "data: [DONE]\n\n",
+      ];
+      const encoder = new TextEncoder();
+      let index = 0;
+      const mockStream = new ReadableStream({
+        pull(controller) {
+          if (index < sseData.length) {
+            controller.enqueue(encoder.encode(sseData[index++]));
+          } else {
+            controller.close();
+          }
+        },
+      });
+      global.fetch = vi.fn().mockResolvedValue({
+        ok: true,
+        status: 200,
+        body: mockStream,
+      });
+
+      const chunks: string[] = [];
+      const reasoning: string[] = [];
+      const result = await streamPollinationsClient({
+        model: "deepseek/deepseek-v4.1-flash-1214",
+        messages: [{ role: "user", content: "Hi" }],
+        reasoning: "on",
+        onChunk: (delta) => chunks.push(delta),
+        onReasoning: (delta) => reasoning.push(delta),
+      });
+
+      expect(result).toBe("Final answer");
+      expect(chunks).toEqual(["Final answer"]);
+      expect(reasoning).toEqual(["Native reasoning"]);
+      const body = JSON.parse((global.fetch as any).mock.calls[0][1].body);
+      expect(body.reasoning_effort).toBe("medium");
+    });
+
+    it("sends reasoning_effort none when reasoning is off", async () => {
+      global.fetch = vi.fn().mockResolvedValue({
+        ok: false,
+        status: 401,
+        statusText: "Unauthorized",
+      });
+      await expect(
+        streamPollinationsClient({
+          model: "deepseek/deepseek-v4.1-flash-1214",
+          messages: [{ role: "user", content: "Hi" }],
+          reasoning: "off",
+          onChunk: vi.fn(),
+        }),
+      ).rejects.toThrow(PollinationsAuthError);
+      const body = JSON.parse((global.fetch as any).mock.calls[0][1].body);
+      expect(body.reasoning_effort).toBe("none");
+    });
+
     it("throws an error when status is not ok (e.g. 500)", async () => {
       global.fetch = vi.fn().mockResolvedValue({
         ok: false,

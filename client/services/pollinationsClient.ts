@@ -1,3 +1,16 @@
+import {
+  getReasoningProviderFields,
+  resolveReasoningCapability,
+  type ReasoningIntent,
+} from "@shared/reasoning";
+import {
+  createProviderStreamTranslator,
+  extractContentFromCompletion,
+  extractReasoningFromCompletion,
+} from "@shared/reasoningStream";
+
+export { createSseDeltaTranslator } from "@shared/reasoningStream";
+
 export class PollinationsRateLimitError extends Error {
   statusCode: number;
   constructor(message = "Pollinations AI rate limit exceeded (HTTP 429)") {
@@ -35,107 +48,13 @@ export interface PollinationsStreamOptions {
   messages: PollinationsMessage[];
   signal?: AbortSignal;
   apiKey?: string | null;
+  reasoning?: ReasoningIntent;
   onChunk: (delta: string) => void;
+  onReasoning?: (delta: string) => void;
   onQueueInfo?: (info: any) => void;
 }
 
 export const POLLINATIONS_TEXT_API_URL = "https://gen.pollinations.ai/v1/chat/completions";
-
-export interface SseDeltaTranslator {
-  translate: (parsed: any) => string;
-  flush: () => string;
-}
-
-/**
- * Creates an SSE delta translator that normalizes Anthropic and OpenAI-compatible streaming
- * tool-call events and text deltas into unified stream text with <tool_call> markup.
- */
-export function createSseDeltaTranslator(): SseDeltaTranslator {
-  const openAnthropicToolBlocks = new Map<number, { hasArgs: boolean }>();
-
-  return {
-    translate(parsed: any): string {
-      let delta = "";
-
-      if (
-        parsed?.type === "content_block_start" &&
-        parsed.content_block?.type === "tool_use"
-      ) {
-        const idx = parsed.index ?? openAnthropicToolBlocks.size;
-        openAnthropicToolBlocks.set(idx, { hasArgs: false });
-        const nameStr = JSON.stringify(parsed.content_block.name || "");
-        delta += `<tool_call>\n{"name": ${nameStr}, "args": `;
-      } else if (
-        parsed?.type === "content_block_delta" &&
-        parsed.delta?.type === "input_json_delta"
-      ) {
-        const idx = parsed.index ?? openAnthropicToolBlocks.size - 1;
-        if (openAnthropicToolBlocks.has(idx)) {
-          openAnthropicToolBlocks.get(idx)!.hasArgs = true;
-        }
-        delta += parsed.delta.partial_json || "";
-      } else if (
-        parsed?.type === "content_block_delta" &&
-        parsed.delta?.type === "text_delta"
-      ) {
-        delta += parsed.delta.text || "";
-      } else if (parsed?.type === "content_block_stop") {
-        const idx = parsed.index ?? openAnthropicToolBlocks.size - 1;
-        if (openAnthropicToolBlocks.has(idx)) {
-          const block = openAnthropicToolBlocks.get(idx)!;
-          if (!block.hasArgs) {
-            delta += "{}";
-          }
-          delta += `\n}</tool_call>`;
-          openAnthropicToolBlocks.delete(idx);
-        }
-      } else if (
-        parsed?.type === "message_stop" ||
-        parsed?.type === "message_delta"
-      ) {
-        if (openAnthropicToolBlocks.size > 0) {
-          for (const [, block] of openAnthropicToolBlocks.entries()) {
-            if (!block.hasArgs) delta += "{}";
-            delta += `\n}</tool_call>`;
-          }
-          openAnthropicToolBlocks.clear();
-        }
-      } else {
-        delta =
-          parsed?.choices?.[0]?.delta?.content ||
-          parsed?.choices?.[0]?.text ||
-          parsed?.response ||
-          parsed?.delta?.text ||
-          "";
-        const tc = parsed?.choices?.[0]?.delta?.tool_calls?.[0];
-        if (tc) {
-          if (tc.function?.name) {
-            const nameStr = JSON.stringify(tc.function.name);
-            delta += `<tool_call>\n{"name": ${nameStr}, "args": `;
-          }
-          if (tc.function?.arguments) delta += tc.function.arguments;
-        }
-        if (parsed?.choices?.[0]?.finish_reason === "tool_calls") {
-          delta += `\n}</tool_call>`;
-        }
-      }
-
-      return delta;
-    },
-
-    flush(): string {
-      let unclosedDelta = "";
-      if (openAnthropicToolBlocks.size > 0) {
-        for (const [, block] of openAnthropicToolBlocks.entries()) {
-          if (!block.hasArgs) unclosedDelta += "{}";
-          unclosedDelta += `\n}</tool_call>`;
-        }
-        openAnthropicToolBlocks.clear();
-      }
-      return unclosedDelta;
-    },
-  };
-}
 
 /**
  * Sends a streaming chat completion request directly to Pollinations AI from the browser client.
@@ -148,7 +67,9 @@ export async function streamPollinationsClient({
   messages,
   signal,
   apiKey,
+  reasoning = "off",
   onChunk,
+  onReasoning,
   onQueueInfo,
 }: PollinationsStreamOptions): Promise<string> {
   const headers: Record<string, string> = {
@@ -159,16 +80,34 @@ export async function streamPollinationsClient({
     headers["Authorization"] = `Bearer ${apiKey.trim()}`;
   }
 
-  const response = await fetch(POLLINATIONS_TEXT_API_URL, {
-    method: "POST",
-    headers,
-    signal,
-    body: JSON.stringify({
-      model,
-      messages,
-      stream: true,
-    }),
-  });
+  const capability = resolveReasoningCapability("pollinations", model);
+  const reasoningFields = getReasoningProviderFields(capability, reasoning);
+  const exposeReasoning = reasoning === "on" && capability.supported;
+  const requestMessages = messages;
+  const fetchStream = (fields: Record<string, any>) =>
+    fetch(POLLINATIONS_TEXT_API_URL, {
+      method: "POST",
+      headers,
+      signal,
+      body: JSON.stringify({
+        model,
+        messages: requestMessages,
+        stream: true,
+        ...fields,
+      }),
+    });
+
+  let response = await fetchStream(reasoningFields);
+  if (
+    (response.status === 400 || response.status === 422) &&
+    reasoning === "on" &&
+    capability.supported
+  ) {
+    // Capability drift: retry the same model with reasoning disabled.
+    response = await fetchStream(
+      getReasoningProviderFields(capability, "off"),
+    );
+  }
 
   if (response.status === 401 || response.status === 403) {
     throw new PollinationsAuthError();
@@ -203,12 +142,11 @@ export async function streamPollinationsClient({
   if (!reader) {
     if (typeof (response as any).json === "function") {
       const data = await response.json();
-      const text =
-        data?.choices?.[0]?.message?.content ||
-        data?.choices?.[0]?.delta?.content ||
-        data?.choices?.[0]?.text ||
-        data?.content?.[0]?.text ||
-        (typeof data === "string" ? data : "");
+      const text = extractContentFromCompletion(data);
+      if (exposeReasoning) {
+        const reasoningText = extractReasoningFromCompletion(data);
+        if (reasoningText) onReasoning?.(reasoningText);
+      }
       if (text) {
         onChunk(text);
         return text;
@@ -219,14 +157,15 @@ export async function streamPollinationsClient({
 
   const decoder = new TextDecoder();
   let fullContent = "";
+  let fullReasoning = "";
   let streamBuffer = "";
   let rawStreamText = "";
-  const translator = createSseDeltaTranslator();
+  const translator = createProviderStreamTranslator("pollinations");
 
   const processLine = (line: string) => {
     const trimmed = line.trim();
-    if (!trimmed || !trimmed.startsWith("data: ")) return;
-    const dataStr = trimmed.slice(6);
+    if (!trimmed || !trimmed.startsWith("data:")) return;
+    const dataStr = trimmed.slice(5).trim();
     if (dataStr === "[DONE]") return;
 
     try {
@@ -234,9 +173,13 @@ export async function streamPollinationsClient({
       if (parsed.queue_info) onQueueInfo?.(parsed.queue_info);
       const delta = translator.translate(parsed);
 
-      if (delta) {
-        fullContent += delta;
-        onChunk(delta);
+      if (delta.reasoning && exposeReasoning) {
+        fullReasoning += delta.reasoning;
+        onReasoning?.(delta.reasoning);
+      }
+      if (delta.content) {
+        fullContent += delta.content;
+        onChunk(delta.content);
       }
     } catch {
       // ignore parse error on partial chunks
@@ -263,21 +206,23 @@ export async function streamPollinationsClient({
   }
 
   const flushed = translator.flush();
-  if (flushed) {
-    fullContent += flushed;
-    onChunk(flushed);
+  if (flushed.content) {
+    fullContent += flushed.content;
+    onChunk(flushed.content);
   }
 
   // Fallback for custom Pollinations models that return a non-SSE JSON completion object
   if (!fullContent && rawStreamText.trim().startsWith("{")) {
     try {
       const parsedJson = JSON.parse(rawStreamText.trim());
-      const fallbackText =
-        parsedJson?.choices?.[0]?.message?.content ||
-        parsedJson?.choices?.[0]?.delta?.content ||
-        parsedJson?.choices?.[0]?.text ||
-        parsedJson?.content?.[0]?.text ||
-        "";
+      const fallbackText = extractContentFromCompletion(parsedJson);
+      if (exposeReasoning) {
+        const fallbackReasoning = extractReasoningFromCompletion(parsedJson);
+        if (fallbackReasoning && !fullReasoning) {
+          fullReasoning += fallbackReasoning;
+          onReasoning?.(fallbackReasoning);
+        }
+      }
       if (fallbackText) {
         fullContent += fallbackText;
         onChunk(fallbackText);
@@ -300,11 +245,13 @@ export async function fetchPollinationsClient({
   messages,
   signal,
   apiKey,
+  reasoning = "off",
 }: {
   model: string;
   messages: PollinationsMessage[];
   signal?: AbortSignal;
   apiKey?: string | null;
+  reasoning?: ReasoningIntent;
 }): Promise<string> {
   const headers: Record<string, string> = {
     "Content-Type": "application/json",
@@ -314,6 +261,9 @@ export async function fetchPollinationsClient({
     headers["Authorization"] = `Bearer ${apiKey.trim()}`;
   }
 
+  const capability = resolveReasoningCapability("pollinations", model);
+  const reasoningFields = getReasoningProviderFields(capability, reasoning);
+
   const response = await fetch(POLLINATIONS_TEXT_API_URL, {
     method: "POST",
     headers,
@@ -322,6 +272,7 @@ export async function fetchPollinationsClient({
       model,
       messages,
       stream: false,
+      ...reasoningFields,
     }),
   });
 
@@ -353,12 +304,7 @@ export async function fetchPollinationsClient({
   }
 
   const data = await response.json();
-  const text =
-    data?.choices?.[0]?.message?.content ||
-    data?.choices?.[0]?.text ||
-    data?.content?.[0]?.text ||
-    (typeof data === "string" ? data : "");
-  return text;
+  return extractContentFromCompletion(data);
 }
 
 export interface PollinationsBalanceResult {

@@ -19,6 +19,7 @@ import { safeParseJson } from "../../shared/jsonRepair.ts";
 import { FREE_FALLBACK_MODEL } from "../../shared/modelMigration.ts";
 import { getUserApiKey } from "../lib/userApiKeys.ts";
 import { removeHtmlElementBlocks } from "../lib/htmlText.ts";
+import { applyReasoningToRequestBody } from "../lib/reasoningAdapters.ts";
 
 export const agentSearchRouter = new Hono();
 
@@ -729,6 +730,15 @@ async function callModelProvider({
   } else {
     throw new Error(`Unsupported provider '${provider}'.`);
   }
+
+  // Research/summarizer calls are internal and never display reasoning, so
+  // native reasoning is explicitly turned off whenever the model supports it.
+  requestBody = applyReasoningToRequestBody(
+    requestBody,
+    provider,
+    model,
+    "off",
+  ).body;
 
   const res = await fetch(targetUrl, {
     method: "POST",

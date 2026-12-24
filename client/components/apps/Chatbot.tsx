@@ -47,7 +47,6 @@ import {
 import {
   streamPollinationsClient,
   fetchPollinationsClient,
-  createSseDeltaTranslator,
   PollinationsRateLimitError,
   PollinationsNotFoundError,
   PollinationsAuthError,
@@ -70,6 +69,17 @@ import remarkGfm from "remark-gfm";
 import { CodeHighlighter } from "@/components/ui/CodeHighlighter";
 import { formatModelLabel, parseAiProxyError } from "@/utils/aiUtils";
 import { FREE_FALLBACK_MODEL } from "@shared/modelMigration";
+import {
+  getReasoningProviderFields,
+  parseReasoningIntent,
+  resolveReasoningCapability,
+  type ReasoningIntent,
+} from "@shared/reasoning";
+import {
+  createProviderStreamTranslator,
+  extractContentFromCompletion,
+  extractReasoningFromCompletion,
+} from "@shared/reasoningStream";
 import {
   isCategoryEncryptionEnabled,
   getActiveMasterKey,
@@ -1842,6 +1852,19 @@ export function ChatbotApp() {
     if (selectedModel.startsWith("kobold:")) return "local-kobold";
     return models.find((m) => m.model_id === selectedModel)?.provider || "pollinations";
   }, [selectedModel, models]);
+  const selectedReasoningCapability = useMemo(() => {
+    const modelCapability = models.find(
+      (m) => m.model_id === selectedModel,
+    )?.reasoningCapability;
+    return (
+      modelCapability ||
+      resolveReasoningCapability(selectedProvider, selectedModel)
+    );
+  }, [selectedModel, selectedProvider, models]);
+  const reasoningAlwaysOn =
+    selectedReasoningCapability.supported &&
+    !selectedReasoningCapability.canDisable;
+  const selectedReasoningActive = isReasoningEnabled || reasoningAlwaysOn;
   const selectedModelSupportsVision = !!models.find(
     (m) => m.model_id === selectedModel,
   )?.isVision;
@@ -2080,6 +2103,7 @@ export function ChatbotApp() {
               ],
               stream: false,
               skipWebsiteKnowledge: true,
+              reasoning: "off",
             }),
           });
           if (res.ok) {
@@ -2102,6 +2126,7 @@ export function ChatbotApp() {
               },
             ],
             apiKey: pollinationsApiKey || undefined,
+            reasoning: "off",
           });
           if (directTitle) {
             title = directTitle.trim().replace(/^["']|["']$/g, "");
@@ -2129,6 +2154,7 @@ export function ChatbotApp() {
               ],
               stream: false,
               skipWebsiteKnowledge: true,
+              reasoning: "off",
             }),
           });
 
@@ -2175,7 +2201,8 @@ export function ChatbotApp() {
     signal: AbortSignal,
     streamCallback: (content: string, reasoning?: string) => void,
     onFallback?: (modelUsed?: string) => void,
-  ): Promise<string> => {
+    reasoningMode: ReasoningIntent = "off",
+  ): Promise<{ content: string; reasoning: string }> => {
     // Never send a local model id to a remote provider. This also protects
     // against a stale model list causing the caller to pass "pollinations".
     if (model?.startsWith("llamacpp:")) provider = "local-llamacpp";
@@ -2206,62 +2233,66 @@ export function ChatbotApp() {
     const streamResponseData = async (
       response: Response,
       streamProvider: string,
-    ): Promise<string> => {
+      mode: ReasoningIntent,
+    ): Promise<{ content: string; reasoning: string }> => {
       const reader = response.body?.getReader();
       const decoder = new TextDecoder();
       let fullContent = "";
+      let fullReasoning = "";
+      const allowReasoning = mode === "on";
+
+      const emit = () => {
+        streamCallback(
+          fullContent,
+          allowReasoning && fullReasoning ? fullReasoning : undefined,
+        );
+      };
 
       const toolSearch = response.headers.get("X-Tool-Search");
       if (toolSearch) {
         const query = decodeURIComponent(toolSearch);
         fullContent += `<tool_call>{"name":"Web Search", "args":{"query":"${query}"}}</tool_call>\n\n`;
-        streamCallback(fullContent);
+        emit();
       }
 
       let streamBuffer = "";
       let rawStreamText = "";
-      const translator = createSseDeltaTranslator();
+      const translator = createProviderStreamTranslator(streamProvider);
 
       const processSseLine = (line: string) => {
-        if (!line.trim() || !line.startsWith("data: ")) return;
-        const dataStr = line.replace("data: ", "");
-        if (dataStr === "[DONE]") return;
+        const trimmed = line.trim();
+        if (!trimmed.startsWith("data:")) return;
+        const dataStr = trimmed.slice(5).trim();
+        if (!dataStr || dataStr === "[DONE]") return;
 
         let data: any;
         try {
           data = JSON.parse(dataStr);
-          if (data.error) {
-            throw new Error(getErrorMessage(data.error));
+          if (data.error || data.type === "error") {
+            throw new Error(
+              getErrorMessage(data.error || data.message || data),
+            );
           }
           if (data.queue_info) setQueueStatus(data.queue_info);
 
-          let delta = "";
-          if (streamProvider === "google") {
-            delta =
-              data.delta?.content ||
-              data.message?.content?.text ||
-              data.candidates?.[0]?.content?.parts?.[0]?.text ||
-              "";
-            const fc =
-              data.candidates?.[0]?.content?.parts?.[0]?.functionCall;
-            if (fc) {
-              delta += `<tool_call>\n{"name": ${JSON.stringify(fc.name)}, "args": ${JSON.stringify(fc.args)}}\n</tool_call>`;
-            }
-          } else if (streamProvider === "ollama") {
-            delta = data.message?.content || data.response || "";
-          } else {
-            delta = translator.translate(data);
-          }
+          const delta = translator.translate(data);
+          const nextReasoning =
+            allowReasoning && delta.reasoning
+              ? fullReasoning + delta.reasoning
+              : fullReasoning;
+          const changed =
+            Boolean(delta.content) || nextReasoning !== fullReasoning;
+          if (delta.content) fullContent += delta.content;
+          fullReasoning = nextReasoning;
 
-          if (delta) {
+          if (changed) {
             setQueueStatus(null);
-            fullContent += delta;
-            streamCallback(fullContent);
+            emit();
           }
         } catch (e: any) {
           // Real SSE error events must reach the caller so the exact error can
           // be saved as the assistant response. Ignore malformed JSON chunks.
-          if (data?.error) throw e;
+          if (data?.error || data?.type === "error") throw e;
           if (
             e.message &&
             e.message !== "Unexpected end of JSON input" &&
@@ -2293,36 +2324,36 @@ export function ChatbotApp() {
         }
 
         const flushed = translator.flush();
-        if (flushed) {
-          fullContent += flushed;
-          streamCallback(fullContent);
+        if (flushed.content) {
+          fullContent += flushed.content;
+          emit();
         }
 
         // Fallback if upstream returned a non-SSE JSON completion object
-        if (!fullContent && rawStreamText.trim().startsWith("{")) {
+        if (!fullContent && !fullReasoning && rawStreamText.trim().startsWith("{")) {
           try {
             const parsedJson = JSON.parse(rawStreamText.trim());
-            const fallbackDelta =
-              parsedJson?.choices?.[0]?.message?.content ||
-              parsedJson?.choices?.[0]?.delta?.content ||
-              parsedJson?.choices?.[0]?.text ||
-              parsedJson?.content?.[0]?.text ||
-              "";
-            if (fallbackDelta) {
-              fullContent += fallbackDelta;
-              streamCallback(fullContent);
-            }
+            const fallbackContent = extractContentFromCompletion(parsedJson);
+            const fallbackReasoning = allowReasoning
+              ? extractReasoningFromCompletion(parsedJson)
+              : "";
+            if (fallbackContent) fullContent += fallbackContent;
+            if (fallbackReasoning) fullReasoning += fallbackReasoning;
+            if (fallbackContent || fallbackReasoning) emit();
           } catch {
             // ignore non-JSON
           }
         }
       }
-      return fullContent;
+      return {
+        content: fullContent,
+        reasoning: allowReasoning ? fullReasoning : "",
+      };
     };
 
     const runFreeModelFallback = async (
       reason: "rate_limit" | "not_found" | "auth_required" = "rate_limit",
-    ): Promise<string> => {
+    ): Promise<{ content: string; reasoning: string }> => {
       const fallbackModelId = FREE_FALLBACK_MODEL;
       const effectiveSourceModel = model || FREE_FALLBACK_MODEL;
       const isDefaultPollinationsModel =
@@ -2402,6 +2433,7 @@ export function ChatbotApp() {
           messages: sanitizedMsgs,
           stream: true,
           skipWebsiteKnowledge: true,
+          reasoning: "off",
         }),
       };
 
@@ -2414,7 +2446,7 @@ export function ChatbotApp() {
         );
         throw new Error(errorText);
       }
-      return await streamResponseData(res, "pollinations");
+      return await streamResponseData(res, "pollinations", "off");
     };
 
     if (provider === "pollinations") {
@@ -2456,6 +2488,7 @@ export function ChatbotApp() {
               messages: sanitizedMsgs,
               stream: true,
               skipWebsiteKnowledge: true,
+              reasoning: reasoningMode,
               category:
                 selectedCategory ||
                 (freeModels.some((m) => m.model_id === model)
@@ -2508,7 +2541,11 @@ export function ChatbotApp() {
 
             return await runFreeModelFallback(fallbackReason);
           }
-          const streamRes = await streamResponseData(res, "pollinations");
+          const streamRes = await streamResponseData(
+            res,
+            "pollinations",
+            reasoningMode,
+          );
           if (
             selectedCategory === "free" ||
             freeModels.some((m) => m.model_id === model)
@@ -2536,18 +2573,35 @@ export function ChatbotApp() {
 
       try {
         let directContent = "";
+        let directReasoning = "";
+        const allowReasoning =
+          reasoningMode === "on" &&
+          resolveReasoningCapability("pollinations", model || FREE_FALLBACK_MODEL)
+            .supported;
         await streamPollinationsClient({
           model: model || FREE_FALLBACK_MODEL,
           messages: sanitizedMsgs,
           signal,
           apiKey: isDirectKey ? apiKey : undefined,
+          reasoning: reasoningMode,
           onChunk: (delta) => {
             directContent += delta;
-            streamCallback(directContent);
+            streamCallback(
+              directContent,
+              allowReasoning && directReasoning ? directReasoning : undefined,
+            );
+          },
+          onReasoning: (delta) => {
+            if (!allowReasoning) return;
+            directReasoning += delta;
+            streamCallback(directContent, directReasoning);
           },
           onQueueInfo: (q) => setQueueStatus(q),
         });
-        return directContent;
+        return {
+          content: directContent,
+          reasoning: allowReasoning ? directReasoning : "",
+        };
       } catch (err: any) {
         if (signal.aborted) throw err;
         const lowerErrMsg = String(err?.message || "").toLowerCase();
@@ -2611,6 +2665,7 @@ export function ChatbotApp() {
         messages: sanitizedMsgs,
         stream: true,
         skipWebsiteKnowledge: true,
+        reasoning: reasoningMode,
         apiKey: apiKey || undefined,
         category:
           selectedCategory ||
@@ -2631,6 +2686,10 @@ export function ChatbotApp() {
         url = `http://127.0.0.1:${port}/v1/chat/completions`;
       }
 
+      const localReasoningFields = getReasoningProviderFields(
+        resolveReasoningCapability(provider, model),
+        reasoningMode,
+      );
       fetchOptions = {
         method: "POST",
         headers: {
@@ -2641,6 +2700,7 @@ export function ChatbotApp() {
           model: model,
           messages: provider === "local-llamacpp" ? localMessages : msgs,
           stream: true,
+          ...localReasoningFields,
         }),
       };
     }
@@ -2665,7 +2725,7 @@ export function ChatbotApp() {
       throw new Error(errText);
     }
 
-    return await streamResponseData(response, provider);
+    return await streamResponseData(response, provider, reasoningMode);
   };
 
   const getInjectedSystemPrompt = (): string => {
@@ -2875,6 +2935,15 @@ export function ChatbotApp() {
             ? "local-kobold"
             : currentModelObj?.provider || selectedProvider;
     const effectiveModel = selectedModel;
+    const nativeReasoning = resolveReasoningCapability(
+      effectiveProvider,
+      effectiveModel,
+    );
+    const wantsReasoning =
+      isReasoningEnabled ||
+      isRefineMode ||
+      (nativeReasoning.supported && !nativeReasoning.canDisable);
+    const nativeReasoningMode: ReasoningIntent = wantsReasoning ? "on" : "off";
 
     const injectedSystemPrompt = getInjectedSystemPrompt();
     const getApiMessages = (baseMessages: Message[]): Message[] => {
@@ -2932,7 +3001,7 @@ export function ChatbotApp() {
       ];
 
       let searchPlanningText = "";
-      const planOutput = await callAiStream(
+      const planResult = await callAiStream(
         effectiveProvider,
         effectiveModel,
         getApiMessages(searchPlanMessages.length > 0 ? searchPlanMessages : [{ role: "user", content: planPrompt } as Message]),
@@ -2940,7 +3009,10 @@ export function ChatbotApp() {
         (content) => {
           searchPlanningText = content;
         },
+        undefined,
+        "off",
       );
+      const planOutput = planResult.content;
 
       let parsedQuery = lastUserText;
       let parsedFormat = "conclusion";
@@ -3051,7 +3123,46 @@ export function ChatbotApp() {
       // Perform synthesis with the selected chatbot model
       const searchContextPrefix = `Web Search Findings:\n${searchFindings || "No search findings gathered."}\n\nInstructions: Answer the user's request accurately, factually, and comprehensively using the verified web search findings above. Cite relevant source URLs where applicable.`;
 
-      if (isReasoningEnabled || isRefineMode) {
+      if (nativeReasoning.supported) {
+        // The selected model provides native reasoning: ask for the final
+        // answer with search context and display the provider's reasoning
+        // channel from the same call.
+        const synthesisMessages = [
+          ...baseChatMessages.slice(0, -1),
+          {
+            role: "user",
+            content: `${lastUserText}\n\n${searchContextPrefix}`,
+          } as Message,
+        ];
+
+        const result = await callAiStream(
+          effectiveProvider,
+          effectiveModel,
+          getApiMessages(synthesisMessages),
+          signal,
+          (content, reasoning) => {
+            setAllMessages((prevAll) =>
+              prevAll.map((m) =>
+                m.id === "temp-streaming"
+                  ? {
+                      ...m,
+                      content,
+                      reasoning:
+                        nativeReasoningMode === "on"
+                          ? reasoning
+                          : undefined,
+                    }
+                  : m,
+              ),
+            );
+          },
+          onFallback,
+          nativeReasoningMode,
+        );
+        finalContent = result.content;
+        reasoningContent =
+          nativeReasoningMode === "on" ? result.reasoning : "";
+      } else if (wantsReasoning) {
         const reasoningMessages = [
           ...baseChatMessages.slice(0, -1),
           {
@@ -3060,20 +3171,25 @@ export function ChatbotApp() {
           } as Message,
         ];
 
-        reasoningContent = await callAiStream(
-          effectiveProvider,
-          effectiveModel,
-          getApiMessages(reasoningMessages),
-          signal,
-          (content) => {
-            setAllMessages((prevAll) =>
-              prevAll.map((m) =>
-                m.id === "temp-streaming" ? { ...m, reasoning: content } : m,
-              ),
-            );
-          },
-          onFallback,
-        );
+        reasoningContent = (
+          await callAiStream(
+            effectiveProvider,
+            effectiveModel,
+            getApiMessages(reasoningMessages),
+            signal,
+            (content) => {
+              setAllMessages((prevAll) =>
+                prevAll.map((m) =>
+                  m.id === "temp-streaming"
+                    ? { ...m, reasoning: content }
+                    : m,
+                ),
+              );
+            },
+            onFallback,
+            "off",
+          )
+        ).content;
 
         const finalMessages = [
           ...baseChatMessages.slice(0, -1),
@@ -3088,20 +3204,23 @@ export function ChatbotApp() {
           } as Message,
         ];
 
-        finalContent = await callAiStream(
-          effectiveProvider,
-          effectiveModel,
-          getApiMessages(finalMessages),
-          signal,
-          (content) => {
-            setAllMessages((prevAll) =>
-              prevAll.map((m) =>
-                m.id === "temp-streaming" ? { ...m, content } : m,
-              ),
-            );
-          },
-          onFallback,
-        );
+        finalContent = (
+          await callAiStream(
+            effectiveProvider,
+            effectiveModel,
+            getApiMessages(finalMessages),
+            signal,
+            (content) => {
+              setAllMessages((prevAll) =>
+                prevAll.map((m) =>
+                  m.id === "temp-streaming" ? { ...m, content } : m,
+                ),
+              );
+            },
+            onFallback,
+            "off",
+          )
+        ).content;
       } else {
         const synthesisMessages = [
           ...baseChatMessages.slice(0, -1),
@@ -3111,20 +3230,23 @@ export function ChatbotApp() {
           } as Message,
         ];
 
-        finalContent = await callAiStream(
-          effectiveProvider,
-          effectiveModel,
-          getApiMessages(synthesisMessages),
-          signal,
-          (content) => {
-            setAllMessages((prevAll) =>
-              prevAll.map((m) =>
-                m.id === "temp-streaming" ? { ...m, content } : m,
-              ),
-            );
-          },
-          onFallback,
-        );
+        finalContent = (
+          await callAiStream(
+            effectiveProvider,
+            effectiveModel,
+            getApiMessages(synthesisMessages),
+            signal,
+            (content) => {
+              setAllMessages((prevAll) =>
+                prevAll.map((m) =>
+                  m.id === "temp-streaming" ? { ...m, content } : m,
+                ),
+              );
+            },
+            onFallback,
+            "off",
+          )
+        ).content;
       }
 
       return finalize(
@@ -3134,7 +3256,45 @@ export function ChatbotApp() {
         hadFallback,
         fallbackModelUsed,
       );
-    } else if (isReasoningEnabled || isRefineMode) {
+    } else if (nativeReasoning.supported) {
+      let hadFallback = false;
+      let fallbackModelUsed: string | undefined = undefined;
+      const onFallback = (modelUsed?: string) => {
+        hadFallback = true;
+        if (modelUsed) fallbackModelUsed = modelUsed;
+      };
+
+      const result = await callAiStream(
+        effectiveProvider,
+        effectiveModel,
+        getApiMessages(baseChatMessages),
+        signal,
+        (content, reasoning) => {
+          setAllMessages((prevAll) =>
+            prevAll.map((m) =>
+              m.id === "temp-streaming"
+                ? {
+                    ...m,
+                    content,
+                    reasoning:
+                      nativeReasoningMode === "on" ? reasoning : undefined,
+                  }
+                : m,
+            ),
+          );
+        },
+        onFallback,
+        nativeReasoningMode,
+      );
+
+      return finalize(
+        result.content,
+        nativeReasoningMode === "on" ? result.reasoning : "",
+        false,
+        hadFallback,
+        fallbackModelUsed,
+      );
+    } else if (wantsReasoning) {
     let hadFallback = false;
     let fallbackModelUsed: string | undefined = undefined;
     const onFallback = (modelUsed?: string) => {
@@ -3142,7 +3302,7 @@ export function ChatbotApp() {
       if (modelUsed) fallbackModelUsed = modelUsed;
     };
 
-    // Reasoning only (no web search)
+    // Legacy prompt-based reasoning for models without native reasoning.
     const reasoningMessages = [
       ...baseChatMessages,
       {
@@ -3152,20 +3312,23 @@ export function ChatbotApp() {
       } as Message,
     ];
 
-    reasoningContent = await callAiStream(
-      effectiveProvider,
-      effectiveModel,
-      getApiMessages(reasoningMessages),
-      signal,
-      (content) => {
-        setAllMessages((prevAll) =>
-          prevAll.map((m) =>
-            m.id === "temp-streaming" ? { ...m, reasoning: content } : m,
-          ),
-        );
-      },
-      onFallback,
-    );
+    reasoningContent = (
+      await callAiStream(
+        effectiveProvider,
+        effectiveModel,
+        getApiMessages(reasoningMessages),
+        signal,
+        (content) => {
+          setAllMessages((prevAll) =>
+            prevAll.map((m) =>
+              m.id === "temp-streaming" ? { ...m, reasoning: content } : m,
+            ),
+          );
+        },
+        onFallback,
+        "off",
+      )
+    ).content;
 
     const finalMessages = [
       ...baseChatMessages,
@@ -3179,20 +3342,23 @@ export function ChatbotApp() {
           "Great. Now based on your reasoning, provide the final response.",
       } as Message,
     ];
-    finalContent = await callAiStream(
-      effectiveProvider,
-      effectiveModel,
-      getApiMessages(finalMessages),
-      signal,
-      (content) => {
-        setAllMessages((prevAll) =>
-          prevAll.map((m) =>
-            m.id === "temp-streaming" ? { ...m, content } : m,
-          ),
-        );
-      },
-      onFallback,
-    );
+    finalContent = (
+      await callAiStream(
+        effectiveProvider,
+        effectiveModel,
+        getApiMessages(finalMessages),
+        signal,
+        (content) => {
+          setAllMessages((prevAll) =>
+            prevAll.map((m) =>
+              m.id === "temp-streaming" ? { ...m, content } : m,
+            ),
+          );
+        },
+        onFallback,
+        "off",
+      )
+    ).content;
 
     return finalize(
       finalContent,
@@ -3210,20 +3376,23 @@ export function ChatbotApp() {
     };
 
     // Direct completion
-    finalContent = await callAiStream(
-      effectiveProvider,
-      effectiveModel,
-      getApiMessages(baseChatMessages),
-      signal,
-      (content) => {
-        setAllMessages((prevAll) =>
-          prevAll.map((m) =>
-            m.id === "temp-streaming" ? { ...m, content } : m,
-          ),
-        );
-      },
-      onFallback,
-    );
+    finalContent = (
+      await callAiStream(
+        effectiveProvider,
+        effectiveModel,
+        getApiMessages(baseChatMessages),
+        signal,
+        (content) => {
+          setAllMessages((prevAll) =>
+            prevAll.map((m) =>
+              m.id === "temp-streaming" ? { ...m, content } : m,
+            ),
+          );
+        },
+        onFallback,
+        "off",
+      )
+    ).content;
 
     return finalize(finalContent, "", false, hadFallback, fallbackModelUsed);
   }
@@ -4524,10 +4693,27 @@ export function ChatbotApp() {
                       {/* Reasoning Toggle (hidden in Refine modes — always on) */}
                       {!isRefineMode && (
                         <button
-                          onClick={() =>
-                            setIsReasoningEnabled(!isReasoningEnabled)
+                          onClick={() => {
+                            if (!reasoningAlwaysOn) {
+                              setIsReasoningEnabled(!isReasoningEnabled);
+                            }
+                          }}
+                          disabled={reasoningAlwaysOn}
+                          title={
+                            reasoningAlwaysOn
+                              ? t(
+                                  "apps.chatbotReasoningAlwaysOnDesc",
+                                  undefined,
+                                  "This model always reasons when selected",
+                                )
+                              : undefined
                           }
-                          className="w-full flex items-center gap-3 px-3 py-2 rounded-lg hover:bg-white/5 transition-colors text-left group"
+                          className={cn(
+                            "w-full flex items-center gap-3 px-3 py-2 rounded-lg transition-colors text-left group",
+                            reasoningAlwaysOn
+                              ? "opacity-70 cursor-default"
+                              : "hover:bg-white/5",
+                          )}
                         >
                           <div className="flex items-center gap-3 w-full rounded-lg transition-colors group">
                             <div className="flex flex-col">
@@ -4540,14 +4726,26 @@ export function ChatbotApp() {
                                 )}
                               </span>
                               <span className="text-[11px] text-slate-400 font-body">
-                                {t(
-                                  "apps.chatbotReasoningDesc",
-                                  undefined,
-                                  "Toggle AI thought process",
-                                )}
+                                {reasoningAlwaysOn
+                                  ? t(
+                                      "apps.chatbotReasoningAlwaysOnDesc",
+                                      undefined,
+                                      "This model always reasons when selected",
+                                    )
+                                  : selectedReasoningCapability.supported
+                                    ? t(
+                                        "apps.chatbotReasoningNativeDesc",
+                                        undefined,
+                                        "Uses the model's built-in reasoning",
+                                      )
+                                    : t(
+                                        "apps.chatbotReasoningDesc",
+                                        undefined,
+                                        "Toggle AI thought process",
+                                      )}
                               </span>
                             </div>
-                            {isReasoningEnabled && (
+                            {selectedReasoningActive && (
                               <Check className="w-4 h-4 text-primary ml-auto" />
                             )}
                           </div>

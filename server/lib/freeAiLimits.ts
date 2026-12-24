@@ -562,10 +562,36 @@ export function createFreeAiTrackingStream(
                 hasExactUsage = true;
               }
             }
-            const delta = parsed.choices?.[0]?.delta?.content;
-            if (typeof delta === "string") {
-              generatedChars += delta.length;
+            const delta = parsed.choices?.[0]?.delta;
+            let chars = 0;
+            if (typeof delta?.content === "string") {
+              chars += delta.content.length;
             }
+            if (typeof delta?.reasoning_content === "string") {
+              chars += delta.reasoning_content.length;
+            }
+            if (typeof delta?.reasoning === "string") {
+              chars += delta.reasoning.length;
+            } else if (Array.isArray(delta?.reasoning_details)) {
+              for (const detail of delta.reasoning_details) {
+                if (typeof detail?.text === "string") chars += detail.text.length;
+                if (typeof detail?.summary === "string") chars += detail.summary.length;
+              }
+            }
+            const parts = parsed.candidates?.[0]?.content?.parts;
+            if (Array.isArray(parts)) {
+              for (const part of parts) {
+                if (typeof part?.text === "string") chars += part.text.length;
+              }
+            }
+            if (typeof parsed?.delta === "string") chars += parsed.delta.length;
+            if (typeof parsed?.message?.thinking === "string") {
+              chars += parsed.message.thinking.length;
+            }
+            if (typeof parsed?.message?.content === "string") {
+              chars += parsed.message.content.length;
+            }
+            generatedChars += chars;
           } catch {}
         }
       } catch {}

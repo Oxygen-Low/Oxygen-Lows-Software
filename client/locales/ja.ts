@@ -487,6 +487,8 @@ export const ja = {
     chatbotMetricLore: "ロア",
     chatbotReasoning: "æŽ¨è«–ãƒ—ãƒ­ã‚»ã‚¹",
     chatbotReasoningDesc: "AIã®æ€è€ƒãƒ—ãƒ­ã‚»ã‚¹ã‚’åˆ‡ã‚Šæ›¿ãˆã‚‹",
+    chatbotReasoningNativeDesc: "モデル本来の推論を使用します",
+    chatbotReasoningAlwaysOnDesc: "このモデルは選択時に常に推論します",
     chatbotReasoningProcess: "æŽ¨è«–ãƒ—ãƒ­ã‚»ã‚¹",
     chatbotCopyReasoning: "æŽ¨è«–ã‚’ã‚³ãƒ”ãƒ¼",
     chatbotReasoningCopied: "æŽ¨è«–ã‚’ã‚¯ãƒªãƒƒãƒ—ãƒœãƒ¼ãƒ‰ã«ã‚³ãƒ”ãƒ¼ã—ã¾ã—ãŸ",

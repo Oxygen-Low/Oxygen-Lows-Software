@@ -482,6 +482,8 @@ export const ko = {
     chatbotMetricLore: "스토리",
     chatbotReasoning: "ì¶”ë¡  ê³¼ì •",
     chatbotReasoningDesc: "AI ì‚¬ê³  ê³¼ì • ì „í™˜",
+    chatbotReasoningNativeDesc: "모델의 기본 추론을 사용합니다",
+    chatbotReasoningAlwaysOnDesc: "이 모델은 선택하면 항상 추론합니다",
     chatbotReasoningProcess: "ì¶”ë¡  ê³¼ì •",
     chatbotCopyReasoning: "ì¶”ë¡  ë³µì‚¬",
     chatbotReasoningCopied: "ì¶”ë¡ ì´ í´ë¦½ë³´ë“œì— ë³µì‚¬ë˜ì—ˆìŠµë‹ˆë‹¤",

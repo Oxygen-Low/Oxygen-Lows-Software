@@ -791,7 +791,9 @@ describe("ChatbotApp", () => {
 
     const reasoningToggle = await screen.findByText("Reasoning Process");
     expect(reasoningToggle).toBeDefined();
-    expect(screen.getByText("Toggle AI thought process")).toBeDefined();
+    expect(
+      screen.getByText("Uses the model's built-in reasoning"),
+    ).toBeDefined();
   });
 
   it("displays Searched The Web and does not count as reasoning when only web search is enabled", async () => {
@@ -822,7 +824,7 @@ describe("ChatbotApp", () => {
     expect(document.querySelector(".reasoning-block")).toBeNull();
   }, 30000);
 
-  it("runs reasoning after web search when both are enabled", async () => {
+  it("uses native reasoning on the final synthesis after web search when both are enabled", async () => {
     const callOrder: string[] = [];
     const originalFetch = global.fetch;
 
@@ -841,8 +843,10 @@ describe("ChatbotApp", () => {
             });
           }
 
+          const bodyJson = JSON.parse(bodyStr || "{}");
           if (bodyStr.includes("Formulate a targeted web search query")) {
             callOrder.push("plan_search");
+            expect(bodyJson.reasoning).toBe("off");
             const stream = new ReadableStream({
               start(controller) {
                 controller.enqueue(
@@ -861,33 +865,18 @@ describe("ChatbotApp", () => {
             });
           }
 
-          if (bodyStr.includes("Based on the web search findings above")) {
-            callOrder.push("reasoning_after_search");
-            expect(bodyStr).toContain("Web Search Findings");
+          if (bodyStr.includes("Web Search Findings")) {
+            callOrder.push("final_synthesis");
+            expect(bodyJson.reasoning).toBe("on");
+            expect(bodyStr).not.toContain("Output your internal reasoning");
+            expect(bodyStr).not.toContain("output the final response yet");
             const stream = new ReadableStream({
               start(controller) {
                 controller.enqueue(
                   new TextEncoder().encode(
-                    'data: {"choices":[{"delta":{"content":"Analyzed web search findings carefully."}}]}\n',
+                    'data: {"choices":[{"delta":{"reasoning_content":"Considered the search findings."}}]}\n',
                   ),
                 );
-                controller.enqueue(new TextEncoder().encode("data: [DONE]\n"));
-                controller.close();
-              },
-            });
-            return Promise.resolve({
-              ok: true,
-              body: stream,
-              headers: { get: () => null },
-            });
-          }
-
-          if (
-            bodyStr.includes("based on your web search findings and reasoning")
-          ) {
-            callOrder.push("final_synthesis");
-            const stream = new ReadableStream({
-              start(controller) {
                 controller.enqueue(
                   new TextEncoder().encode(
                     'data: {"choices":[{"delta":{"content":"Final response synthesized from search."}}]}\n',
@@ -988,13 +977,8 @@ describe("ChatbotApp", () => {
         { timeout: 15000 },
       );
 
-      // Verify execution call order: search planning -> agent search -> reasoning with findings -> final synthesis
-      expect(callOrder).toEqual([
-        "plan_search",
-        "agent_search",
-        "reasoning_after_search",
-        "final_synthesis",
-      ]);
+      // Verify execution call order: search planning -> agent search -> native final synthesis
+      expect(callOrder).toEqual(["plan_search", "agent_search", "final_synthesis"]);
     } finally {
       global.fetch = originalFetch;
     }
@@ -1017,32 +1001,16 @@ describe("ChatbotApp", () => {
             });
           }
 
-          if (
-            bodyStr.includes(
-              "Output your internal reasoning process and analysis",
-            )
-          ) {
+          const bodyJson = JSON.parse(bodyStr || "{}");
+          if (bodyJson.reasoning === "on") {
+            expect(bodyStr).not.toContain("Output your internal reasoning");
             const stream = new ReadableStream({
               start(controller) {
                 controller.enqueue(
                   new TextEncoder().encode(
-                    'data: {"choices":[{"delta":{"content":"This is my internal reasoning step by step."}}]}\n',
+                    'data: {"choices":[{"delta":{"reasoning_content":"Actual model reasoning."}}]}\n',
                   ),
                 );
-                controller.enqueue(new TextEncoder().encode("data: [DONE]\n"));
-                controller.close();
-              },
-            });
-            return Promise.resolve({
-              ok: true,
-              body: stream,
-              headers: { get: () => null },
-            });
-          }
-
-          if (bodyStr.includes("Great. Now based on your reasoning")) {
-            const stream = new ReadableStream({
-              start(controller) {
                 controller.enqueue(
                   new TextEncoder().encode(
                     'data: {"choices":[{"delta":{"content":"Here is the final answer."}}]}\n',
@@ -1119,7 +1087,7 @@ describe("ChatbotApp", () => {
       fireEvent.click(copyReasoningBtn);
 
       expect(navigator.clipboard.writeText).toHaveBeenCalledWith(
-        "This is my internal reasoning step by step.",
+        "Actual model reasoning.",
       );
 
       // Check button text updates to Copied
@@ -1820,20 +1788,24 @@ describe("ChatbotApp", () => {
                 }),
             });
           }
-          const isFinalPass = String(options?.body || "").includes(
+          const bodyJson = JSON.parse(String(options?.body || "{}"));
+          expect(bodyJson.reasoning).toBe("on");
+          expect(String(options?.body || "")).not.toContain(
             "My internal reasoning:",
           );
-          let text = "Thinking about how to improve the idea.";
-          if (isFinalPass) {
-            finalPassCount++;
-            const payload =
-              finalPassCount === 1
-                ? '{"performance":72,"security":40,"users":55,"profit":null}'
-                : '{"performance":80,"security":45,"users":60,"profit":30}';
-            text = `Here is a refined idea.\n\n<!--RATINGS:${payload}-->`;
-          }
+          finalPassCount++;
+          const payload =
+            finalPassCount === 1
+              ? '{"performance":72,"security":40,"users":55,"profit":null}'
+              : '{"performance":80,"security":45,"users":60,"profit":30}';
+          const text = `Here is a refined idea.\n\n<!--RATINGS:${payload}-->`;
           const stream = new ReadableStream({
             start(controller) {
+              controller.enqueue(
+                new TextEncoder().encode(
+                  'data: {"choices":[{"delta":{"reasoning_content":"Native refine reasoning."}}]}\n',
+                ),
+              );
               controller.enqueue(
                 new TextEncoder().encode(
                   `data: {"choices":[{"delta":{"content":${JSON.stringify(
@@ -1908,6 +1880,189 @@ describe("ChatbotApp", () => {
           screen.queryByRole("button", { name: /Refine Game/ }),
         ).toBeNull();
       });
+    } finally {
+      global.fetch = originalFetch;
+    }
+  }, 30000);
+
+  it("uses native model reasoning when on without asking the model to reveal internal thoughts", async () => {
+    const originalFetch = global.fetch;
+    const answerBodies: any[] = [];
+
+    try {
+      global.fetch = vi.fn((url: any, options: any) => {
+        const urlStr = String(url || "");
+        if (urlStr === "/api/ai/proxy" || urlStr.includes("pollinations.ai")) {
+          const bodyStr = String(options?.body || "");
+          if (bodyStr.includes('"stream":false')) {
+            return Promise.resolve({
+              ok: true,
+              json: () =>
+                Promise.resolve({
+                  choices: [{ message: { content: "Mock Title" } }],
+                }),
+            });
+          }
+
+          const parsed = JSON.parse(bodyStr || "{}");
+          answerBodies.push(parsed);
+          const stream = new ReadableStream({
+            start(controller) {
+              const encoder = new TextEncoder();
+              controller.enqueue(
+                encoder.encode(
+                  'data: {"choices":[{"delta":{"reasoning_content":"Check the constraints first."}}]}\n\n',
+                ),
+              );
+              controller.enqueue(
+                encoder.encode(
+                  'data: {"choices":[{"delta":{"content":"Final answer from native reasoning."}}]}\n\n',
+                ),
+              );
+              controller.enqueue(encoder.encode("data: [DONE]\n\n"));
+              controller.close();
+            },
+          });
+          return Promise.resolve({
+            ok: true,
+            body: stream,
+            headers: { get: () => null },
+          });
+        }
+        return defaultFetchHandler(url, options);
+      }) as any;
+
+      renderChatbot();
+      fireEvent.click(
+        await screen.findByRole("button", { name: "New Chat" }),
+      );
+
+      // Select the "Best" free model (DeepSeek V4.1 Flash, native reasoning).
+      const modelDropdownButton = await screen.findByTestId(
+        "chatbot-model-dropdown-btn",
+      );
+      fireEvent.click(modelDropdownButton);
+      const bestOptions = await screen.findAllByText("Best");
+      fireEvent.click(bestOptions[0]);
+      await waitFor(() => {
+        expect(
+          screen.getByTestId("chatbot-model-dropdown-btn").textContent,
+        ).toContain("Best");
+      });
+
+      fireEvent.click(await screen.findByTitle("Toggle Options"));
+      fireEvent.click(await screen.findByText("Reasoning Process"));
+
+      const input = await screen.findByPlaceholderText("Type a message...");
+      fireEvent.change(input, { target: { value: "Explain the tradeoffs" } });
+      fireEvent.click(screen.getByLabelText("Send message"));
+
+      await screen.findByText(
+        "Final answer from native reasoning.",
+        {},
+        { timeout: 15000 },
+      );
+      await waitFor(() => {
+        expect(document.querySelector(".reasoning-block")).not.toBeNull();
+      });
+      expect(answerBodies).toHaveLength(1);
+      const body = answerBodies[0];
+      expect(body.model).toBe("deepseek/deepseek-v4.1-flash-1214");
+      expect(body.reasoning).toBe("on");
+      const sentMessages = JSON.stringify(body.messages);
+      expect(sentMessages).not.toContain("Output your internal reasoning");
+      expect(sentMessages).not.toContain("think step-by-step");
+      expect(sentMessages).not.toContain("My internal reasoning");
+
+      const header = document.querySelector(
+        ".reasoning-header",
+      ) as HTMLElement | null;
+      expect(header).not.toBeNull();
+      fireEvent.click(header!);
+      await screen.findByText("Check the constraints first.");
+    } finally {
+      global.fetch = originalFetch;
+    }
+  }, 30000);
+
+  it("explicitly disables native reasoning when off and discards reasoning returned by the provider", async () => {
+    const originalFetch = global.fetch;
+    const answerBodies: any[] = [];
+
+    try {
+      global.fetch = vi.fn((url: any, options: any) => {
+        const urlStr = String(url || "");
+        if (urlStr === "/api/ai/proxy" || urlStr.includes("pollinations.ai")) {
+          const bodyStr = String(options?.body || "");
+          if (bodyStr.includes('"stream":false')) {
+            return Promise.resolve({
+              ok: true,
+              json: () =>
+                Promise.resolve({
+                  choices: [{ message: { content: "Mock Title" } }],
+                }),
+            });
+          }
+
+          answerBodies.push(JSON.parse(bodyStr || "{}"));
+          const stream = new ReadableStream({
+            start(controller) {
+              const encoder = new TextEncoder();
+              // Simulate a provider that returns reasoning despite off; the
+              // client must not display or store it.
+              controller.enqueue(
+                encoder.encode(
+                  'data: {"choices":[{"delta":{"reasoning_content":"Should be hidden."}}]}\n\n',
+                ),
+              );
+              controller.enqueue(
+                encoder.encode(
+                  'data: {"choices":[{"delta":{"content":"Answer without reasoning."}}]}\n\n',
+                ),
+              );
+              controller.enqueue(encoder.encode("data: [DONE]\n\n"));
+              controller.close();
+            },
+          });
+          return Promise.resolve({
+            ok: true,
+            body: stream,
+            headers: { get: () => null },
+          });
+        }
+        return defaultFetchHandler(url, options);
+      }) as any;
+
+      renderChatbot();
+      fireEvent.click(
+        await screen.findByRole("button", { name: "New Chat" }),
+      );
+
+      const modelDropdownButton = await screen.findByTestId(
+        "chatbot-model-dropdown-btn",
+      );
+      fireEvent.click(modelDropdownButton);
+      const bestOptions = await screen.findAllByText("Best");
+      fireEvent.click(bestOptions[0]);
+      await waitFor(() => {
+        expect(
+          screen.getByTestId("chatbot-model-dropdown-btn").textContent,
+        ).toContain("Best");
+      });
+
+      const input = await screen.findByPlaceholderText("Type a message...");
+      fireEvent.change(input, { target: { value: "Answer briefly" } });
+      fireEvent.click(screen.getByLabelText("Send message"));
+
+      await screen.findByText(
+        "Answer without reasoning.",
+        {},
+        { timeout: 15000 },
+      );
+      expect(answerBodies).toHaveLength(1);
+      expect(answerBodies[0].reasoning).toBe("off");
+      expect(document.querySelector(".reasoning-block")).toBeNull();
+      expect(screen.queryByText("Should be hidden.")).toBeNull();
     } finally {
       global.fetch = originalFetch;
     }

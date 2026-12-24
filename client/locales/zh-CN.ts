@@ -464,6 +464,8 @@ export const zhCN = {
     chatbotMetricLore: "剧情",
     chatbotReasoning: "æŽ¨ç†è¿‡ç¨‹",
     chatbotReasoningDesc: "åˆ‡æ¢ AI æ€è€ƒè¿‡ç¨‹",
+    chatbotReasoningNativeDesc: "使用模型内置推理",
+    chatbotReasoningAlwaysOnDesc: "选择此模型时始终进行推理",
     chatbotReasoningProcess: "æŽ¨ç†è¿‡ç¨‹",
     chatbotCopyReasoning: "å¤åˆ¶æŽ¨ç†è¿‡ç¨‹",
     chatbotReasoningCopied: "æŽ¨ç†è¿‡ç¨‹å·²å¤åˆ¶åˆ°å‰ªè´´æ¿",

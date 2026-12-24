@@ -491,6 +491,8 @@ export const ru = {
     chatbotMetricLore: "Лор",
     chatbotReasoning: "ÐŸÑ€Ð¾Ñ†ÐµÑÑ Ñ€Ð°ÑÑÑƒÐ¶Ð´ÐµÐ½Ð¸Ñ",
     chatbotReasoningDesc: "ÐŸÐµÑ€ÐµÐºÐ»ÑŽÑ‡Ð¸Ñ‚ÑŒ Ð¿Ñ€Ð¾Ñ†ÐµÑÑ Ð¼Ñ‹ÑˆÐ»ÐµÐ½Ð¸Ñ Ð˜Ð˜",
+    chatbotReasoningNativeDesc: "Использует встроенное рассуждение модели",
+    chatbotReasoningAlwaysOnDesc: "Эта модель всегда рассуждает при выборе",
     chatbotReasoningProcess: "ÐŸÑ€Ð¾Ñ†ÐµÑÑ Ñ€Ð°ÑÑÑƒÐ¶Ð´ÐµÐ½Ð¸Ñ",
     chatbotCopyReasoning: "ÐšÐ¾Ð¿Ð¸Ñ€Ð¾Ð²Ð°Ñ‚ÑŒ Ñ€Ð°ÑÑÑƒÐ¶Ð´ÐµÐ½Ð¸Ðµ",
     chatbotReasoningCopied: "Ð Ð°ÑÑÑƒÐ¶Ð´ÐµÐ½Ð¸Ðµ ÑÐºÐ¾Ð¿Ð¸Ñ€Ð¾Ð²Ð°Ð½Ð¾ Ð² Ð±ÑƒÑ„ÐµÑ€ Ð¾Ð±Ð¼ÐµÐ½Ð°",

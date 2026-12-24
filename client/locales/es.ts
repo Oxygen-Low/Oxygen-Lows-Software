@@ -495,6 +495,8 @@ export const es = {
     chatbotMetricLore: "Lore",
     chatbotReasoning: "Proceso de Razonamiento",
     chatbotReasoningDesc: "Alternar el proceso de pensamiento de IA",
+    chatbotReasoningNativeDesc: "Usa el razonamiento integrado del modelo",
+    chatbotReasoningAlwaysOnDesc: "Este modelo siempre razona cuando se selecciona",
     chatbotReasoningProcess: "Proceso de Razonamiento",
     chatbotCopyReasoning: "Copiar razonamiento",
     chatbotReasoningCopied: "Razonamiento copiado al portapapeles",
