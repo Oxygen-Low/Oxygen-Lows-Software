@@ -1,11 +1,16 @@
 /// <reference types="vitest" />
-import { defineConfig, Plugin } from "vite";
+import { defineConfig, loadEnv, Plugin } from "vite";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 import path from "node:path";
+import { injectTrustpilotIntegration } from "./shared/trustpilot.ts";
 
 // https://vitejs.dev/config/
-export default defineConfig(({ mode }) => ({
+export default defineConfig(({ mode }) => {
+  const env = loadEnv(mode, process.cwd(), "");
+  const trustpilotKey = process.env.TRUSTPILOT_KEY || env.TRUSTPILOT_KEY || "";
+
+  return {
   test: {
     testTimeout: 15000,
     exclude: [
@@ -102,7 +107,9 @@ export default defineConfig(({ mode }) => ({
   plugins: [
     react(),
     tailwindcss(),
-    ...(mode !== "test" && !process.env.VITEST ? [expressPlugin()] : []),
+    ...(mode !== "test" && !process.env.VITEST
+      ? [expressPlugin(), trustpilotIntegrationPlugin(trustpilotKey)]
+      : []),
   ],
   resolve: {
     alias: {
@@ -110,7 +117,18 @@ export default defineConfig(({ mode }) => ({
       "@shared": path.resolve(import.meta.dirname, "./shared"),
     },
   },
-}));
+  };
+});
+
+function trustpilotIntegrationPlugin(integrationKey: string): Plugin {
+  return {
+    name: "trustpilot-integration",
+    apply: "serve",
+    transformIndexHtml(html) {
+      return injectTrustpilotIntegration(html, integrationKey);
+    },
+  };
+}
 
 function expressPlugin(): Plugin {
   return {

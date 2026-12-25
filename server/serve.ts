@@ -6,6 +6,7 @@ import fs from "node:fs";
 import path from "node:path";
 
 import { injectSeoTags } from "../shared/seo.ts";
+import { injectTrustpilotIntegration } from "../shared/trustpilot.ts";
 
 if (process.env.NODE_ENV === "production") {
   app.use("/assets/*", async (c, next) => {
@@ -15,11 +16,26 @@ if (process.env.NODE_ENV === "production") {
     }
   });
 
-  app.get("*", serveStatic({ root: "./dist/spa" }));
+  // Serve static files, but never the raw index.html: it contains the
+  // Trustpilot placeholder that must be injected at runtime from env.
+  app.get(
+    "*",
+    serveStatic({
+      root: "./dist/spa",
+      rewriteRequestPath: (p) =>
+        p === "/" || p === "/index.html"
+          ? "/__dynamic_index__"
+          : p,
+    }),
+  );
 
   let indexHtml = "";
   try {
     indexHtml = fs.readFileSync(path.resolve("./dist/spa/index.html"), "utf-8");
+    indexHtml = injectTrustpilotIntegration(
+      indexHtml,
+      process.env.TRUSTPILOT_KEY,
+    );
   } catch (e) {
     console.error("Could not load index.html", e);
   }
