@@ -1,5 +1,59 @@
 export const TRUSTPILOT_PLACEHOLDER = "__TRUSTPILOT_KEY__";
 
+export interface TrustpilotInvitation {
+  recipientEmail: string;
+  recipientName: string;
+  referenceId: string;
+  source: "InvitationScript";
+}
+
+export interface TrustpilotInvitationUser {
+  id: string;
+  email?: string | null;
+  username?: string | null;
+  fullName?: string | null;
+}
+
+const TRUSTPILOT_EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+export function normalizeTrustpilotEmail(email: unknown): string {
+  return typeof email === "string" ? email.trim().toLowerCase() : "";
+}
+
+export function isValidTrustpilotEmail(email: unknown): email is string {
+  return (
+    typeof email === "string" && TRUSTPILOT_EMAIL_PATTERN.test(email)
+  );
+}
+
+export function buildTrustpilotReferenceId(userId: string): string {
+  return `OXLOW_USER_${userId}`;
+}
+
+/**
+ * Builds the invitation payload for a signed-in user, or null when the user
+ * does not have a usable email address.
+ */
+export function buildTrustpilotInvitation(
+  user: TrustpilotInvitationUser,
+): TrustpilotInvitation | null {
+  const email = normalizeTrustpilotEmail(user.email);
+  if (!isValidTrustpilotEmail(email)) return null;
+
+  const name =
+    user.fullName?.trim() ||
+    user.username?.trim() ||
+    email.split("@")[0] ||
+    "Customer";
+
+  return {
+    recipientEmail: email,
+    recipientName: name,
+    referenceId: buildTrustpilotReferenceId(user.id),
+    source: "InvitationScript",
+  };
+}
+
 const TRUSTPILOT_START = "<!-- TRUSTPILOT_INTEGRATION_START -->";
 const TRUSTPILOT_END = "<!-- TRUSTPILOT_INTEGRATION_END -->";
 

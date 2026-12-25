@@ -1,38 +1,63 @@
 import { useEffect } from "react";
 import { useAuth } from "@/hooks/useAuth";
-import { sendTrustpilotInvitation } from "@/lib/trustpilot";
+import {
+  hasLocalTrustpilotInvitation,
+  isTrustpilotAvailable,
+  markLocalTrustpilotInvitation,
+  sendTrustpilotInvitation,
+} from "@/lib/trustpilot";
 
 /**
- * Queues a Trustpilot review invitation for the signed-in user once per
- * account/browser. Mounted once inside the app shell.
+ * Queues the single Trustpilot review invitation for the signed-in user.
+ * The server's persistent registry is authoritative, so an account/email can
+ * only ever be invited once across browsers and devices.
  */
 export function TrustpilotInvitation() {
   const { session } = useAuth();
-  const user = session?.user;
-  const userId = user?.id;
-  const email = user?.email;
-  const username = user?.username;
-  const fullName = user?.user_metadata?.full_name;
+  const userId = session?.user?.id;
+  const token = session?.access_token;
 
   useEffect(() => {
-    if (!userId) return;
+    if (!userId || !token) return;
+    if (hasLocalTrustpilotInvitation(userId)) return;
+    if (!isTrustpilotAvailable()) return;
 
-    const invite = () => {
-      sendTrustpilotInvitation({
-        id: userId,
-        email,
-        username,
-        fullName,
-      });
+    let cancelled = false;
+
+    const claimAndSend = async () => {
+      try {
+        const res = await fetch("/api/trustpilot/invitation", {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+        });
+        if (!res.ok) return;
+        const json = await res.json();
+        if (cancelled || !json?.shouldSend || !json?.invitation) return;
+        if (sendTrustpilotInvitation(json.invitation)) {
+          markLocalTrustpilotInvitation(userId);
+        }
+      } catch {
+        // Best-effort: failures must never affect the app.
+      }
     };
 
     if (document.readyState === "loading") {
-      document.addEventListener("DOMContentLoaded", invite, { once: true });
-      return () => document.removeEventListener("DOMContentLoaded", invite);
+      document.addEventListener("DOMContentLoaded", claimAndSend, {
+        once: true,
+      });
+      return () => {
+        cancelled = true;
+        document.removeEventListener("DOMContentLoaded", claimAndSend);
+      };
     }
 
-    invite();
-  }, [userId, email, username, fullName]);
+    void claimAndSend();
+    return () => {
+      cancelled = true;
+    };
+  }, [userId, token]);
 
   return null;
 }
