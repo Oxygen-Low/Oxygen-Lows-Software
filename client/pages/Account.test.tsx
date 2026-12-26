@@ -155,27 +155,6 @@ describe("Account Component", () => {
               date: "2026-12-23",
               userCountOnIp: 1,
               models: {
-                "anthropic/claude-opus-5.6": {
-                  id: "anthropic/claude-opus-5.6",
-                  name: "Frontier",
-                  tierName: "Frontier",
-                  provider: "pollinations",
-                  rateDisplay: "~0.93 pts / 1k",
-                },
-                "openai/gpt-6.3-astra": {
-                  id: "openai/gpt-6.3-astra",
-                  name: "Alt Frontier",
-                  tierName: "Alt Frontier",
-                  provider: "pollinations",
-                  rateDisplay: "~1.4 pts / 1k",
-                },
-                "moonshotai/kimi-k3.1-pro": {
-                  id: "moonshotai/kimi-k3.1-pro",
-                  name: "Sub-Frontier",
-                  tierName: "Sub-Frontier",
-                  provider: "pollinations",
-                  rateDisplay: "~0.40 pts / 1k",
-                },
                 "deepseek/deepseek-v4.1-flash-1214": {
                   id: "deepseek/deepseek-v4.1-flash-1214",
                   name: "Best",
@@ -417,19 +396,18 @@ describe("Account Component", () => {
         "No Pollinations account needed. Daily 25 points usage limit applies per user and splits between accounts sharing an IP.",
       ),
     ).toBeDefined();
-    await screen.findByText("anthropic/claude-opus-5.6");
-    expect(screen.getByText("openai/gpt-6.3-astra")).toBeDefined();
-    expect(screen.getByText("moonshotai/kimi-k3.1-pro")).toBeDefined();
-    expect(screen.getByText("deepseek/deepseek-v4.1-flash-1214")).toBeDefined();
+    await screen.findByText("deepseek/deepseek-v4.1-flash-1214");
+    expect(screen.queryByText("anthropic/claude-opus-5.6")).toBeNull();
+    expect(screen.queryByText("openai/gpt-6.3-astra")).toBeNull();
+    expect(screen.queryByText("moonshotai/kimi-k3.1-pro")).toBeNull();
     expect(screen.getByText("anthropic/claude-haiku-5.5")).toBeDefined();
     expect(screen.getByText("openai/gpt-6-luna")).toBeDefined();
     expect(
       screen.getByText("community/YoannDev90/vercel-nemotron-3.5-lightning:free"),
     ).toBeDefined();
-    expect(screen.getByText("Frontier")).toBeDefined();
-    expect(screen.getByText("Alt Frontier")).toBeDefined();
-    expect(screen.getByText("Sub-Frontier")).toBeDefined();
-    expect(screen.getByText("~0.40 pts / 1k")).toBeDefined();
+    expect(screen.queryByText("Frontier")).toBeNull();
+    expect(screen.queryByText("Alt Frontier")).toBeNull();
+    expect(screen.queryByText("Sub-Frontier")).toBeNull();
     expect(screen.getByText("~0.04 pts / 1k")).toBeDefined();
     expect(screen.getByText("~0.03 pts / 1k")).toBeDefined();
     expect(screen.queryByText("Standard Models")).toBeNull();

@@ -36,9 +36,6 @@ export const NO_REASONING_CAPABILITY: ReasoningCapability = {
 };
 
 const POLLINATIONS_REASONING_MODELS = new Set([
-  "anthropic/claude-opus-5.6",
-  "openai/gpt-6.3-astra",
-  "moonshotai/kimi-k3.1-pro",
   "deepseek/deepseek-v4.1-flash-1214",
   "anthropic/claude-haiku-5.5",
   "openai/gpt-6-luna",

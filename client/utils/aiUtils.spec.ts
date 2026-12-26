@@ -4,13 +4,13 @@ import { formatModelLabel } from "./aiUtils";
 describe("formatModelLabel", () => {
   it("should handle pollinations provider", () => {
     expect(formatModelLabel("pollinations", "anthropic/claude-opus-5.6")).toBe(
-      "Frontier",
+      "anthropic/claude-opus-5.6",
     );
     expect(formatModelLabel("pollinations", "openai/gpt-6.3-astra")).toBe(
-      "Alt Frontier",
+      "openai/gpt-6.3-astra",
     );
     expect(formatModelLabel("pollinations", "moonshotai/kimi-k3.1-pro")).toBe(
-      "Sub-Frontier",
+      "moonshotai/kimi-k3.1-pro",
     );
     expect(
       formatModelLabel("pollinations", "deepseek/deepseek-v4.1-flash-1214"),

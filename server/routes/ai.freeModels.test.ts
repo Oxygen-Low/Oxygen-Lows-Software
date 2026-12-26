@@ -58,12 +58,9 @@ describe("AI Router - Free Models API and Proxy", () => {
     expect(json.remainingPoints).toBe(25);
     expect(json.models["deepseek/deepseek-v4.1-flash-1214"]).toBeDefined();
     expect(json.models["deepseek/deepseek-v4.1-flash-1214"].rateDisplay).toBeDefined();
-    expect(json.models["anthropic/claude-opus-5.6"]).toBeDefined();
-    expect(json.models["anthropic/claude-opus-5.6"].name).toBe("Frontier");
-    expect(json.models["openai/gpt-6.3-astra"]).toBeDefined();
-    expect(json.models["openai/gpt-6.3-astra"].name).toBe("Alt Frontier");
-    expect(json.models["moonshotai/kimi-k3.1-pro"]).toBeDefined();
-    expect(json.models["moonshotai/kimi-k3.1-pro"].name).toBe("Sub-Frontier");
+    expect(json.models["anthropic/claude-opus-5.6"]).toBeUndefined();
+    expect(json.models["openai/gpt-6.3-astra"]).toBeUndefined();
+    expect(json.models["moonshotai/kimi-k3.1-pro"]).toBeUndefined();
     expect(json.models["anthropic/claude-haiku-5.5"]).toBeDefined();
     expect(json.models["anthropic/claude-haiku-5.5"].name).toBe("Standard");
     expect(json.models["openai/gpt-6-luna"]).toBeDefined();
@@ -77,7 +74,7 @@ describe("AI Router - Free Models API and Proxy", () => {
     expect(json.models["Qwen/Qwen3.6-35B-A3B"]).toBeUndefined();
     expect(json.models["openai/gpt-oss-20b"]).toBeUndefined();
     expect(json.models["community/Saauf/mistral-large-4"]).toBeUndefined();
-    expect(Object.keys(json.models)).toHaveLength(7);
+    expect(Object.keys(json.models)).toHaveLength(4);
   });
 
   it("POST /proxy rejects unauthenticated access to free models", async () => {

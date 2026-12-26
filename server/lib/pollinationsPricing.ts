@@ -21,27 +21,6 @@ export const FALLBACK_MODEL_PRICING: Record<string, ModelPricing> = {
     completionPointsPer1k: 0.06,
     rateDisplay: "~0.04 pts / 1k",
   },
-  "anthropic/claude-opus-5.6": {
-    promptTextTokens: 0.000004,
-    completionTextTokens: 0.00002,
-    promptPointsPer1k: 0.4,
-    completionPointsPer1k: 2.0,
-    rateDisplay: "~0.93 pts / 1k",
-  },
-  "openai/gpt-6.3-astra": {
-    promptTextTokens: 0.000006,
-    completionTextTokens: 0.00003,
-    promptPointsPer1k: 0.6,
-    completionPointsPer1k: 3.0,
-    rateDisplay: "~1.4 pts / 1k",
-  },
-  "moonshotai/kimi-k3.1-pro": {
-    promptTextTokens: 0.000001725,
-    completionTextTokens: 0.000008625,
-    promptPointsPer1k: 0.1725,
-    completionPointsPer1k: 0.8625,
-    rateDisplay: "~0.40 pts / 1k",
-  },
   "anthropic/claude-haiku-5.5": {
     promptTextTokens: 0.000000075,
     completionTextTokens: 0.000000375,

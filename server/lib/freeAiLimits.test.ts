@@ -21,12 +21,9 @@ describe("freeAiLimits (Points Usage System)", () => {
   });
 
   it("should have correct model definitions and tier names", () => {
-    expect(FREE_MODELS["anthropic/claude-opus-5.6"].tierName).toBe("Frontier");
-    expect(FREE_MODELS["anthropic/claude-opus-5.6"].name).toBe("Frontier");
-    expect(FREE_MODELS["openai/gpt-6.3-astra"].tierName).toBe("Alt Frontier");
-    expect(FREE_MODELS["openai/gpt-6.3-astra"].name).toBe("Alt Frontier");
-    expect(FREE_MODELS["moonshotai/kimi-k3.1-pro"].tierName).toBe("Sub-Frontier");
-    expect(FREE_MODELS["moonshotai/kimi-k3.1-pro"].name).toBe("Sub-Frontier");
+    expect(FREE_MODELS["anthropic/claude-opus-5.6"]).toBeUndefined();
+    expect(FREE_MODELS["openai/gpt-6.3-astra"]).toBeUndefined();
+    expect(FREE_MODELS["moonshotai/kimi-k3.1-pro"]).toBeUndefined();
     expect(FREE_MODELS["deepseek/deepseek-v4.1-flash-1214"].tierName).toBe("Best");
     expect(FREE_MODELS["anthropic/claude-haiku-5.5"].tierName).toBe("Standard");
     expect(FREE_MODELS["openai/gpt-6-luna"].tierName).toBe("Cheap");
@@ -36,7 +33,7 @@ describe("freeAiLimits (Points Usage System)", () => {
     expect(FREE_MODELS["Qwen/Qwen3.6-35B-A3B"]).toBeUndefined();
     expect(FREE_MODELS["openai/gpt-oss-20b"]).toBeUndefined();
     expect(FREE_MODELS["community/Saauf/mistral-large-4"]).toBeUndefined();
-    expect(Object.keys(FREE_MODELS)).toHaveLength(7);
+    expect(Object.keys(FREE_MODELS)).toHaveLength(4);
   });
 
   it("should give full base limit (25 points = $0.25) to a single user on an IP", () => {
@@ -176,9 +173,9 @@ describe("freeAiLimits (Points Usage System)", () => {
     expect(all.models["deepseek/deepseek-v4.1-flash-1214"].rateDisplay).toBeDefined();
     expect(all.models["anthropic/claude-haiku-5.5"].rateDisplay).toBeDefined();
     expect(all.models["openai/gpt-6-luna"].rateDisplay).toBeDefined();
-    expect(all.models["anthropic/claude-opus-5.6"].rateDisplay).toBeDefined();
-    expect(all.models["openai/gpt-6.3-astra"].rateDisplay).toBeDefined();
-    expect(all.models["moonshotai/kimi-k3.1-pro"].rateDisplay).toBeDefined();
+    expect(all.models["anthropic/claude-opus-5.6"]).toBeUndefined();
+    expect(all.models["openai/gpt-6.3-astra"]).toBeUndefined();
+    expect(all.models["moonshotai/kimi-k3.1-pro"]).toBeUndefined();
     expect(all.models["community/YoannDev90/vercel-nemotron-3.5-lightning:free"].rateDisplay).toBe("0 pts");
     expect(all.models["Qwen/Qwen3.6-35B-A3B"]).toBeUndefined();
   });

@@ -26,18 +26,6 @@ describe("Pollinations Pricing Module", () => {
     expect(haiku.promptPointsPer1k).toBe(0.0075);
     expect(haiku.completionPointsPer1k).toBe(0.0375);
 
-    const opus = getModelPricing("anthropic/claude-opus-5.6");
-    expect(opus.promptPointsPer1k).toBe(0.4);
-    expect(opus.completionPointsPer1k).toBe(2.0);
-
-    const astra = getModelPricing("openai/gpt-6.3-astra");
-    expect(astra.promptPointsPer1k).toBe(0.6);
-    expect(astra.completionPointsPer1k).toBe(3.0);
-
-    const kimi = getModelPricing("moonshotai/kimi-k3.1-pro");
-    expect(kimi.promptPointsPer1k).toBe(0.1725);
-    expect(kimi.completionPointsPer1k).toBe(0.8625);
-
     const free = getModelPricing(
       "community/YoannDev90/vercel-nemotron-3.5-lightning:free",
     );

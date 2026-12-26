@@ -3,9 +3,6 @@ import { handleSafetyModeration } from "@/lib/safetyModeration";
 export const formatModelLabel = (provider: string, modelId: string) => {
   if (provider === "pollinations") {
     const labels: Record<string, string> = {
-      "anthropic/claude-opus-5.6": "Frontier",
-      "openai/gpt-6.3-astra": "Alt Frontier",
-      "moonshotai/kimi-k3.1-pro": "Sub-Frontier",
       "deepseek/deepseek-v4.1-flash-1214": "Best",
       "anthropic/claude-haiku-5.5": "Standard",
       "openai/gpt-6-luna": "Cheap",

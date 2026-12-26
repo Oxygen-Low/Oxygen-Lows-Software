@@ -29,7 +29,7 @@ describe("reasoning capability registry", () => {
     );
     expect(unsupported.supported).toBe(false);
     expect(
-      resolveReasoningCapability("pollinations", "anthropic/claude-opus-5.6")
+      resolveReasoningCapability("pollinations", "anthropic/claude-haiku-5.5")
         .supported,
     ).toBe(true);
   });

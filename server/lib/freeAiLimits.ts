@@ -11,9 +11,6 @@ export interface FreeModelConfig {
   id: string;
   name: string;
   tierName:
-    | "Frontier"
-    | "Alt Frontier"
-    | "Sub-Frontier"
     | "Best"
     | "Standard"
     | "Cheap"
@@ -26,30 +23,6 @@ export interface FreeModelConfig {
 }
 
 export const FREE_MODELS: Record<string, FreeModelConfig> = {
-  "anthropic/claude-opus-5.6": {
-    id: "anthropic/claude-opus-5.6",
-    name: "Frontier",
-    tierName: "Frontier",
-    provider: "pollinations",
-    baseDailyLimit: 25,
-    outputMultiplier: 1,
-  },
-  "openai/gpt-6.3-astra": {
-    id: "openai/gpt-6.3-astra",
-    name: "Alt Frontier",
-    tierName: "Alt Frontier",
-    provider: "pollinations",
-    baseDailyLimit: 25,
-    outputMultiplier: 1,
-  },
-  "moonshotai/kimi-k3.1-pro": {
-    id: "moonshotai/kimi-k3.1-pro",
-    name: "Sub-Frontier",
-    tierName: "Sub-Frontier",
-    provider: "pollinations",
-    baseDailyLimit: 25,
-    outputMultiplier: 1,
-  },
   "deepseek/deepseek-v4.1-flash-1214": {
     id: "deepseek/deepseek-v4.1-flash-1214",
     name: "Best",

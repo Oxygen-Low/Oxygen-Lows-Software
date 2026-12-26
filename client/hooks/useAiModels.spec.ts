@@ -74,27 +74,6 @@ describe("useAiModels Hook (Pollinations Exclusive)", () => {
               date: "2026-12-23",
               userCountOnIp: 1,
               models: {
-                "anthropic/claude-opus-5.6": {
-                  id: "anthropic/claude-opus-5.6",
-                  name: "Frontier",
-                  tierName: "Frontier",
-                  provider: "pollinations",
-                  rateDisplay: "~0.93 pts / 1k",
-                },
-                "openai/gpt-6.3-astra": {
-                  id: "openai/gpt-6.3-astra",
-                  name: "Alt Frontier",
-                  tierName: "Alt Frontier",
-                  provider: "pollinations",
-                  rateDisplay: "~1.4 pts / 1k",
-                },
-                "moonshotai/kimi-k3.1-pro": {
-                  id: "moonshotai/kimi-k3.1-pro",
-                  name: "Sub-Frontier",
-                  tierName: "Sub-Frontier",
-                  provider: "pollinations",
-                  rateDisplay: "~0.40 pts / 1k",
-                },
                 "deepseek/deepseek-v4.1-flash-1214": {
                   id: "deepseek/deepseek-v4.1-flash-1214",
                   name: "Best",
@@ -150,17 +129,17 @@ describe("useAiModels Hook (Pollinations Exclusive)", () => {
     expect(BUILTIN_MODELS.length).toBe(0);
 
     await waitFor(() => {
-      expect(result.current.freeModels.length).toBe(7);
+      expect(result.current.freeModels.length).toBe(4);
     });
     expect(
-      result.current.freeModels.some((m) => m.model_id === "anthropic/claude-opus-5.6" && m.name === "Frontier"),
-    ).toBe(true);
+      result.current.freeModels.some((m) => m.model_id === "anthropic/claude-opus-5.6"),
+    ).toBe(false);
     expect(
-      result.current.freeModels.some((m) => m.model_id === "openai/gpt-6.3-astra" && m.name === "Alt Frontier"),
-    ).toBe(true);
+      result.current.freeModels.some((m) => m.model_id === "openai/gpt-6.3-astra"),
+    ).toBe(false);
     expect(
-      result.current.freeModels.some((m) => m.model_id === "moonshotai/kimi-k3.1-pro" && m.name === "Sub-Frontier"),
-    ).toBe(true);
+      result.current.freeModels.some((m) => m.model_id === "moonshotai/kimi-k3.1-pro"),
+    ).toBe(false);
     expect(
       result.current.freeModels.some((m) => m.model_id === "deepseek/deepseek-v4.1-flash-1214" && m.name === "Best"),
     ).toBe(true);

@@ -1411,9 +1411,6 @@ aiRouter.post("/fetch-provider-models", apiLimiter, async (c) => {
       } catch {}
       return c.json({
         models: [
-          { id: "anthropic/claude-opus-5.6", name: "Frontier" },
-          { id: "openai/gpt-6.3-astra", name: "Alt Frontier" },
-          { id: "moonshotai/kimi-k3.1-pro", name: "Sub-Frontier" },
           { id: "deepseek/deepseek-v4.1-flash-1214", name: "Best" },
           { id: "anthropic/claude-haiku-5.5", name: "Standard" },
           { id: "openai/gpt-6-luna", name: "Cheap" },

@@ -239,27 +239,6 @@ const defaultFreeUsageResponse = {
   date: "2026-12-23",
   userCountOnIp: 1,
   models: {
-    "anthropic/claude-opus-5.6": {
-      id: "anthropic/claude-opus-5.6",
-      name: "Frontier",
-      tierName: "Frontier",
-      provider: "pollinations",
-      rateDisplay: "~0.93 pts / 1k",
-    },
-    "openai/gpt-6.3-astra": {
-      id: "openai/gpt-6.3-astra",
-      name: "Alt Frontier",
-      tierName: "Alt Frontier",
-      provider: "pollinations",
-      rateDisplay: "~1.4 pts / 1k",
-    },
-    "moonshotai/kimi-k3.1-pro": {
-      id: "moonshotai/kimi-k3.1-pro",
-      name: "Sub-Frontier",
-      tierName: "Sub-Frontier",
-      provider: "pollinations",
-      rateDisplay: "~0.40 pts / 1k",
-    },
     "deepseek/deepseek-v4.1-flash-1214": {
       id: "deepseek/deepseek-v4.1-flash-1214",
       name: "Best",
@@ -1112,24 +1091,24 @@ describe("ChatbotApp", () => {
     expect(
       (await screen.findAllByText(/deepseek\/deepseek-v4\.1-flash-1214/)).length,
     ).toBeGreaterThan(0);
-    expect((await screen.findAllByText("Frontier")).length).toBeGreaterThan(0);
-    expect((await screen.findAllByText("Alt Frontier")).length).toBeGreaterThan(0);
-    expect((await screen.findAllByText("Sub-Frontier")).length).toBeGreaterThan(0);
+    expect(screen.queryByText("Frontier")).toBeNull();
+    expect(screen.queryByText("Alt Frontier")).toBeNull();
+    expect(screen.queryByText("Sub-Frontier")).toBeNull();
 
     // Standard and Paid model sections are removed
     expect(screen.queryByText("Standard Models")).toBeNull();
     expect(screen.queryByText("Paid Models")).toBeNull();
     expect(screen.queryByText("Horde Model")).toBeNull();
 
-    // Select Sub-Frontier model
-    const subFrontierOptions = await screen.findAllByText("Sub-Frontier");
-    fireEvent.click(subFrontierOptions[0]);
+    // Select Standard model
+    const standardOptions = await screen.findAllByText("Standard");
+    fireEvent.click(standardOptions[0]);
 
     // Verify the selected model is updated on the dropdown button
     await waitFor(() => {
       expect(
         screen.getByTestId("chatbot-model-dropdown-btn").textContent,
-      ).toContain("Sub-Frontier");
+      ).toContain("Standard");
     });
   });
 
@@ -1482,8 +1461,8 @@ describe("ChatbotApp", () => {
         "chatbot-model-dropdown-btn",
       );
       fireEvent.click(modelDropdownBtn);
-      const frontierOption = await screen.findByText("Frontier");
-      fireEvent.click(frontierOption);
+      const standardOption = await screen.findByText("Standard");
+      fireEvent.click(standardOption);
 
       const newChatButton = await screen.findByRole("button", {
         name: "New Chat",
@@ -1638,7 +1617,7 @@ describe("ChatbotApp", () => {
     fireEvent(document, new Event("visibilitychange"));
   });
 
-  it("allows selecting Frontier which routes via Pollinations", async () => {
+  it("allows selecting Standard which routes via Pollinations", async () => {
     mockUserPreferences = {
       theme: "default",
       use_gradient: true,
@@ -1681,7 +1660,7 @@ describe("ChatbotApp", () => {
                       sent = true;
                       return Promise.resolve({
                         done: false,
-                        value: encoder.encode('data: {"choices":[{"delta":{"content":"Response from Frontier."}}]}\n\ndata: [DONE]\n\n'),
+                        value: encoder.encode('data: {"choices":[{"delta":{"content":"Response from Standard."}}]}\n\ndata: [DONE]\n\n'),
                       });
                     }
                     return Promise.resolve({ done: true, value: undefined });
@@ -1702,24 +1681,24 @@ describe("ChatbotApp", () => {
       );
       fireEvent.click(modelDropdownButton);
 
-      // Verify "Frontier" button is visible and click it
-      const frontierBtn = await screen.findByText("Frontier");
-      fireEvent.click(frontierBtn);
+      // Verify "Standard" button is visible and click it
+      const standardBtn = await screen.findByText("Standard");
+      fireEvent.click(standardBtn);
 
       // Send a message
       const input = await screen.findByPlaceholderText("Type a message...");
-      fireEvent.change(input, { target: { value: "Hello Frontier" } });
+      fireEvent.change(input, { target: { value: "Hello Standard" } });
 
       const sendBtn = screen.getByLabelText("Send message");
       fireEvent.click(sendBtn);
 
-      // Verify captured provider and model were Pollinations and claude-opus-5.6
+      // Verify captured provider and model were Pollinations and claude-haiku-5.5
       await waitFor(() => {
         expect(capturedProvider).toBe("pollinations");
-        expect(capturedModel).toBe("anthropic/claude-opus-5.6");
+        expect(capturedModel).toBe("anthropic/claude-haiku-5.5");
       });
 
-      await screen.findByText("Response from Frontier.");
+      await screen.findByText("Response from Standard.");
     } finally {
       global.fetch = originalFetch;
     }
