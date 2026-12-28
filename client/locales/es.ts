@@ -1,4 +1,12 @@
 export const es = {
+  socialImport: {
+    notice: "Elige un universo o personajes para copiar a AI Social Media. Elegir un universo sustituye la selección por su reparto y crea una partida nueva al confirmar. El texto puede enviarse a proveedores de IA. Continúa solo si iniciaste la importación en Android.",
+    send: "Preparar importación",
+    open: "Abrir AI Social Media",
+    failed: "Error al importar. Reinicia desde Android con menos elementos.",
+    locked: "Desbloquea tus personajes en Oxygen Low’s Software y recarga la página.",
+    empty: "Aún no hay personajes ni universos.",
+  },
   browserApp: {
     newTab: "Nueva pestaña",
     back: "Atrás",

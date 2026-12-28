@@ -84,6 +84,7 @@ const Account = lazyWithRetry(() => import("./pages/Account"));
 const Security = lazyWithRetry(() => import("./pages/Security"));
 const Storage = lazyWithRetry(() => import("./pages/Storage"));
 const Customize = lazyWithRetry(() => import("./pages/Customize"));
+const SocialImport = lazyWithRetry(() => import("./pages/SocialImport"));
 const Characters = lazyWithRetry(() => import("./pages/Characters"));
 const NotFound = lazyWithRetry(() => import("./pages/NotFound"));
 const UserProfile = lazyWithRetry(() => import("./pages/UserProfile"));
@@ -150,6 +151,7 @@ const App = () => (
                       <Route path="/apps/3d-background" element={<Apps />} />
                       <Route path="/agents" element={<AgentsPortal />} />
                       <Route path="/agents/*" element={<AgentsPortal />} />
+                      <Route path="/ai-social/import" element={<SocialImport />} />
                       <Route path="/oauth/authorize" element={<OAuthAuthorize />} />
                       <Route
                         path="/oauth/pollinations/callback"

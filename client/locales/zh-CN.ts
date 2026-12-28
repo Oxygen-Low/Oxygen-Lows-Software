@@ -1,4 +1,12 @@
 export const zhCN = {
+  socialImport: {
+    notice: "选择要复制到 AI Social Media 的宇宙或角色。选择宇宙会改选其角色，确认后创建新存档。文本可能会发送给 AI 服务商。仅在你从 Android 应用发起导入时继续。",
+    send: "准备导入",
+    open: "打开 AI Social Media",
+    failed: "导入失败。请从 Android 重新开始并减少所选项目。",
+    locked: "请在 Oxygen Low’s Software 中解锁角色并刷新页面。",
+    empty: "暂无角色或宇宙。",
+  },
   browserApp: {
     newTab: "新建标签页",
     back: "后退",

@@ -1181,36 +1181,7 @@ function sanitizePreferences(pref: any): any {
 
   // Global / public aggregation
   if (normTable === "public_characters") {
-    const userIds = getAllUserIds();
-    const allChars: any[] = [];
-    for (const id of userIds) {
-      const pubPath = path.join(
-        DATA_DIR,
-        id,
-        "chatbot",
-        "public_characters.json",
-      );
-      let chars: any[] = [];
-      if (fs.existsSync(pubPath)) {
-        chars = readJsonFile<any[]>(pubPath, []);
-      } else {
-        chars = readJsonFile<any[]>(
-          path.join(DATA_DIR, id, "chatbot", "characters.json"),
-          [],
-        ).filter((c) => c.is_public);
-      }
-      const prof = getProfileByUserId(id);
-      for (const char of chars) {
-        const isAnon = Boolean(char.is_anonymous);
-        allChars.push({
-          ...char,
-          is_anonymous: isAnon,
-          author_username: isAnon ? "Anonymous" : prof?.username || "Unknown",
-          author_avatar_url: isAnon ? null : prof?.avatar_url || null,
-        });
-      }
-    }
-    return allChars;
+    return publishedCharacters();
   }
 
   if (normTable === "public_assets") {
@@ -2936,4 +2907,38 @@ export function callRpc(name: string, param2?: any, param3?: any): any {
     default:
       return null;
   }
+}
+
+export function publishedCharacters(snapshotsOnly = false): any[] {
+  const userIds = getAllUserIds();
+  const allChars: any[] = [];
+  for (const id of userIds) {
+    const pubPath = path.join(
+      DATA_DIR,
+      id,
+      "chatbot",
+      "public_characters.json",
+    );
+    let chars: any[] = [];
+    if (fs.existsSync(pubPath)) {
+      chars = readJsonFile<any[]>(pubPath, []);
+    } else if (!snapshotsOnly) {
+      chars = readJsonFile<any[]>(
+        path.join(DATA_DIR, id, "chatbot", "characters.json"),
+        [],
+      ).filter((c) => c.is_public);
+    }
+    const prof = getProfileByUserId(id);
+    for (const char of chars) {
+      if (snapshotsOnly && String(char.uploader_id) !== String(id)) continue;
+      const isAnon = Boolean(char.is_anonymous);
+      allChars.push({
+        ...char,
+        is_anonymous: isAnon,
+        author_username: isAnon ? "Anonymous" : prof?.username || "Unknown",
+        author_avatar_url: isAnon ? null : prof?.avatar_url || null,
+      });
+    }
+  }
+  return allChars;
 }

@@ -117,6 +117,8 @@ interface PublicFileAsset {
 }
 
 interface LocalCharacter {
+  universe_id?: string | null;
+  is_race?: boolean;
   id: string;
   name: string;
   display_name: string | null;
@@ -645,6 +647,8 @@ export function PublicAssetsApp() {
         hidden_description: char.hidden_description,
         image_path: char.image_path,
         is_universe: publishAssetType === "universe",
+        universe_id: char.universe_id || null,
+        is_race: Boolean(char.is_race),
       };
 
       setSubmitting(true);

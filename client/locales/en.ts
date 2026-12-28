@@ -1,4 +1,12 @@
 export const en = {
+  socialImport: {
+    notice: "Select one universe and/or characters to copy to AI Social Media. Selecting a universe resets the selection to its cast and creates a new save after confirmation. Imported text may be sent to AI providers. Continue only if you started this import in the Android app.",
+    send: "Prepare import",
+    open: "Open AI Social Media",
+    failed: "Unable to import. Restart from the Android app and try fewer items.",
+    locked: "Unlock your characters in Oxygen Low’s Software and reload this page.",
+    empty: "No characters or universes yet.",
+  },
   common: {
     save: "Save",
     saveChanges: "Save Changes",

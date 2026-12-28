@@ -1,4 +1,12 @@
 export const ja = {
+  socialImport: {
+    notice: "AI Social Media にコピーする世界やキャラクターを選択してください。世界を選ぶと選択内容がその登場人物に切り替わり、確認後に新しいセーブが作成されます。文章は AI 提供元に送信される場合があります。Android アプリで自分で開始した場合のみ続行してください。",
+    send: "インポートを準備",
+    open: "AI Social Media を開く",
+    failed: "失敗しました。Android から再開して項目を減らしてください。",
+    locked: "Oxygen Low’s Software でキャラクターのロックを解除し、再読み込みしてください。",
+    empty: "キャラクターも世界もありません。",
+  },
   browserApp: {
     newTab: "新しいタブ",
     back: "戻る",

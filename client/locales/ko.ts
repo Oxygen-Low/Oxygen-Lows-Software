@@ -1,4 +1,12 @@
 export const ko = {
+  socialImport: {
+    notice: "AI Social Media로 복사할 세계관이나 캐릭터를 선택하세요. 세계관을 선택하면 해당 캐릭터로 선택이 바뀌고 확인 후 새 저장 파일이 생성됩니다. 텍스트가 AI 제공업체에 전송될 수 있습니다. Android 앱에서 직접 시작한 경우에만 계속하세요.",
+    send: "가져오기 준비",
+    open: "AI Social Media 열기",
+    failed: "가져오기 실패. Android에서 다시 시작하고 항목을 줄이세요.",
+    locked: "Oxygen Low’s Software에서 캐릭터 잠금을 해제하고 새로고침하세요.",
+    empty: "캐릭터나 세계관이 없습니다.",
+  },
   browserApp: {
     newTab: "새 탭",
     back: "뒤로",
